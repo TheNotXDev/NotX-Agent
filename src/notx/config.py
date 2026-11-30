@@ -16,7 +16,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "provider": {"name": "none", "base_url": "", "model": "", "api_key": ""},
     "memory": {"enabled": True},
     "safety": {"require_confirmation_for_shell": True},
-    "gateway": {"api_token": ""},\n    "discord": {"token": "", "allowed_user_ids": [], "allowed_channel_ids": []},
+    "gateway": {"api_token": ""},
+    "discord": {"token": "", "allowed_user_ids": [], "allowed_channel_ids": []},
 }
 
 
