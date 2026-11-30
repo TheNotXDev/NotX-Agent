@@ -28,7 +28,7 @@ def _telegram_settings():
         raise RuntimeError("Telegram bot token is missing. Run 'notx telegram --configure'.")
     if not isinstance(raw_users, list) or not raw_users or not isinstance(raw_chats, list):
         raise RuntimeError("Configure at least one allowed Telegram user ID.")
-    def parse(values):
+    def parse(values, *, positive=False):
         result = set()
         for value in values:
             if isinstance(value, bool):
@@ -39,12 +39,12 @@ def _telegram_settings():
                 number = int(value)
             else:
                 raise ValueError
-            if number == 0:
+            if number == 0 or (positive and number < 0):
                 raise ValueError
             result.add(number)
         return result
     try:
-        return token, parse(raw_users), parse(raw_chats)
+        return token, parse(raw_users, positive=True), parse(raw_chats)
     except ValueError:
         raise RuntimeError("Telegram allowlist IDs must be non-zero integers.") from None
 
