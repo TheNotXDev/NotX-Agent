@@ -507,7 +507,7 @@ This is a foreground process. It stays active while the terminal session is runn
 |---|---|
 | `notx --help` | Show available commands and help |
 | `notx setup` | Run first-time setup |
-| `notx status` | Show safe local status without printing API keys |
+| `notx status` | Show safe local status, including approval mode, without printing API keys |
 | `notx doctor` | Check the local environment and configuration |
 | `notx acc` | Show the current access profile |
 | `notx acc standard` | Select Standard access |
