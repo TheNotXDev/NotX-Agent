@@ -179,7 +179,7 @@ def chat_completion_turn(
     if name == "anthropic":
         if not key:
             raise RuntimeError("Anthropic API key is missing.")
-        system = "\\n\\n".join(str(m.get("content", "")) for m in messages if m.get("role") == "system")
+        system = "\n\n".join(str(m.get("content", "")) for m in messages if m.get("role") == "system")
         turns = []
         for item in messages:
             role = item.get("role")
@@ -243,7 +243,7 @@ def chat_completion_turn(
                     "name": str(block.get("name", "")),
                     "arguments": block.get("input", {}),
                 })
-        return {"content": "\\n".join(text_parts).strip(), "tool_calls": calls}
+        return {"content": "\n".join(text_parts).strip(), "tool_calls": calls}
 
     if name not in ("openai", "xai", "custom", "local"):
         raise RuntimeError(f"Provider '{name}' does not support tool calling.")
