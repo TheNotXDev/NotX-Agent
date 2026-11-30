@@ -26,8 +26,8 @@ The repository contains a working foundation. The following parts are implemente
 - OpenAI-compatible provider adapter for OpenAI, xAI, custom endpoints, and local endpoints.
 - Anthropic Messages API adapter.
 - Interactive chat with bounded conversation history.
-- Local JSON notes memory.
-- Authenticated localhost API gateway.
+- Local JSON notes memory with search, confirmed deletion, and concurrency-safe updates.
+- Authenticated localhost API gateway with bounded request validation and conversation-history forwarding.
 - Explicit-confirmation terminal command runner.
 - Persistent emergency stop and two-confirmation resume flow.
 - Initial automated tests and GitHub Actions test workflow.
@@ -92,7 +92,7 @@ notx model --provider openai --name YOUR_MODEL_NAME
 notx chat
 ```
 
-The model command securely prompts for the API key if `--api-key` is not supplied. Avoid putting secrets directly in shell commands because they may be saved in shell history.
+The model command securely prompts for the API key using hidden input. API keys are not accepted as command-line arguments.
 
 ## CLI reference
 
@@ -108,7 +108,7 @@ The model command securely prompts for the API key if `--api-key` is not supplie
 | `notx model --provider NAME --name MODEL` | Configure a provider |
 | `notx chat` | Start interactive AI chat |
 | `notx memory add TEXT` | Save a local note |
-| `notx memory list` | List saved notes |
+| `notx memory list` | List saved notes |\n| `notx memory search TEXT` | Search saved notes |\n| `notx memory delete NUMBER` | Delete one note after confirmation |\n| `notx memory clear` | Clear all notes after confirmation |
 | `notx tools` | List registered tools |
 | `notx terminal -- COMMAND` | Run one command after confirmation (Full System or explicitly allowed in Custom) |
 | `notx gateway` | Start the authenticated local API |
