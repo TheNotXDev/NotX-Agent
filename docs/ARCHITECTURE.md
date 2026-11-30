@@ -1,0 +1,39 @@
+# Architecture
+
+## Runtime flow
+
+1. The `notx` command enters through `notx.cli`.
+2. Local preferences and provider credentials are loaded from `~/.notx/config.json` (or `NOTX_HOME`).
+3. The chat interface calls `agent.respond`.
+4. The agent checks the persistent emergency-stop marker, adds the system instruction and recent operator-saved notes, then routes the request to the selected provider adapter.
+5. Provider adapters call the provider API and return text to the CLI.
+6. The optional HTTP gateway exposes the same chat entry point on localhost with a bearer token.
+
+## Main modules
+
+| Module | Responsibility |
+|---|---|
+| `cli.py` | Commands and interactive user interface |
+| `config.py` | Local configuration and secret storage |
+| `access.py` | Access-profile preferences and tool allow-list |
+| `providers.py` | OpenAI-compatible and Anthropic API adapters |
+| `agent.py` | Prompt assembly, memory context, chat orchestration |
+| `memory.py` | Local operator-saved notes |
+| `safety.py` | Persistent emergency stop |
+| `gateway.py` | Authenticated localhost HTTP API |
+| `tools.py` | Explicit tool registry foundation |
+| `doctor.py` | Local environment diagnostics |
+
+## Data locations
+
+- Configuration: `~/.notx/config.json`
+- Memory: `~/.notx/memory.json`
+- Emergency stop: `~/.notx/STOP`
+
+Set `NOTX_HOME` before starting NotX to use a different data directory. Keep this directory private and backed up securely.
+
+## Current execution boundary
+
+The model can produce text responses but cannot invoke tools automatically. Terminal commands are a separate CLI operation, require an explicit access grant, and always require confirmation. The tool registry is an extension point, not an autonomous tool execution engine yet.
+
+The gateway is loopback-only. It is not intended for public hosting.
