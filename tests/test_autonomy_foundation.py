@@ -421,7 +421,10 @@ def test_github_skill_install_rejects_symlink_escape(tmp_path, monkeypatch):
     def fake_run(command, **kwargs):
         checkout = Path(command[-1])
         checkout.mkdir()
-        (checkout / "escape").symlink_to(outside, target_is_directory=True)
+        try:
+            (checkout / "escape").symlink_to(outside, target_is_directory=True)
+        except OSError:
+            pytest.skip("Symlink creation is unavailable on this Windows runner.")
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(skills.subprocess, "run", fake_run)
