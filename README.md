@@ -25,6 +25,7 @@ The current build provides:
 - A persistent emergency stop and confirmed resume flow.
 - An authenticated localhost HTTP API.
 - An optional allowlisted Discord chat interface.
+- An optional allowlisted Telegram chat interface.
 - An editable `SOUL.md` identity profile.
 - A local `SKILL.md` discovery and installation foundation.
 - A bounded autonomous workspace tool loop for listing, reading, and creating files.
@@ -542,6 +543,8 @@ This is a foreground process. It stays active while the terminal session is runn
 | `notx run` | Start the persistent terminal chat |
 | `notx discord --configure` | Configure the optional Discord interface |
 | `notx discord` | Start the Discord chat interface |
+| `notx telegram --configure` | Configure the optional Telegram interface |
+| `notx telegram` | Start the Telegram chat interface |
 | `notx memory list` | List saved notes |
 | `notx memory add "TEXT"` | Save a note |
 | `notx memory search WORDS` | Search saved notes |
@@ -707,6 +710,25 @@ In an allowed channel, send:
 ```
 
 Keep the bot token private. Do not commit it to Git or share it in screenshots. Discord access is controlled by the configured user and channel allowlists.
+
+## Telegram interface
+
+The optional Telegram adapter lets allowlisted Telegram users chat with the same NotX response core. It is chat-only and cannot run local tools or terminal commands.
+
+Install the optional dependency:
+
+```sh
+python -m pip install -e ".[telegram]"
+```
+
+Create a Telegram bot using BotFather, then configure its token and trusted user IDs:
+
+```sh
+notx telegram --configure
+notx telegram
+```
+
+The bot accepts normal text messages from configured users. Chat IDs are optional; when configured, messages are accepted only from those chats. Keep the bot token private. Remote terminal control and remote approval notifications are not enabled.
 
 ## Local API gateway
 
