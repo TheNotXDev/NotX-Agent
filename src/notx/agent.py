@@ -50,6 +50,7 @@ def respond(user_text: str, history: list[dict[str, str]] | None = None) -> str:
         total_chars -= len(removed["content"])
     messages.extend(valid_history)
     messages.append({"role": "user", "content": user_text})
+    require_running()
     return chat_completion(config, messages)
 
 
