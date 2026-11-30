@@ -23,7 +23,7 @@ def _parser():
     sub.add_parser("tools",help="List registered tools")
     approval=sub.add_parser("approval",help="Configure routine action approval policy"); approval.add_argument("mode",nargs="?",choices=("always-ask","always-approval"))
     soul=sub.add_parser("soul",help="View the active SOUL.md identity file"); soul.add_argument("action",nargs="?",choices=("show","path"),default="show")
-    skills=sub.add_parser("skills",help="Manage local SKILL.md instruction packs"); skills.add_argument("action",nargs="?",choices=("list","inspect","install","remove"),default="list"); skills.add_argument("target",nargs="?")
+    skills=sub.add_parser("skills",help="Manage local SKILL.md instruction packs"); skills.add_argument("action",nargs="?",choices=("list","inspect","install","remove"),default="list"); skills.add_argument("target",nargs="?"); skills.add_argument("--subdir",default="")
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
     sub.add_parser("run",aliases=["start","chat"],help="Run the persistent interactive NotX terminal agent")
     discord=sub.add_parser("discord",help="Run or configure the optional Discord interface"); discord.add_argument("--configure",action="store_true")
@@ -196,7 +196,7 @@ def main(argv=None):
             else: print(read_soul() or "No SOUL.md found.")
             return 0
         if args.command=="skills":
-            from .skills import inspect_skill, install_local_skill, list_skills, remove_skill
+            from .skills import inspect_skill, install_github_skill, install_local_skill, list_skills, remove_skill
             if args.action == "list":
                 found = list_skills()
                 if not found: print("No valid local skills installed.")
@@ -208,10 +208,15 @@ def main(argv=None):
                 item = inspect_skill(args.target); print(item["content"]); return 0
             if args.action == "install":
                 from .approvals import request_approval
-                action = "Install local skill " + args.target + " (only SKILL.md is copied; no code is executed)"
+                remote = args.target.startswith("https://")
+                action = ("Download and install SKILL.md from " if remote else "Install local skill from ") + args.target + " (skill code is not executed)"
                 if not request_approval(action, "medium", config=load_config()):
                     print("Cancelled."); return 1
-                target = install_local_skill(args.target, approved=True); print("Installed skill: " + str(target)); return 0
+                if remote:
+                    target = install_github_skill(args.target, subdirectory=args.subdir, approved=True)
+                else:
+                    target = install_local_skill(args.target, approved=True)
+                print("Installed skill: " + str(target)); return 0
             if args.action == "remove":
                 from .approvals import request_approval
                 if not request_approval("Remove installed skill " + args.target, "high", config=load_config()):
