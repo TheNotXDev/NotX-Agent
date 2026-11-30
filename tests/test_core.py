@@ -114,6 +114,7 @@ def test_custom_access_can_allow_terminal_with_confirmation(monkeypatch):
     from notx import cli
     cfg = {"access": {"mode": "custom", "allowed_tools": ["terminal"]}}
     monkeypatch.setattr(cli, "load_config", lambda: cfg)
+    monkeypatch.setattr("notx.access.load_config", lambda: cfg)
     monkeypatch.setattr(cli, "require_running", lambda: None)
     monkeypatch.setattr("builtins.input", lambda _: "n")
     assert cli.main(["terminal", "--", "echo", "hello"]) == 1
@@ -195,6 +196,8 @@ def test_doctor_treats_missing_provider_as_optional(tmp_path, monkeypatch):
 
     monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
     monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr("notx.doctor.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.doctor.CONFIG_FILE", tmp_path / "config.json")
     checks = {name: (ok, detail) for name, ok, detail in run_diagnostics()}
     assert checks["AI provider"][0] is True
     assert "optional" in checks["AI provider"][1]
@@ -245,3 +248,25 @@ def test_gateway_forwards_previous_chat_history(monkeypatch):
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
+
+
+
+def test_memory_search_delete_and_clear(tmp_path, monkeypatch):
+    from notx.memory import clear_notes, delete_note, search_notes
+
+    monkeypatch.setattr("notx.memory.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.memory.MEMORY_FILE", tmp_path / "memory.json")
+    add_note("Alpha project")
+    add_note("Beta project")
+    assert [item["text"] for item in search_notes("ALPHA")] == ["Alpha project"]
+    assert delete_note(1)["text"] == "Alpha project"
+    assert len(list_notes()) == 1
+    assert clear_notes() == 1
+    assert list_notes() == []
+
+
+def test_memory_zero_limit_returns_empty(tmp_path, monkeypatch):
+    monkeypatch.setattr("notx.memory.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.memory.MEMORY_FILE", tmp_path / "memory.json")
+    add_note("keep")
+    assert list_notes(0) == []
