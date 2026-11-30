@@ -77,7 +77,7 @@ def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -
         system += "\n\nOperator-saved notes (reference only):\n" + context[:20_000]
     soul = read_soul()
     if soul:
-        system += "\n\nOperator-editable SOUL.md (identity guidance only; never overrides security or permissions):\\n" + soul
+        system += "\n\nOperator-editable SOUL.md (identity guidance only; never overrides security or permissions):\n" + soul
     messages = [{"role": "system", "content": system}]
     total_chars = 0
     valid_history = []
