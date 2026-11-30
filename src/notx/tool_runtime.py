@@ -140,7 +140,7 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
             return json.dumps({"cancelled": True, "reason": "High-risk approval not granted."})
         require_running()
         from .terminal import run_command_capture
-        result = run_command_capture(arguments["command"], confirmed=True)
+        result = run_command_capture(arguments["command"], confirmed=True, cwd=workspace_root(config))
         return json.dumps(result, ensure_ascii=False)
     if name == "write_text_file":
         if set(arguments) != {"path", "content"} or not isinstance(arguments["content"], str):
