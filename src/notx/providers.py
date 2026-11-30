@@ -155,3 +155,124 @@ def chat_completion(config: dict, messages: list[dict[str, str]], timeout: int =
     if not isinstance(message, str) or not message.strip():
         raise RuntimeError("Provider returned an empty chat completion.")
     return message.strip()
+
+
+def chat_completion_turn(
+    config: dict,
+    messages: list[dict],
+    tools: list[dict],
+    timeout: int = 90,
+) -> dict:
+    """Return assistant text and normalized tool calls for supported providers."""
+    if timeout <= 0:
+        raise ValueError("Provider timeout must be positive.")
+    settings = config.get("provider", {})
+    name = str(settings.get("name", "none")).lower()
+    model = str(settings.get("model", "")).strip()
+    key = str(settings.get("api_key", ""))
+    if not model or name == "none":
+        raise RuntimeError("No AI provider is configured. Run: notx model")
+    if not isinstance(tools, list) or not tools:
+        raise ValueError("At least one tool schema is required.")
+    base = _base_url(settings, name)
+
+    if name == "anthropic":
+        if not key:
+            raise RuntimeError("Anthropic API key is missing.")
+        system = "\\n\\n".join(str(m.get("content", "")) for m in messages if m.get("role") == "system")
+        turns = []
+        for item in messages:
+            role = item.get("role")
+            if role == "system":
+                continue
+            if role == "tool":
+                turns.append({
+                    "role": "user",
+                    "content": [{
+                        "type": "tool_result",
+                        "tool_use_id": item.get("tool_call_id", ""),
+                        "content": str(item.get("content", "")),
+                    }],
+                })
+            elif role == "assistant" and item.get("tool_calls"):
+                blocks = []
+                if item.get("content"):
+                    blocks.append({"type": "text", "text": str(item["content"])})
+                for call in item["tool_calls"]:
+                    function = call.get("function", {})
+                    try:
+                        arguments = json.loads(function.get("arguments", "{}"))
+                    except (TypeError, json.JSONDecodeError):
+                        arguments = {}
+                    blocks.append({
+                        "type": "tool_use",
+                        "id": call.get("id", ""),
+                        "name": function.get("name", ""),
+                        "input": arguments,
+                    })
+                turns.append({"role": "assistant", "content": blocks})
+            elif role in ("user", "assistant"):
+                turns.append({"role": role, "content": str(item.get("content", ""))})
+        anthropic_tools = []
+        for schema in tools:
+            function = schema.get("function", {})
+            anthropic_tools.append({
+                "name": function.get("name", ""),
+                "description": function.get("description", ""),
+                "input_schema": function.get("parameters", {"type": "object", "properties": {}}),
+            })
+        payload = {"model": model, "max_tokens": 1600, "messages": turns, "tools": anthropic_tools}
+        if system:
+            payload["system"] = system
+        endpoint = base + "/v1/messages" if not base.endswith("/v1") else base + "/messages"
+        result = _post_json(
+            endpoint, payload,
+            {"x-api-key": key, "anthropic-version": "2023-06-01"},
+            timeout,
+        )
+        text_parts = []
+        calls = []
+        for block in result.get("content", []):
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "text":
+                text_parts.append(str(block.get("text", "")))
+            elif block.get("type") == "tool_use":
+                calls.append({
+                    "id": str(block.get("id", "")),
+                    "name": str(block.get("name", "")),
+                    "arguments": block.get("input", {}),
+                })
+        return {"content": "\\n".join(text_parts).strip(), "tool_calls": calls}
+
+    if name not in ("openai", "xai", "custom", "local"):
+        raise RuntimeError(f"Provider '{name}' does not support tool calling.")
+    if name in ("openai", "xai", "custom") and not key:
+        raise RuntimeError("Provider API key is missing.")
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    result = _post_json(
+        base + "/chat/completions",
+        {"model": model, "messages": messages, "tools": tools, "tool_choice": "auto"},
+        headers,
+        timeout,
+    )
+    try:
+        message = result["choices"][0]["message"]
+    except (KeyError, IndexError, TypeError):
+        raise RuntimeError("Provider response did not contain an assistant message.") from None
+    calls = []
+    for call in message.get("tool_calls", []) or []:
+        function = call.get("function", {})
+        try:
+            arguments = json.loads(function.get("arguments", "{}"))
+        except (TypeError, json.JSONDecodeError):
+            arguments = None
+        calls.append({
+            "id": str(call.get("id", "")),
+            "name": str(function.get("name", "")),
+            "arguments": arguments,
+        })
+    content = message.get("content")
+    if content is not None and not isinstance(content, str):
+        raise RuntimeError("Provider returned an unsupported assistant content format.")
+    return {"content": (content or "").strip(), "tool_calls": calls}
