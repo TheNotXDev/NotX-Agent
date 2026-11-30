@@ -6,8 +6,8 @@
 2. Local preferences and provider credentials are loaded from `~/.notx/config.json` (or `NOTX_HOME`).
 3. The chat interface calls `agent.respond`.
 4. The agent checks the persistent emergency-stop marker, adds the system instruction and recent operator-saved notes, then routes the request to the selected provider adapter.
-5. Provider adapters call the provider API and return text to the CLI.
-6. The optional HTTP gateway exposes the same chat entry point on localhost with a bearer token and forwards bounded user/assistant conversation history.
+5. Provider adapters call the provider API and return text to the CLI.\n6. `notx run` starts a persistent foreground terminal chat session; `notx start` and `notx chat` are aliases.
+7. The optional HTTP gateway exposes the same chat entry point on localhost with a bearer token and forwards bounded user/assistant conversation history.\n8. The optional Discord adapter forwards allowlisted Discord messages to the same agent core. It keeps separate bounded history per user/channel pair and does not execute terminal commands.
 
 ## Main modules
 
@@ -21,7 +21,7 @@
 | `agent.py` | Prompt assembly, memory context, chat orchestration |
 | `memory.py` | Local operator-saved notes, search, and confirmed deletion |
 | `safety.py` | Persistent emergency stop |
-| `gateway.py` | Authenticated, bounded localhost HTTP API |
+| `gateway.py` | Authenticated, bounded localhost HTTP API |\n| `discord_bot.py` | Optional allowlisted Discord chat interface |
 | `terminal.py` | Confirmed terminal execution with stop monitoring |
 | `tools.py` | Explicit tool registry foundation |
 | `doctor.py` | Local environment diagnostics |
@@ -36,6 +36,6 @@ Set `NOTX_HOME` before starting NotX to use a different data directory. Keep thi
 
 ## Current execution boundary
 
-The model can produce text responses but cannot invoke tools automatically. Terminal commands are a separate CLI operation, require an explicit access grant, and always require confirmation. The tool registry is an extension point, not an autonomous tool execution engine yet.
+The model can produce text responses but cannot invoke tools automatically. The terminal runtime is a foreground interactive process, not a daemon manager. Discord is an optional chat-only adapter using the same agent core; it cannot execute local terminal commands. Terminal commands are a separate CLI operation, require an explicit access grant, and always require confirmation. The tool registry is an extension point, not an autonomous tool execution engine yet.
 
 The gateway is loopback-only, limits concurrent handlers and client read time, and bounds request sizes. It is not intended for public hosting.
