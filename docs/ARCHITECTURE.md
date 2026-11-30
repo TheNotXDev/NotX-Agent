@@ -29,7 +29,7 @@
 | `mobile.py` | Restricted ADB device inspection and interaction |
 | `memory.py` | Local operator-saved notes, search, and confirmed deletion |
 | `safety.py` | Persistent emergency stop |
-| `gateway.py` | Authenticated, bounded localhost HTTP API |
+| `gateway.py` | Authenticated localhost HTTP API with total body-read deadline and bounded concurrency |
 | `discord_bot.py` | Optional allowlisted Discord chat interface |
 | `telegram_bot.py` | Optional allowlisted Telegram chat interface |
 | `mobile.py` | Restricted ADB device inspection and interaction |
