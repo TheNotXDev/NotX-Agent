@@ -15,7 +15,7 @@ def _parser():
     sub.add_parser("status",help="Show local configuration and stop status")
     sub.add_parser("doctor",help="Check local environment and configuration")
     sub.add_parser("setup",help="Run first-time setup")
-    acc=sub.add_parser("acc",help="View or change access profile"); acc.add_argument("mode",nargs="?",choices=tuple(MODES))
+    acc=sub.add_parser("acc",help="View or change access profile"); acc.add_argument("mode",nargs="?",choices=tuple(MODES)); acc.add_argument("--allow-tool"); acc.add_argument("--revoke-tool")
     model=sub.add_parser("model",help="View or configure an AI provider")
     model.add_argument("--provider",choices=BUILTIN_PROVIDERS); model.add_argument("--name",help="Model identifier")
     model.add_argument("--base-url",default=""); model.add_argument("--api-key",help="API key; hidden prompt used if omitted")
@@ -107,6 +107,12 @@ def main(argv=None):
             print(json.dumps(list_tools(),indent=2)); return 0
         if args.command=="terminal":
             require_running()
+            cfg=load_config()
+            mode=cfg.get("access",{}).get("mode","standard")
+            allowed=cfg.get("access",{}).get("allowed_tools",[])
+            if mode!="full" and not (mode=="custom" and "terminal" in allowed):
+                print("Terminal access is disabled. Use Full System access or allow it explicitly in Custom access.",file=sys.stderr)
+                return 2
             command=args.shell_command
             if command and command[0]=="--": command=command[1:]
             if not command: print("Usage: notx terminal -- <command>",file=sys.stderr); return 2
