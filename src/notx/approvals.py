@@ -110,14 +110,13 @@ def request_approval(
         if response is None:
             continue
         answer = response.strip().casefold()
-        if high_risk and answer == "approve":
-            return True
-        if not high_risk and answer in ("y", "yes"):
+        if high_risk:
+            # The high-risk prompt accepts only Approve; every other response cancels.
+            return answer == "approve"
+        if answer in ("y", "yes"):
             return True
         # An explicit negative response cancels immediately.
         if answer in ("n", "no", "cancel"):
             return False
-        if high_risk and answer == "approve":
-            return True
     notify("Approval timed out or was not granted. Action cancelled.")
     return False
