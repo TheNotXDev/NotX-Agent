@@ -66,5 +66,5 @@ def update_config(mutator) -> dict[str, Any]:
             config = result
         if not isinstance(config, dict):
             raise ValueError("Configuration update must produce a JSON object.")
-        atomic_write_text(CONFIG_FILE, json.dumps(config, indent=2, ensure_ascii=False) + "\\n")
+        atomic_write_text(CONFIG_FILE, json.dumps(config, indent=2, ensure_ascii=False) + "\n")
         return config
