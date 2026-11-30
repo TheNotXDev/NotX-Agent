@@ -17,14 +17,14 @@ High- and critical-risk actions always require an explicit `Approve` response. T
 
 ## Skills foundation
 
-A skill is a directory containing a `SKILL.md` instruction document. The current manager can discover valid local skills, inspect a manifest, copy a local manifest into the NotX skills directory after explicit approval, and remove an installed skill after explicit approval. It does not execute skill code, download remote repositories, or automatically call tools described by a skill.
+A skill is a directory containing a `SKILL.md` instruction document. The manager can discover valid local skills, inspect a manifest, install from a local directory or a supplied public GitHub repository URL, and remove an installed skill after approval. Remote installs clone without submodules and copy only `SKILL.md`; repository code is not executed. Search/discovery, commit pinning/signature verification, automatic updates, and executable skill plugins are not implemented.
 
-## Not yet implemented
+## Objective tool loop\n\nThe terminal agent now supports a bounded tool loop for listing workspace directories, reading UTF-8 text files, creating new files without overwriting, and running argv-based terminal commands when terminal permission is granted. Model-requested terminal commands are always high-risk and require the exact `Approve` response. Workspace file tools are confined to the configured workspace; the default workspace is the directory from which NotX is launched.\n\n## Not yet implemented
 
-- Autonomous model tool-call loop and complete built-in tool set.
-- Remote GitHub skill discovery/installation with provenance and integrity verification.
-- Environment-aware dependency installation and repair.
-- Approval request queue with 5-minute reminders and automatic cancellation after configured retries.
+- Broader autonomous model tool set and additional provider-specific tool-call compatibility.
+- Remote GitHub skill search/discovery, commit pinning, and provenance/integrity verification.
+- Broader environment-aware dependency installation, setup orchestration, and automatic repair.
+- Remote asynchronous approval notifications and approvals across Discord/Telegram interfaces (current reminders are synchronous terminal prompts).
 - Browser automation, ADB phone control, Telegram, and general external integrations.
 - Managed background service and cross-interface task orchestration.
 
