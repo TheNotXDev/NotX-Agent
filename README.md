@@ -620,7 +620,7 @@ The CLI asks you to confirm enabling this mode. To restore the default:
 notx approval always-ask
 ```
 
-High- and critical-risk actions always require an explicit `Approve` response, even in Always Approval mode. This foundation does not yet provide the requested asynchronous five-minute reminder queue; no response is never treated as consent.
+High- and critical-risk actions always require an explicit `Approve` response, even in Always Approval mode. In the terminal interface, unanswered approval prompts are repeated after five minutes, up to three reminders (four total attempts), then automatically cancelled. This is not yet a remote asynchronous notification service. No response is never treated as consent.
 
 ## Local skills
 
