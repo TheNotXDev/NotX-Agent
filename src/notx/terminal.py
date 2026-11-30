@@ -55,3 +55,60 @@ def _terminate(process: subprocess.Popen) -> None:
         except ProcessLookupError:
             pass
         process.wait()
+
+
+def run_command_capture(
+    command: list[str],
+    *,
+    confirmed: bool = False,
+    timeout: int = 60,
+    max_output_bytes: int = 200_000,
+) -> dict:
+    """Run an explicitly approved argv command, monitor stop/timeout, and bound returned output."""
+    import tempfile
+
+    require_running()
+    if not confirmed:
+        raise PermissionError("Terminal commands require explicit operator confirmation.")
+    if not isinstance(command, list) or not command or not isinstance(command[0], str) or not command[0] or any(not isinstance(part, str) for part in command):
+        raise ValueError("Command must contain a non-empty executable and string arguments.")
+    if timeout <= 0 or max_output_bytes <= 0:
+        raise ValueError("Command timeout and output limit must be positive.")
+    if not tool_is_allowed(load_config(), "terminal"):
+        raise PermissionError("Terminal access is not authorized by the current access profile.")
+    require_running()
+    with tempfile.TemporaryFile(mode="w+b") as output:
+        process = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            start_new_session=(os.name == "posix"),
+        )
+        started = time.monotonic()
+        timed_out = False
+        try:
+            while process.poll() is None:
+                if is_stopped():
+                    _terminate(process)
+                    return {"exit_code": 130, "output": "", "stopped": True, "timed_out": False}
+                if time.monotonic() - started >= timeout:
+                    timed_out = True
+                    _terminate(process)
+                    break
+                time.sleep(0.1)
+        except KeyboardInterrupt:
+            _terminate(process)
+            raise
+        code = int(process.wait())
+        output.seek(0)
+        data = output.read(max_output_bytes + 1)
+        truncated = len(data) > max_output_bytes
+        text = data[:max_output_bytes].decode("utf-8", errors="replace")
+        return {
+            "exit_code": code,
+            "output": text,
+            "truncated": truncated,
+            "stopped": False,
+            "timed_out": timed_out,
+        }
