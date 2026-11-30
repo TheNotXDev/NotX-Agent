@@ -207,11 +207,14 @@ def main(argv=None):
             if args.action == "inspect":
                 item = inspect_skill(args.target); print(item["content"]); return 0
             if args.action == "install":
-                if input("Install local skill from " + args.target + "? Only SKILL.md is copied; no code is executed. [y/N] ").strip().casefold() not in ("y", "yes"):
+                from .approvals import request_approval
+                action = "Install local skill " + args.target + " (only SKILL.md is copied; no code is executed)"
+                if not request_approval(action, "medium", config=load_config()):
                     print("Cancelled."); return 1
                 target = install_local_skill(args.target, approved=True); print("Installed skill: " + str(target)); return 0
             if args.action == "remove":
-                if input("Remove installed skill " + args.target + "? [y/N] ").strip().casefold() not in ("y", "yes"):
+                from .approvals import request_approval
+                if not request_approval("Remove installed skill " + args.target, "high", config=load_config()):
                     print("Cancelled."); return 1
                 remove_skill(args.target, approved=True); print("Skill removed."); return 0
             return 0
@@ -225,7 +228,8 @@ def main(argv=None):
             if command and command[0]=="--": command=command[1:]
             if not command: print("Usage: notx terminal -- <command>",file=sys.stderr); return 2
             print("Command:",shlex.join(command))
-            if input("Run this command on this machine? [y/N] ").strip().lower()!="y": print("Cancelled."); return 1
+            from .approvals import request_approval
+            if not request_approval("Execute terminal command: " + shlex.join(command), "high", config=load_config()): print("Cancelled."); return 1
             from .terminal import run_command
             return run_command(command, confirmed=True)
         if args.command in ("run", "start", "chat"):
