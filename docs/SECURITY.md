@@ -7,7 +7,7 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - Config and memory files use owner-only permissions where supported.
 - The API gateway binds to loopback and requires a bearer token.
 - Terminal commands are passed as argument arrays, not through a shell, and require confirmation. They are disabled in Standard mode; Custom mode requires an explicit per-tool grant, while Full System mode enables the terminal command interface.
-- The emergency stop marker blocks chat and API inference until the operator resumes NotX.
+- The emergency stop marker blocks new chat/API requests and the terminal runner monitors it to terminate an active command process group.
 - Model responses cannot directly execute registered tools.
 
 ## Limitations
