@@ -10,8 +10,6 @@ from notx.providers import chat_completion, validate_provider
 def test_default_config_and_access(tmp_path, monkeypatch):
     monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
     monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
-    monkeypatch.setattr("notx.access.load_config", load_config)
-    monkeypatch.setattr("notx.access.save_config", save_config)
     assert current_access_mode() == "standard"
     set_access_mode("custom")
     assert current_access_mode() == "custom"
@@ -132,3 +130,118 @@ def test_terminal_runner_obeys_emergency_stop(monkeypatch):
     from notx import terminal
     monkeypatch.setattr(terminal, "is_stopped", lambda: True)
     assert terminal.run_command([sys.executable, "-c", "import time; time.sleep(10)"]) == 130
+
+
+def test_config_updates_are_serialized(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from notx.config import update_config
+
+    monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
+
+    def add_value(value):
+        update_config(lambda cfg: cfg.setdefault("values", []).append(value))
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(add_value, range(40)))
+
+    assert sorted(load_config()["values"]) == list(range(40))
+
+
+def test_memory_concurrent_writers_do_not_lose_notes(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setattr("notx.memory.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.memory.MEMORY_FILE", tmp_path / "memory.json")
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(add_note, [f"note-{i}" for i in range(40)]))
+
+    assert len(list_notes()) == 40
+
+
+def test_provider_url_rejects_credentials_and_remote_http():
+    with pytest.raises(ValueError, match="credentials"):
+        validate_provider("custom", "model", "https://user:pass@example.com/v1")
+    with pytest.raises(ValueError, match="HTTPS"):
+        validate_provider("custom", "model", "http://example.com/v1")
+
+
+def test_provider_redirect_is_rejected_and_body_is_hidden(monkeypatch):
+    import urllib.error
+    from notx import providers
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            raise urllib.error.HTTPError(
+                request.full_url, 302, "Found",
+                {"Location": "https://attacker.example/steal"}, None,
+            )
+
+    monkeypatch.setattr(providers.urllib.request, "build_opener", lambda *args: FakeOpener())
+    with pytest.raises(RuntimeError, match="redirected") as exc:
+        providers._post_json(
+            "https://provider.example/v1/chat/completions",
+            {"model": "test"},
+            {"Authorization": "Bearer secret"},
+            2,
+        )
+    assert "attacker" not in str(exc.value)
+    assert "secret" not in str(exc.value)
+
+
+def test_doctor_treats_missing_provider_as_optional(tmp_path, monkeypatch):
+    from notx.doctor import run_diagnostics
+
+    monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
+    checks = {name: (ok, detail) for name, ok, detail in run_diagnostics()}
+    assert checks["AI provider"][0] is True
+    assert "optional" in checks["AI provider"][1]
+
+
+def test_gateway_forwards_previous_chat_history(monkeypatch):
+    import http.client
+    import json
+    import threading
+    from http.server import ThreadingHTTPServer
+    from notx import gateway
+
+    captured = {}
+    monkeypatch.setattr(gateway, "load_config", lambda: {"gateway": {"api_token": "test-token"}})
+    monkeypatch.setattr(gateway, "require_running", lambda: None)
+
+    def fake_respond(text, history):
+        captured["text"] = text
+        captured["history"] = history
+        return "reply"
+
+    monkeypatch.setattr(gateway, "respond", fake_respond)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), gateway.Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+        body = json.dumps({"messages": [
+            {"role": "user", "content": "first"},
+            {"role": "assistant", "content": "answer"},
+            {"role": "user", "content": "follow up"},
+        ]})
+        connection.request(
+            "POST", "/v1/chat/completions", body,
+            {"Authorization": "Bearer test-token", "Content-Type": "application/json"},
+        )
+        response = connection.getresponse()
+        payload = json.loads(response.read())
+        connection.close()
+        assert response.status == 200
+        assert payload["choices"][0]["message"]["content"] == "reply"
+        assert captured["text"] == "follow up"
+        assert captured["history"] == [
+            {"role": "user", "content": "first"},
+            {"role": "assistant", "content": "answer"},
+        ]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
