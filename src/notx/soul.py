@@ -1,0 +1,41 @@
+"""Load the operator-editable NotX SOUL without treating it as a security policy."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from .config import CONFIG_DIR
+
+MAX_SOUL_CHARS = 20_000
+PROJECT_SOUL = Path(__file__).resolve().parents[2] / "SOUL.md"
+
+
+def soul_path() -> Path:
+    """Return the preferred operator-owned SOUL path."""
+    local = CONFIG_DIR / "SOUL.md"
+    return local if local.is_file() else PROJECT_SOUL
+
+
+def read_soul() -> str:
+    path = soul_path()
+    try:
+        content = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+    except OSError as exc:
+        raise RuntimeError(f"Cannot read SOUL file: {exc}") from None
+    if len(content) > MAX_SOUL_CHARS:
+        raise RuntimeError(f"SOUL.md exceeds the {MAX_SOUL_CHARS:,}-character limit.")
+    return content.strip()
+
+
+def write_local_soul(content: str) -> Path:
+    """Save a user-provided SOUL locally; caller must obtain consent before calling."""
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("SOUL content cannot be empty.")
+    if len(content) > MAX_SOUL_CHARS:
+        raise ValueError(f"SOUL.md cannot exceed {MAX_SOUL_CHARS:,} characters.")
+    from .storage import atomic_write_text
+    target = CONFIG_DIR / "SOUL.md"
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(target, content.rstrip() + "\n")
+    return target
