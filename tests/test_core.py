@@ -119,3 +119,16 @@ def test_custom_access_can_allow_terminal_with_confirmation(monkeypatch):
     monkeypatch.setattr(cli, "require_running", lambda: None)
     monkeypatch.setattr("builtins.input", lambda _: "n")
     assert cli.main(["terminal", "--", "echo", "hello"]) == 1
+
+
+def test_terminal_runner_returns_command_exit_code():
+    import sys
+    from notx.terminal import run_command
+    assert run_command([sys.executable, "-c", "raise SystemExit(7)"]) == 7
+
+
+def test_terminal_runner_obeys_emergency_stop(monkeypatch):
+    import sys
+    from notx import terminal
+    monkeypatch.setattr(terminal, "is_stopped", lambda: True)
+    assert terminal.run_command([sys.executable, "-c", "import time; time.sleep(10)"]) == 130
