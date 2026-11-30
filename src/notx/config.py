@@ -18,6 +18,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "safety": {"require_confirmation_for_shell": True},
     "gateway": {"api_token": ""},
     "discord": {"token": "", "allowed_user_ids": [], "allowed_channel_ids": []},
+    "telegram": {"token": "", "allowed_user_ids": [], "allowed_chat_ids": []},
     "approval": {"mode": "always_ask"},
 }
 
@@ -42,7 +43,7 @@ def load_config() -> dict[str, Any]:
     if not isinstance(data, dict):
         raise RuntimeError("NotX config must contain a JSON object.")
     merged = _merge(data)
-    for section in ("access", "provider", "memory", "safety", "gateway", "discord", "approval"):
+    for section in ("access", "provider", "memory", "safety", "gateway", "discord", "telegram", "approval"):
         if not isinstance(merged.get(section), dict):
             raise RuntimeError("NotX config section '" + section + "' must be a JSON object.")
     approval_mode = merged["approval"].get("mode", "always_ask")
