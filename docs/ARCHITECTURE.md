@@ -24,6 +24,9 @@
 | `soul.py` | Operator-editable SOUL.md loading |
 | `approvals.py` | Routine approval modes, high-risk confirmation, timeout reminders |
 | `skills.py` | Local and public-GitHub SKILL.md validation and management |
+| `tool_runtime.py` | Workspace tools, permissions, and bounded model tool execution |
+| `environment.py` | Host detection and allowlisted package installation |
+| `mobile.py` | Restricted ADB device inspection and interaction |
 | `memory.py` | Local operator-saved notes, search, and confirmed deletion |
 | `safety.py` | Persistent emergency stop |
 | `gateway.py` | Authenticated, bounded localhost HTTP API |
