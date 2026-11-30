@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import re
 import shutil
+import subprocess
 import tempfile
+from urllib.parse import urlsplit
 from pathlib import Path
 
 from .config import CONFIG_DIR
@@ -88,3 +90,53 @@ def remove_skill(name: str, *, approved: bool = False) -> None:
     if target.is_symlink() or not target.is_dir():
         raise FileNotFoundError(f"Installed skill not found: {name}")
     shutil.rmtree(target)
+
+
+
+def install_github_skill(
+    repository_url: str,
+    *,
+    subdirectory: str = "",
+    approved: bool = False,
+) -> Path:
+    """Clone a public GitHub repository without running its code; copy one SKILL.md."""
+    if not approved:
+        raise PermissionError("Remote skill installation requires explicit operator approval.")
+    if not isinstance(repository_url, str):
+        raise ValueError("A GitHub repository URL is required.")
+    parsed = urlsplit(repository_url.strip())
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "github.com"
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Only public HTTPS GitHub repository URLs are supported.")
+    parts = [part for part in parsed.path.strip("/").split("/") if part]
+    if len(parts) != 2 or any(part in (".", "..") for part in parts):
+        raise ValueError("Use a GitHub URL in the form https://github.com/owner/repository.")
+    if subdirectory:
+        relative = Path(subdirectory)
+        if relative.is_absolute() or any(part in ("..", ".") for part in relative.parts):
+            raise ValueError("Skill subdirectory must be a safe repository-relative path.")
+    with tempfile.TemporaryDirectory(prefix="notx-skill-") as temporary:
+        checkout = Path(temporary) / "repository"
+        result = subprocess.run(
+            [
+                "git", "-c", "credential.helper=", "clone",
+                "--depth", "1", "--no-tags", "--filter=blob:none",
+                "--no-recurse-submodules", repository_url.strip(), str(checkout),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        if result.returncode:
+            raise RuntimeError("GitHub skill download failed. Check the repository URL and network connection.")
+        source = checkout / subdirectory if subdirectory else checkout
+        return install_local_skill(source, approved=True)
