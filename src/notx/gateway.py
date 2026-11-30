@@ -6,7 +6,7 @@ import secrets
 import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .agent import respond
-from .config import update_config
+from .config import load_config, update_config
 from .safety import require_running
 
 
@@ -115,9 +115,9 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
     def ensure_token(cfg):
         gateway = cfg.setdefault("gateway", {})
         gateway["api_token"] = gateway.get("api_token") or secrets.token_urlsafe(32)
-        return gateway["api_token"]
 
-    token = update_config(ensure_token)
+    updated = update_config(ensure_token)
+    token = updated["gateway"]["api_token"]
     server_class = IPv6ThreadingHTTPServer if host == "::1" else ThreadingHTTPServer
     bind_host = "::1" if host == "::1" else ("127.0.0.1" if host == "localhost" else host)
     server = server_class((bind_host, port), Handler)
