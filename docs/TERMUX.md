@@ -23,6 +23,8 @@ python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
+# Optional Discord interface:
+# python -m pip install -e ".[discord]"
 ```
 
 Test:
@@ -52,10 +54,10 @@ notx model --provider openai --name YOUR_MODEL_NAME
 
 Supported provider names: `openai`, `anthropic`, `xai`, `custom`, `local`. Custom requires `--base-url`; local uses an OpenAI-compatible local endpoint. Hosted provider usage may be billed separately.
 
-Run chat or the local API:
+Run the foreground terminal agent or local API:
 
 ```sh
-notx chat
+notx run
 notx gateway
 ```
 
@@ -70,3 +72,21 @@ notx resume
 ```
 
 Resuming requires two separate confirmations. Do not run NotX as root. Full System does not bypass Android/Linux permission boundaries.
+
+
+## Optional Discord interface
+
+Install the optional dependency:
+
+```sh
+python -m pip install -e ".[discord]"
+```
+
+In the Discord Developer Portal, enable the **Message Content Intent** for the bot. Then configure a bot token and at least one trusted Discord user ID:
+
+```sh
+notx discord --configure
+notx discord
+```
+
+In an allowed channel, send `!notx your message`. Leave the channel allowlist blank only if the trusted user IDs should be allowed in every channel the bot can read. Discord chat cannot run terminal commands in this build. Keep the bot token private.

@@ -383,3 +383,57 @@ def test_gateway_server_limits_concurrent_connections():
         assert MAX_CONCURRENT_REQUESTS == 16
     finally:
         server.server_close()
+
+
+def test_terminal_runtime_aliases_are_available():
+    from notx.cli import _parser
+    parser = _parser()
+    assert parser.parse_args(["run"]).command == "run"
+    assert parser.parse_args(["start"]).command == "start"
+    assert parser.parse_args(["chat"]).command == "chat"
+
+
+def test_discord_settings_requires_explicit_user_allowlist(monkeypatch):
+    from notx import discord_bot
+    monkeypatch.setattr(discord_bot, "load_config", lambda: {
+        "discord": {"token": "test-token", "allowed_user_ids": [], "allowed_channel_ids": []}
+    })
+    monkeypatch.delenv("NOTX_DISCORD_TOKEN", raising=False)
+    with pytest.raises(RuntimeError, match="allowed Discord user ID"):
+        discord_bot._discord_settings()
+
+
+def test_discord_settings_reads_token_and_numeric_allowlists(monkeypatch):
+    from notx import discord_bot
+    monkeypatch.setattr(discord_bot, "load_config", lambda: {
+        "discord": {
+            "token": "saved-token",
+            "allowed_user_ids": [12345],
+            "allowed_channel_ids": [67890],
+        }
+    })
+    monkeypatch.delenv("NOTX_DISCORD_TOKEN", raising=False)
+    token, users, channels = discord_bot._discord_settings()
+    assert token == "saved-token"
+    assert users == {12345}
+    assert channels == {67890}
+
+
+def test_discord_settings_environment_token_overrides_saved_token(monkeypatch):
+    from notx import discord_bot
+    monkeypatch.setattr(discord_bot, "load_config", lambda: {
+        "discord": {"token": "saved-token", "allowed_user_ids": [123], "allowed_channel_ids": []}
+    })
+    monkeypatch.setenv("NOTX_DISCORD_TOKEN", "environment-token")
+    token, users, channels = discord_bot._discord_settings()
+    assert token == "environment-token"
+
+
+def test_discord_settings_rejects_boolean_ids(monkeypatch):
+    from notx import discord_bot
+    monkeypatch.setattr(discord_bot, "load_config", lambda: {
+        "discord": {"token": "saved-token", "allowed_user_ids": [True], "allowed_channel_ids": []}
+    })
+    monkeypatch.delenv("NOTX_DISCORD_TOKEN", raising=False)
+    with pytest.raises(RuntimeError, match="valid positive numeric"):
+        discord_bot._discord_settings()

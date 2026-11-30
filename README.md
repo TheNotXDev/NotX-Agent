@@ -10,160 +10,805 @@
 
 ---
 
-## About
+## What is NotX Agent?
 
-**NotX Agent** is an objective-oriented AI agent project. It provides a local CLI, configurable AI provider connections, persistent operator-saved notes, an authenticated localhost API, access-profile settings, and explicit-confirmation terminal commands.
+**NotX Agent** is an objective-oriented AI agent project built around a local command-line runtime and a shared agent core. It is designed to run in an environment controlled by its operator: a Windows PC, Linux machine, laptop, VPS, or Android device through Termux.
 
-NotX is designed for environments controlled by its operator, including Linux systems, PCs, laptops, VPS instances, and supported mobile/container environments. Capabilities depend on the host platform, configured provider, installed tools, and permissions explicitly granted by the operator.
+The current build provides:
 
-## Current project status
+- A Python CLI with first-run setup and local diagnostics.
+- A persistent foreground chat session.
+- Configurable hosted and local AI provider connections.
+- Local operator-saved notes and conversation context.
+- Standard, Custom, and Full System access-profile preferences.
+- An explicitly confirmed terminal command runner.
+- A persistent emergency stop and confirmed resume flow.
+- An authenticated localhost HTTP API.
+- An optional allowlisted Discord chat interface.
+- Automated tests and a GitHub Actions test workflow.
 
-The repository contains a working foundation. The following parts are implemented:
+NotX is still an evolving project. Its current agent can chat through the configured provider, use saved notes as context, and expose selected interfaces. **It does not yet autonomously choose and execute tools, control a browser, or perform unrestricted device automation.** Those capabilities must not be assumed to exist just because they are part of the longer-term direction.
 
-- Python package and command-line interface with local diagnostics.
-- First-run setup and local configuration.
-- Standard, Custom, and Full System access-profile settings.
-- OpenAI-compatible provider adapter for OpenAI, xAI, custom endpoints, and local endpoints.
-- Anthropic Messages API adapter.
-- Interactive chat with bounded conversation history.
-- Local JSON notes memory with search, confirmed deletion, and concurrency-safe updates.
-- Authenticated localhost API gateway with bounded request validation and conversation-history forwarding.
-- Explicit-confirmation terminal command runner.
-- Persistent emergency stop and two-confirmation resume flow.
-- Initial automated tests and GitHub Actions test workflow.
+## Contents
 
-Some planned capabilities are not implemented yet. In particular, autonomous tool calling, broad app integrations, browser automation, and advanced system-level orchestration are not available. The Full System access profile is currently a saved setting and does not grant operating-system permissions.
+- [Requirements](#requirements)
+- [Installation](#installation)
+  - [1. Windows](#1-windows)
+  - [2. Android with Termux](#2-android-with-termux)
+  - [3. Linux](#3-linux)
+- [First-time setup](#first-time-setup)
+- [Configure an AI provider](#configure-an-ai-provider)
+- [Start NotX](#start-notx)
+- [CLI command reference](#cli-command-reference)
+- [Access profiles and terminal permissions](#access-profiles-and-terminal-permissions)
+- [Memory](#memory)
+- [Discord interface](#discord-interface)
+- [Local API gateway](#local-api-gateway)
+- [Emergency stop and resume](#emergency-stop-and-resume)
+- [Configuration and data locations](#configuration-and-data-locations)
+- [Security model and current limitations](#security-model-and-current-limitations)
+- [Development and tests](#development-and-tests)
+- [Roadmap](#roadmap)
+- [Troubleshooting](#troubleshooting)
+- [License](#license)
 
-## Core capabilities
+## Requirements
 
-| Area | Current behavior |
-|---|---|
-| CLI | Setup, status, chat, provider configuration, access settings, memory, gateway, stop/resume |
-| AI providers | OpenAI, Anthropic, xAI, custom compatible endpoints, local OpenAI-compatible endpoints |
-| Memory | Local operator-saved text notes |
-| API | Bearer-token authenticated, localhost-only chat endpoint |
-| Terminal | One explicitly supplied command at a time, with confirmation |
-| Access profiles | Saves Standard, Custom, or Full System preference |
-| Safety | Persistent request stop; two confirmations required to resume |
+- Python **3.11 or newer**.
+- Git.
+- Internet access to clone the repository and install Python packages.
+- A GitHub account with access to this repository. The repository is private, so authentication is required before cloning.
+- An API key from a supported hosted provider, or a running local OpenAI-compatible inference server.
 
-## Access profiles
+Optional:
+- GitHub CLI (`gh`) makes private-repository authentication and cloning easier.
+- Discord interface: a Discord bot application and the optional `discord.py` dependency.
 
-- **Standard** — baseline features and explicitly enabled tools.
-- **Custom** — intended for integrations selected and individually authorized by the operator.
-- **Full System** — records the operator's preference for broader local capabilities. It does not bypass OS permissions or provide automatic root access.
+> **Important:** A ChatGPT subscription does not include API credits for OpenAI or other hosted providers. Provider API usage and billing are separate.
 
-Installing an application does not authorize NotX to access its account or private data. Integrations require an appropriate authorization method, such as OAuth, API credentials, or explicit local permissions.
+---
 
-## AI providers
+# Installation
 
-Provider names accepted by the current CLI:
+Choose the instructions for your operating system. Follow the commands in order. Commands below assume a fresh installation unless stated otherwise.
 
-- `openai`
-- `anthropic`
-- `xai`
-- `custom`
-- `local`
+## 1. Windows
 
-Custom endpoints must implement the expected API format. The `local` provider uses an OpenAI-compatible endpoint at `http://127.0.0.1:8080/v1` by default; configure another base URL if your local inference server uses a different address.
+These instructions use **PowerShell**.
 
-Provider API keys and billing accounts are managed by the operator. A ChatGPT subscription does not automatically include API usage. Hosted providers may require a separate API key and billing setup.
+### Step 1 — Install Python and Git
 
-## Installation
+Install Python 3.11 or newer and Git for Windows.
 
-Requires Python 3.11 or newer.
+If Windows Package Manager (`winget`) is available, open PowerShell and run:
 
-```sh
-git clone https://github.com/TheNotXDev/NotX-Agent.git
+```powershell
+winget install --id Python.Python.3.12 -e
+winget install --id Git.Git -e
+```
+
+Install GitHub CLI as well (recommended for private repository access):
+
+```powershell
+winget install --id GitHub.cli -e
+```
+
+Close and reopen PowerShell after installation. Check that the commands are available:
+
+```powershell
+py --version
+git --version
+gh --version
+```
+
+Python must report version 3.11 or newer. If `py` is unavailable, try `python --version` and use `python` instead of `py` in the remaining commands.
+
+### Step 2 — Sign in to GitHub
+
+Because the NotX repository is private, authenticate with an account that has repository access:
+
+```powershell
+gh auth login
+```
+
+Follow the prompts and complete browser authentication. Verify the account:
+
+```powershell
+gh auth status
+```
+
+### Step 3 — Clone the repository
+
+```powershell
+cd $HOME
+gh repo clone TheNotXDev/NotX-Agent
 cd NotX-Agent
-python -m venv .venv
-source .venv/bin/activate
+```
+
+If you already have the repository cloned, go into its folder instead of cloning it again.
+
+### Step 4 — Create and activate a virtual environment
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+If PowerShell blocks activation because of the execution policy, allow script activation for the current PowerShell process only, then activate again:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+This change applies only to the current PowerShell process. It does not permanently change the system execution policy.
+
+### Step 5 — Install NotX
+
+```powershell
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-For Android Termux-specific commands, see [Termux setup](docs/TERMUX.md). For provider-specific configuration, see [Provider configuration](docs/PROVIDERS.md).
+Optional Discord support:
 
-## Quick start
+```powershell
+python -m pip install -e ".[discord]"
+```
+
+### Step 6 — Verify the installation
+
+```powershell
+notx --help
+notx status
+notx doctor
+python -m compileall -q src
+pytest -q
+```
+
+If PowerShell says that `notx` is not recognized, confirm that the virtual environment is active. Activate it again from the repository directory:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+### Step 7 — Configure and launch NotX
+
+```powershell
+notx setup
+notx model --provider openai --name YOUR_MODEL_NAME
+notx run
+```
+
+Replace `YOUR_MODEL_NAME` with the exact model identifier supplied by your provider. The provider command prompts for the API key using hidden input; the key is not passed as a command-line argument.
+
+To leave the interactive session, enter `/exit`.
+
+---
+
+## 2. Android with Termux
+
+Use the current Termux app from a trusted source such as F-Droid or the official Termux GitHub releases. Avoid mixing Termux and plugin apps installed from different sources because Android signature mismatches can prevent them from working together.
+
+### Step 1 — Install Termux
+
+Install and open Termux. Grant Android permissions only when a feature genuinely requires them. Basic NotX CLI usage does not require root access.
+
+### Step 2 — Update Termux packages
+
+```sh
+pkg update && pkg upgrade -y
+```
+
+### Step 3 — Install prerequisites
+
+```sh
+pkg install -y python git gh
+```
+
+Check the installed versions:
+
+```sh
+python --version
+git --version
+gh --version
+```
+
+Python must be version 3.11 or newer.
+
+### Step 4 — Authenticate with GitHub
+
+The NotX repository is private. Sign in with a GitHub account that has access:
+
+```sh
+gh auth login
+```
+
+Follow the prompts. Check the authentication status:
+
+```sh
+gh auth status
+```
+
+### Step 5 — Clone the repository
+
+```sh
+cd ~
+gh repo clone TheNotXDev/NotX-Agent
+cd NotX-Agent
+```
+
+If you already cloned the repository, simply move into its directory:
+
+```sh
+cd ~/NotX-Agent
+```
+
+### Step 6 — Create and activate a virtual environment
+
+```sh
+python -m venv .venv
+source .venv/bin/activate
+```
+
+When the environment is active, your shell prompt will usually show `.venv`.
+
+### Step 7 — Install NotX
+
+```sh
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+```
+
+Optional Discord support:
+
+```sh
+python -m pip install -e ".[discord]"
+```
+
+### Step 8 — Verify the installation
+
+```sh
+notx --help
+notx status
+notx doctor
+python -m compileall -q src
+pytest -q
+```
+
+### Step 9 — Configure and launch NotX
 
 ```sh
 notx setup
-notx status
 notx model --provider openai --name YOUR_MODEL_NAME
+notx run
+```
+
+Replace `YOUR_MODEL_NAME` with the model identifier from your provider. NotX will prompt for the API key using hidden input.
+
+To exit the interactive chat, type `/exit`.
+
+### Termux notes
+
+- Keep Termux open while using the foreground NotX session.
+- Android may stop background processes because of battery optimization or memory pressure. A foreground terminal session is not a 24/7 service manager.
+- Do not run NotX as root. The Full System profile does not bypass Android's app sandbox or grant device-control permissions.
+- Android device automation, ADB workflows, and unrestricted phone control are not implemented in this build.
+- Test platform-specific behavior on the actual Android device; passing Linux CI tests does not prove Termux compatibility.
+
+---
+
+## 3. Linux
+
+The following commands use **Ubuntu or Debian**. On another distribution, install the equivalent Python 3.11+, Python venv/pip, Git, and GitHub CLI packages with that distribution's package manager.
+
+### Step 1 — Install system prerequisites
+
+```sh
+sudo apt update
+sudo apt install -y git python3 python3-venv python3-pip
+```
+
+Check Python:
+
+```sh
+python3 --version
+git --version
+```
+
+Python must be version 3.11 or newer. If your distribution provides an older Python version, install a supported version before continuing.
+
+Install GitHub CLI if you want to use it for private repository authentication. Follow the official installation instructions for your Linux distribution: https://github.com/cli/cli/blob/trunk/docs/install_linux.md
+
+### Step 2 — Authenticate with GitHub
+
+The NotX repository is private. If GitHub CLI is installed:
+
+```sh
+gh auth login
+gh auth status
+```
+
+Complete the login flow with an account that has access to the repository.
+
+### Step 3 — Clone the repository
+
+```sh
+cd ~
+gh repo clone TheNotXDev/NotX-Agent
+cd NotX-Agent
+```
+
+If you use Git over HTTPS or SSH without GitHub CLI, authenticate Git first, then clone:
+
+```sh
+git clone https://github.com/TheNotXDev/NotX-Agent.git
+cd NotX-Agent
+```
+
+### Step 4 — Create and activate a virtual environment
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+### Step 5 — Install NotX
+
+```sh
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+```
+
+Optional Discord support:
+
+```sh
+python -m pip install -e ".[discord]"
+```
+
+### Step 6 — Verify the installation
+
+```sh
+notx --help
+notx status
+notx doctor
+python -m compileall -q src
+pytest -q
+```
+
+### Step 7 — Configure and launch NotX
+
+```sh
+notx setup
+notx model --provider openai --name YOUR_MODEL_NAME
+notx run
+```
+
+Replace `YOUR_MODEL_NAME` with the exact model identifier from your provider. The API key is requested through hidden input.
+
+To exit the interactive chat, type `/exit`.
+
+---
+
+## First-time setup
+
+The setup wizard saves your local access preference and can optionally configure an AI provider:
+
+```sh
+notx setup
+```
+
+During setup:
+
+1. Choose an access profile: `standard`, `custom`, or `full`.
+2. Confirm Full System mode if you select it.
+3. Optionally choose an AI provider.
+4. Enter the model identifier and provider endpoint when requested.
+5. Enter the API key through the hidden prompt for hosted providers.
+6. NotX saves the configuration in its local data directory.
+
+You can inspect the current configuration summary without revealing API keys:
+
+```sh
+notx status
+notx doctor
+notx acc
+notx model
+```
+
+## Configure an AI provider
+
+NotX currently supports these provider identifiers:
+
+| Provider | Description |
+|---|---|
+| `openai` | OpenAI API |
+| `anthropic` | Anthropic Messages API |
+| `xai` | xAI API |
+| `custom` | A custom OpenAI-compatible endpoint |
+| `local` | A local OpenAI-compatible inference server |
+
+Examples:
+
+**OpenAI**
+
+```sh
+notx model --provider openai --name MODEL_NAME
+```
+
+**Anthropic**
+
+```sh
+notx model --provider anthropic --name MODEL_NAME
+```
+
+**xAI**
+
+```sh
+notx model --provider xai --name MODEL_NAME
+```
+
+**Custom OpenAI-compatible endpoint**
+
+```sh
+notx model --provider custom --name MODEL_NAME --base-url https://YOUR-ENDPOINT/v1
+```
+
+**Local OpenAI-compatible endpoint**
+
+The default local endpoint is `http://127.0.0.1:8080/v1`:
+
+```sh
+notx model --provider local --name MODEL_NAME
+```
+
+For a different local server address:
+
+```sh
+notx model --provider local --name MODEL_NAME --base-url http://127.0.0.1:PORT/v1
+```
+
+Use the exact model name and endpoint format supplied by your provider or local inference server. Hosted provider usage may be billed separately. Never paste API keys into source code, shell commands, screenshots, or public issue reports.
+
+More details: [Provider configuration](docs/PROVIDERS.md).
+
+## Start NotX
+
+Start the persistent interactive terminal chat:
+
+```sh
+notx run
+```
+
+Aliases:
+
+```sh
+notx start
 notx chat
 ```
 
-The model command securely prompts for the API key using hidden input. API keys are not accepted as command-line arguments.
+Inside the session:
 
-## CLI reference
+- Enter a message to chat with the configured model.
+- Type `/clear` to clear the current conversation history.
+- Type `/exit` to close the session.
 
-| Command | Purpose |
+This is a foreground process. It stays active while the terminal session is running; it is not yet a managed background daemon or service.
+
+## CLI command reference
+
+| Command | What it does |
 |---|---|
-| `notx setup` | First-run access and optional provider setup wizard |
-| `notx status` | Show safe local status (never prints API keys) |
-| `notx doctor` | Check Python, platform, config, provider, and stop status |
-| `notx acc [standard\|custom\|full]` | View or change access-profile setting |
-| `notx acc --allow-tool terminal` | Allow terminal in Custom mode |
+| `notx --help` | Show available commands and help |
+| `notx setup` | Run first-time setup |
+| `notx status` | Show safe local status without printing API keys |
+| `notx doctor` | Check the local environment and configuration |
+| `notx acc` | Show the current access profile |
+| `notx acc standard` | Select Standard access |
+| `notx acc custom` | Select Custom access |
+| `notx acc full` | Select Full System preference |
+| `notx acc --allow-tool terminal` | Allow the terminal tool in Custom mode |
 | `notx acc --revoke-tool terminal` | Revoke terminal permission in Custom mode |
-| `notx model` | View provider settings |
+| `notx model` | Show provider settings |
 | `notx model --provider NAME --name MODEL` | Configure a provider |
-| `notx chat` | Start interactive AI chat |
-| `notx memory add TEXT` | Save a local note |
+| `notx run` | Start the persistent terminal chat |
+| `notx discord --configure` | Configure the optional Discord interface |
+| `notx discord` | Start the Discord chat interface |
 | `notx memory list` | List saved notes |
-| `notx memory search TEXT` | Search saved notes |
+| `notx memory add "TEXT"` | Save a note |
+| `notx memory search WORDS` | Search saved notes |
 | `notx memory delete NUMBER` | Delete one note after confirmation |
-| `notx memory clear` | Clear all notes after confirmation |
+| `notx memory clear` | Delete all notes after confirmation |
 | `notx tools` | List registered tools |
-| `notx terminal -- COMMAND` | Run one command after confirmation (Full System or explicitly allowed in Custom) |
-| `notx gateway` | Start the authenticated local API |
-| `notx stop` | Block new NotX chat/API requests |
-| `notx resume` | Resume after two confirmations |
+| `notx terminal -- COMMAND` | Run one explicitly confirmed local command |
+| `notx gateway` | Start the authenticated localhost API |
+| `notx stop` | Enable the persistent emergency stop |
+| `notx resume` | Resume after two separate confirmations |
 | `notx update` | Show source update instructions |
 
-## Local API
+## Access profiles and terminal permissions
 
-The gateway binds to `127.0.0.1` by default and generates a bearer token on startup.
+NotX provides three access-profile settings:
 
-- Health: `GET /health`
-- Chat: `POST /v1/chat/completions`
+- **Standard** — baseline behavior. Terminal command execution is disabled.
+- **Custom** — enables only tools that the operator explicitly allows.
+- **Full System** — records the operator's preference for broader local access and enables the terminal command interface. It does not grant root or administrator privileges and does not override operating-system permissions.
 
-The chat endpoint accepts a JSON body containing a `messages` array with at least one user message. Keep the generated token private. This gateway is not designed for public internet exposure.
+To enable terminal execution in Custom mode:
 
-## Security and operator control
+```sh
+notx acc custom
+notx acc --allow-tool terminal
+```
 
-- API keys and local configuration are stored outside the repository.
-- Configuration and memory files use restrictive permissions where supported.
-- Terminal commands are executed without a shell and require explicit confirmation.
-- The emergency stop blocks new chat/API requests and interrupts an active terminal command where process-group termination is supported.
-- Resume requires two separate confirmations.
-- Model output cannot automatically execute registered tools in this build.
+To revoke it:
 
-Read [Security model](docs/SECURITY.md) before enabling local capabilities. See [Architecture](docs/ARCHITECTURE.md) for module responsibilities and runtime flow.
+```sh
+notx acc --revoke-tool terminal
+```
+
+To run a command:
+
+```sh
+notx terminal -- pwd
+```
+
+On Windows, use a command available in the current Windows environment, for example:
+
+```powershell
+notx terminal -- whoami
+```
+
+NotX displays the command and asks for confirmation before executing it. Terminal execution is separate from normal chat. Model responses cannot automatically invoke or execute registered tools in this build.
+
+## Memory
+
+NotX includes local operator-saved text notes. Notes can be listed, searched, added, and deleted.
+
+```sh
+notx memory add "My project is NotX Agent"
+notx memory list
+notx memory search NotX
+notx memory delete 1
+```
+
+To clear all notes, run:
+
+```sh
+notx memory clear
+```
+
+Deletion and clearing require confirmation. Notes are stored locally and can be added to the agent's context. This is not yet an autonomous, self-organizing long-term memory system.
+
+## Discord interface
+
+The optional Discord adapter lets allowlisted Discord users chat with the same NotX agent core. It is a **chat-only interface** in the current build; it cannot execute terminal commands.
+
+### Step 1 — Install the optional dependency
+
+Run this from the activated NotX virtual environment:
+
+```sh
+python -m pip install -e ".[discord]"
+```
+
+### Step 2 — Create and configure a Discord bot
+
+1. Create a bot application in the Discord Developer Portal: https://discord.com/developers/applications
+2. Add a bot to the application.
+3. Enable **Message Content Intent** in the bot settings.
+4. Invite the bot to a server with only the permissions it needs to read and send messages.
+5. Copy the bot token and keep it private.
+
+### Step 3 — Configure NotX
+
+```sh
+notx discord --configure
+```
+
+Enter the bot token using the hidden prompt, then enter at least one trusted Discord user ID. Channel IDs are optional; leaving the channel list blank allows configured users in any channel the bot can read.
+
+### Step 4 — Start the bot
+
+```sh
+notx discord
+```
+
+In an allowed channel, send:
+
+```text
+!notx your message
+```
+
+Keep the bot token private. Do not commit it to Git or share it in screenshots. Discord access is controlled by the configured user and channel allowlists.
+
+## Local API gateway
+
+Start the authenticated local HTTP API:
+
+```sh
+notx gateway
+```
+
+By default, it listens on `127.0.0.1:8765` and prints a bearer token at startup. Keep this token private.
+
+Available endpoints:
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/health` | Health check |
+| `POST` | `/v1/chat/completions` | Send a chat request |
+
+The chat endpoint expects a JSON request body with a `messages` array containing at least one user message. Requests require the bearer token. The gateway validates and bounds request data, limits concurrent handlers, and enforces client read timeouts.
+
+Stop the gateway with `Ctrl+C`.
+
+**Do not expose this gateway directly to the public internet.** Remote authentication, TLS termination, production rate limiting, and deployment hardening are not implemented.
+
+## Emergency stop and resume
+
+Stop new NotX chat/API requests:
+
+```sh
+notx stop
+```
+
+Check the current state:
+
+```sh
+notx status
+```
+
+Resume requires two separate confirmations:
+
+```sh
+notx resume
+```
+
+The emergency stop marker blocks new NotX requests and is monitored by the terminal runner for an active command process group. It does not terminate unrelated processes on the machine.
+
+## Configuration and data locations
+
+By default, NotX stores its local configuration and data under:
+
+| Data | Default location |
+|---|---|
+| Configuration and provider credentials | `~/.notx/config.json` |
+| Saved notes | `~/.notx/memory.json` |
+| Emergency stop marker | `~/.notx/STOP` |
+
+Set `NOTX_HOME` before starting NotX to use another data directory. Keep this directory private. Do not commit configuration files, provider credentials, Discord tokens, or other secrets.
+
+## Security model and current limitations
+
+NotX is designed to operate within permissions granted by its operator. AI inference and local command execution are separate capabilities.
+
+### Safeguards in the current build
+
+- Provider credentials are stored in local configuration and are not printed by `notx status`.
+- Provider URLs are validated; redirects are rejected and unsafe endpoint configurations are restricted.
+- Configuration and memory updates use locked, atomic writes and restrictive file permissions where supported.
+- The API gateway binds to loopback by default and requires a bearer token for chat requests.
+- Gateway request sizes, message counts, client read time, and concurrent handlers are bounded.
+- Terminal commands are passed as argument arrays rather than through a shell and require explicit confirmation.
+- Terminal access is disabled in Standard mode; Custom mode requires a per-tool grant.
+- The emergency stop blocks new NotX requests and the terminal runner monitors the stop state.
+- Discord requests are checked against configured user and optional channel allowlists, with bounded sessions and per-user rate limiting.
+- Memory note count and note size are bounded.
+
+### Important limitations
+
+- **No autonomous tool calling:** the model cannot select and execute registered tools automatically.
+- **No browser automation:** browser control and web-research automation are not implemented.
+- **No Android phone-control engine:** ADB/device automation and unrestricted mobile control are not implemented.
+- **No advanced integrations:** Telegram and other service integrations are not available in this build.
+- **No always-on service manager:** `notx run` and the Discord adapter are foreground processes, not managed daemons.
+- **Full System is not root:** it does not bypass OS, Android sandbox, or account permissions.
+- **Local API only:** the gateway is not hardened for public internet deployment.
+- **Platform validation:** Linux CI does not guarantee that Windows or Termux behavior has been tested on every device and configuration.
+
+Review the [Security model](docs/SECURITY.md) before enabling local capabilities. See [Architecture](docs/ARCHITECTURE.md) for the runtime flow and module responsibilities.
 
 ## Development and tests
+
+Clone the private repository and activate its virtual environment, then install development dependencies:
+
+```sh
+python -m pip install -e ".[dev]"
+```
+
+Run compilation and the test suite:
 
 ```sh
 python -m compileall -q src
 pytest -q
 ```
 
-Continuous integration runs compilation and automated tests on supported Python versions. Platform-specific behavior must still be tested on the target machine.
+The GitHub Actions workflow runs compilation and tests on Linux with Python 3.11, 3.12, 3.13, and 3.14. Run tests on the actual target operating system as well; Linux CI alone does not verify Windows or Android Termux behavior.
 
 ## Roadmap
 
-- Stronger provider configuration and diagnostics.
-- Permission-enforced tool execution with per-tool approval.
-- Supported app integrations with explicit account authorization.
-- Browser and research tools.
-- More robust memory management.
-- Additional platform validation and documentation.
+The following are future areas of work and are **not available as completed features in the current build**:
+
+- Permission-enforced autonomous tool calling and a fuller tool execution loop.
+- More extensive skill discovery, installation, management, and verification.
+- Browser automation and research workflows.
+- Additional messaging and service integrations, including Telegram.
+- More advanced memory and persistent task management.
+- Broader Windows, Termux, and device-specific validation.
+- More capable local environment diagnostics and setup assistance.
+
+## Troubleshooting
+
+### `notx` command is not found
+
+Make sure the virtual environment is activated and that you installed the package from the repository directory:
+
+```sh
+python -m pip install -e ".[dev]"
+```
+
+On Windows PowerShell, activate it with:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+On Linux or Termux:
+
+```sh
+source .venv/bin/activate
+```
+
+### Python version is too old
+
+Check the version:
+
+```sh
+python --version
+```
+
+Install Python 3.11 or newer, create the virtual environment again with that interpreter, and reinstall NotX.
+
+### Private repository clone is denied
+
+Confirm that you are signed in to the correct GitHub account and that the account has access:
+
+```sh
+gh auth status
+```
+
+If needed, authenticate again:
+
+```sh
+gh auth login
+```
+
+### Provider configuration fails
+
+Check the provider name, exact model identifier, API endpoint, network connection, and provider account billing. Reconfigure with:
+
+```sh
+notx model --provider PROVIDER_NAME --name MODEL_NAME
+```
+
+For custom endpoints, also provide `--base-url`. Never share your API key when asking for help.
+
+### Discord bot does not respond
+
+- Confirm that the optional dependency is installed.
+- Confirm Message Content Intent is enabled in the Developer Portal.
+- Check that the bot is online and can read/send messages in the channel.
+- Check the configured trusted user IDs and optional channel IDs.
+- Use the `!notx ` message prefix.
 
 ## Contributing
 
-Bug reports and focused feature proposals are welcome. Please open an issue before starting a large change.
+Bug reports and focused feature proposals are welcome. Open an issue before starting a large change. Do not include API keys, access tokens, private configuration, or personal data in issues or pull requests.
 
 ## License
 
-No license has been added yet. Reuse and redistribution permissions should not be assumed until a license is selected and committed.
+No license has been added yet. Reuse, modification, and redistribution permissions should not be assumed until a license is selected and committed.
 
 ---
 
