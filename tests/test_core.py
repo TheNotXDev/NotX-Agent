@@ -286,3 +286,69 @@ def test_terminal_runner_rejects_missing_confirmation(monkeypatch):
     monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
     with pytest.raises(PermissionError, match="confirmation"):
         terminal.run_command(["echo", "unsafe"])
+
+
+def test_custom_terminal_permission_fails_closed_for_string_allowlist(monkeypatch):
+    from notx.access import tool_is_allowed
+    assert not tool_is_allowed(
+        {"access": {"mode": "custom", "allowed_tools": "notterminal"}},
+        "terminal",
+    )
+    assert not tool_is_allowed(
+        {"access": {"mode": "custom", "allowed_tools": ["terminal", 7]}},
+        "terminal",
+    )
+    assert tool_is_allowed(
+        {"access": {"mode": "custom", "allowed_tools": ["terminal"]}},
+        "terminal",
+    )
+
+
+def test_config_rejects_malformed_access_allowlist(tmp_path, monkeypatch):
+    from notx.config import load_config
+    monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
+    (tmp_path / "config.json").write_text(
+        json.dumps({"access": {"mode": "custom", "allowed_tools": "notterminal"}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(RuntimeError, match="allowed_tools"):
+        load_config()
+
+
+def test_provider_endpoint_rejects_query_and_fragment():
+    with pytest.raises(ValueError, match="valid HTTP"):
+        validate_provider("custom", "model", "https://example.com/v1?token=oops")
+    with pytest.raises(ValueError, match="valid HTTP"):
+        validate_provider("custom", "model", "https://example.com/v1#fragment")
+
+
+def test_provider_response_size_is_bounded(monkeypatch):
+    from notx import providers
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self, limit):
+            return b"x" * limit
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            return FakeResponse()
+
+    monkeypatch.setattr(providers.urllib.request, "build_opener", lambda *args: FakeOpener())
+    with pytest.raises(RuntimeError, match="2 MB"):
+        providers._post_json("https://example.com/v1", {}, {}, 5)
+
+
+def test_terminal_runner_rejects_malformed_allowlist(monkeypatch):
+    from notx import terminal
+    monkeypatch.setattr(
+        terminal,
+        "load_config",
+        lambda: {"access": {"mode": "custom", "allowed_tools": "notterminal"}},
+    )
+    with pytest.raises(PermissionError, match="not authorized"):
+        terminal.run_command(["echo", "blocked"], confirmed=True)
