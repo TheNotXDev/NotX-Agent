@@ -33,7 +33,7 @@ The current build provides:
 - Configurable routine-action approval mode, with explicit approval always required for high-risk actions.
 - Automated tests and a GitHub Actions test workflow.
 
-NotX is still an evolving project. Its current agent can chat through the configured provider, use saved notes as context, and expose selected interfaces. **It does not yet autonomously choose and execute tools, control a browser, or perform unrestricted device automation.** Those capabilities must not be assumed to exist just because they are part of the longer-term direction.
+NotX is still an evolving project. Its current terminal agent can use a bounded tool loop for workspace files and explicitly approved terminal commands. It also includes restricted ADB actions and allowlisted Discord/Telegram chat interfaces. Browser automation, unrestricted device automation, and remote approval workflows are not implemented. Those capabilities must not be assumed to exist just because they are part of the longer-term direction.
 
 ## Contents
 
@@ -52,7 +52,7 @@ NotX is still an evolving project. Its current agent can chat through the config
 - [SOUL.md identity](#soulmd-identity)
 - [Approval policy](#approval-policy)
 - [Local skills](#local-skills)
-- [Discord interface](#discord-interface)
+- [Android mobile control (ADB)](#android-mobile-control-adb)\n- [Discord interface](#discord-interface)\n- [Telegram interface](#telegram-interface)
 - [Local API gateway](#local-api-gateway)
 - [Emergency stop and resume](#emergency-stop-and-resume)
 - [Configuration and data locations](#configuration-and-data-locations)
@@ -72,7 +72,7 @@ NotX is still an evolving project. Its current agent can chat through the config
 
 Optional:
 - GitHub CLI (`gh`) makes private-repository authentication and cloning easier.
-- Discord interface: a Discord bot application and the optional `discord.py` dependency.
+- Discord interface: a Discord bot application and the optional `discord.py` dependency.\n- Telegram interface: a Telegram bot token and the optional `python-telegram-bot` dependency.
 
 > **Important:** A ChatGPT subscription does not include API credits for OpenAI or other hosted providers. Provider API usage and billing are separate.
 
@@ -537,7 +537,7 @@ This is a foreground process. It stays active while the terminal session is runn
 | `notx acc standard` | Select Standard access |
 | `notx acc custom` | Select Custom access |
 | `notx acc full` | Select Full System preference |
-| `notx acc --allow-tool terminal` | Allow the terminal tool in Custom mode |
+| `notx acc --allow-tool terminal` | Allow the terminal tool in Custom mode |\n| `notx acc --allow-tool mobile` | Allow ADB mobile controls in Custom mode |
 | `notx acc --revoke-tool terminal` | Revoke terminal permission in Custom mode |
 | `notx model` | Show provider settings |
 | `notx model --provider NAME --name MODEL` | Configure a provider |
