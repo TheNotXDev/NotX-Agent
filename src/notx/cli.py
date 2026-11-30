@@ -62,7 +62,7 @@ def _setup():
         try:
             key = "" if settings.name == "local" else getpass.getpass("API key (hidden input): ")
         except (EOFError, KeyboardInterrupt):
-            print("\\nSetup cancelled; existing settings were not changed.", file=sys.stderr)
+            print("\nSetup cancelled; existing settings were not changed.", file=sys.stderr)
             return 1
         if settings.name != "local" and not key.strip():
             print("Setup cancelled; hosted provider API key cannot be empty. Existing settings were not changed.", file=sys.stderr)
