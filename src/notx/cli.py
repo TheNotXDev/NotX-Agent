@@ -100,7 +100,7 @@ def main(argv=None):
             cfg=load_config()
             safe={"config_file":str(CONFIG_FILE),"access_mode":cfg["access"].get("mode","standard"),
                   "provider":cfg["provider"].get("name","none"),"model":cfg["provider"].get("model",""),
-                  "memory_enabled":cfg["memory"].get("enabled",True),"emergency_stop":is_stopped()}
+                  "memory_enabled":cfg["memory"].get("enabled",True),"emergency_stop":is_stopped(),"approval_mode":cfg.get("approval",{}).get("mode","always_ask")}
             print(json.dumps(safe,indent=2)); return 0
         if args.command=="acc":
             if args.mode: set_access_mode(args.mode)
