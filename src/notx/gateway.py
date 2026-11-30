@@ -5,6 +5,7 @@ import json
 import secrets
 import socket
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .agent import respond
 from .config import load_config, update_config
@@ -16,6 +17,25 @@ MAX_MESSAGES = 40
 MAX_MESSAGE_CHARS = 50_000
 MAX_CONCURRENT_REQUESTS = 16
 CLIENT_IO_TIMEOUT_SECONDS = 10
+
+
+def _read_request_body(stream, connection, size: int, timeout: int) -> bytes:
+    """Read a bounded body under one total deadline, not a fresh timeout per chunk."""
+    deadline = time.monotonic() + timeout
+    chunks = []
+    remaining = size
+    while remaining:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("Request body read deadline exceeded.")
+        connection.settimeout(left)
+        chunk = stream.read1(min(65_536, remaining))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    connection.settimeout(CLIENT_IO_TIMEOUT_SECONDS)
+    return b"".join(chunks)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -65,7 +85,7 @@ class Handler(BaseHTTPRequestHandler):
             if size > MAX_BODY_BYTES:
                 self.send_json(413, {"error": "invalid_body_size"})
                 return
-            raw_body = self.rfile.read(size)
+            raw_body = _read_request_body(self.rfile, self.connection, size, CLIENT_IO_TIMEOUT_SECONDS)
             if len(raw_body) != size:
                 self.send_json(400, {"error": "incomplete_body"})
                 return
@@ -112,8 +132,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": str(exc)})
         except RuntimeError as exc:
             self.send_json(503, {"error": str(exc)})
-        except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
+        except (BrokenPipeError, ConnectionResetError):
             return
+        except TimeoutError:
+            self.send_json(408, {"error": "request_read_timeout"})
+        except OSError:
+            self.send_json(503, {"error": "local_storage_unavailable"})
 
     def log_message(self, fmt, *args):
         print("[NotX API] " + fmt % args)
