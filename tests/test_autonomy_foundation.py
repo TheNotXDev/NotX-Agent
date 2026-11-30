@@ -1,0 +1,75 @@
+from pathlib import Path
+
+import pytest
+
+from notx.approvals import approval_mode, request_approval, requires_approval, set_approval_mode
+from notx.skills import install_local_skill, list_skills, remove_skill
+from notx.soul import MAX_SOUL_CHARS, read_soul, soul_path, write_local_soul
+
+
+def test_soul_default_is_available():
+    assert "NotX" in read_soul()
+    assert soul_path().name == "SOUL.md"
+
+
+def test_local_soul_overrides_default(tmp_path, monkeypatch):
+    monkeypatch.setattr("notx.soul.CONFIG_DIR", tmp_path)
+    path = write_local_soul("# Custom identity")
+    assert path == tmp_path / "SOUL.md"
+    assert read_soul() == "# Custom identity"
+
+
+def test_soul_size_is_bounded():
+    with pytest.raises(ValueError, match="limit"):
+        write_local_soul("x" * (MAX_SOUL_CHARS + 1))
+
+
+def test_approval_defaults_to_ask():
+    assert approval_mode({}) == "always_ask"
+    assert requires_approval({}, "low")
+    assert requires_approval({"approval": {"mode": "always_approval"}}, "high")
+
+
+def test_always_approval_only_skips_routine_confirmation():
+    config = {"approval": {"mode": "always_approval"}}
+    assert not requires_approval(config, "low")
+    assert not requires_approval(config, "medium")
+    assert requires_approval(config, "high")
+    assert requires_approval(config, "critical")
+
+
+def test_high_risk_requires_exact_approve():
+    config = {"approval": {"mode": "always_approval"}}
+    assert request_approval("delete database", "high", config=config, ask=lambda _: "Approve")
+    assert not request_approval("delete database", "high", config=config, ask=lambda _: "yes")
+
+
+def test_always_approval_setting_persists(tmp_path, monkeypatch):
+    monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
+    set_approval_mode("always_approval")
+    assert approval_mode(__import__("notx.config", fromlist=["load_config"]).load_config()) == "always_approval"
+
+
+def test_skill_installation_requires_approval_and_copies_manifest(tmp_path, monkeypatch):
+    source = tmp_path / "my-skill"
+    source.mkdir()
+    (source / "SKILL.md").write_text("# Example skill\nInstructions only.", encoding="utf-8")
+    monkeypatch.setattr("notx.skills.SKILLS_DIR", tmp_path / "installed")
+    with pytest.raises(PermissionError):
+        install_local_skill(source)
+    target = install_local_skill(source, approved=True)
+    assert (target / "SKILL.md").is_file()
+    assert len(list_skills()) == 1
+
+
+def test_skill_remove_requires_approval(tmp_path, monkeypatch):
+    source = tmp_path / "demo"
+    source.mkdir()
+    (source / "SKILL.md").write_text("# Demo", encoding="utf-8")
+    monkeypatch.setattr("notx.skills.SKILLS_DIR", tmp_path / "installed")
+    target = install_local_skill(source, approved=True)
+    with pytest.raises(PermissionError):
+        remove_skill("demo")
+    remove_skill("demo", approved=True)
+    assert not target.exists()
