@@ -502,3 +502,33 @@ def test_setup_without_provider_preserves_existing_provider(tmp_path, monkeypatc
 def test_cli_display_escapes_terminal_control_sequences():
     from notx.cli import _display_text
     assert _display_text("hello\x1b[2Jworld\x07") == r"hello\x1b[2Jworld\x07"
+
+
+def test_gateway_body_reader_uses_single_total_deadline(monkeypatch):
+    from notx.gateway import _read_request_body
+    class Stream:
+        def __init__(self):
+            self.parts = [b"abc", b"def"]
+        def read1(self, size):
+            return self.parts.pop(0) if self.parts else b""
+    class Connection:
+        def __init__(self):
+            self.timeouts = []
+        def settimeout(self, value):
+            self.timeouts.append(value)
+    connection = Connection()
+    body = _read_request_body(Stream(), connection, 6, 10)
+    assert body == b"abcdef"
+    assert len(connection.timeouts) == 3
+
+
+def test_gateway_returns_safe_error_on_local_storage_failure(monkeypatch):
+    from notx import gateway
+    handler = gateway.Handler.__new__(gateway.Handler)
+    handler.path = "/v1/chat/completions"
+    handler.headers = {}
+    responses = []
+    handler.send_json = lambda status, payload: responses.append((status, payload))
+    monkeypatch.setattr(gateway, "load_config", lambda: (_ for _ in ()).throw(PermissionError("secret path detail")))
+    handler.do_POST()
+    assert responses == [(503, {"error": "local_storage_unavailable"})]
