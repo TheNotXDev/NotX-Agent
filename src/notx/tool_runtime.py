@@ -6,11 +6,9 @@ import os
 from pathlib import Path
 from typing import Any
 
-from .access import tool_is_allowed
 from .approvals import request_approval
 from .config import load_config
 from .safety import require_running
-from .storage import atomic_write_text
 
 MAX_READ_BYTES = 200_000
 MAX_WRITE_CHARS = 100_000
@@ -137,7 +135,7 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
         except FileExistsError:
             raise FileExistsError(f"Refusing to overwrite existing file: {arguments['path']}") from None
         try:
-            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\\n") as stream:
+            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
                 stream.write(arguments["content"])
                 stream.flush()
                 os.fsync(stream.fileno())
