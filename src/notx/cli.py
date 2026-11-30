@@ -1,6 +1,6 @@
 """NotX command line interface."""
 from __future__ import annotations
-import argparse,getpass,json,shlex,subprocess,sys
+import argparse,getpass,json,shlex,sys
 from . import __description__
 from .access import MODES,current_access_mode,set_access_mode
 from .config import CONFIG_FILE,load_config,save_config
@@ -154,7 +154,8 @@ def main(argv=None):
             if not command: print("Usage: notx terminal -- <command>",file=sys.stderr); return 2
             print("Command:",shlex.join(command))
             if input("Run this command on this machine? [y/N] ").strip().lower()!="y": print("Cancelled."); return 1
-            return subprocess.run(command,check=False).returncode
+            from .terminal import run_command
+            return run_command(command)
         if args.command=="chat": return _chat()
         if args.command=="gateway":
             from .gateway import serve
