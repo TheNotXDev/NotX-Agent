@@ -102,13 +102,15 @@ The model command securely prompts for the API key if `--api-key` is not supplie
 | `notx status` | Show safe local status (never prints API keys) |
 | `notx doctor` | Check Python, platform, config, provider, and stop status |
 | `notx acc [standard\|custom\|full]` | View or change access-profile setting |
+| `notx acc --allow-tool terminal` | Allow terminal in Custom mode |
+| `notx acc --revoke-tool terminal` | Revoke terminal permission in Custom mode |
 | `notx model` | View provider settings |
 | `notx model --provider NAME --name MODEL` | Configure a provider |
 | `notx chat` | Start interactive AI chat |
 | `notx memory add TEXT` | Save a local note |
 | `notx memory list` | List saved notes |
 | `notx tools` | List registered tools |
-| `notx terminal -- COMMAND` | Run one command after confirmation |
+| `notx terminal -- COMMAND` | Run one command after confirmation (Full System or explicitly allowed in Custom) |
 | `notx gateway` | Start the authenticated local API |
 | `notx stop` | Block new NotX chat/API requests |
 | `notx resume` | Resume after two confirmations |
