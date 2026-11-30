@@ -321,3 +321,38 @@ def test_objective_loop_executes_enabled_tool_and_returns_final_text(monkeypatch
     assert agent.run_objective("Inspect my workspace") == "Workspace is empty."
     assert executed == [("list_directory", {"path": "."})]
     assert seen_messages[1][-1]["role"] == "tool"
+
+
+def test_terminal_command_capture_is_bounded_and_supervised(monkeypatch):
+    import sys
+    from notx import terminal
+    monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(terminal, "is_stopped", lambda: False)
+    monkeypatch.setattr(terminal, "require_running", lambda: None)
+    result = terminal.run_command_capture(
+        [sys.executable, "-c", "print('hello')"],
+        confirmed=True,
+        max_output_bytes=100,
+    )
+    assert result["exit_code"] == 0
+    assert result["output"].strip() == "hello"
+    assert not result["truncated"]
+
+
+def test_model_terminal_tool_requires_high_risk_approval(monkeypatch):
+    from notx import tool_runtime
+    config = {"access": {"mode": "full"}, "approval": {"mode": "always_approval"}}
+    monkeypatch.setattr(tool_runtime, "load_config", lambda: config)
+    monkeypatch.setattr(tool_runtime, "require_running", lambda: None)
+    prompts = []
+    monkeypatch.setattr(tool_runtime, "request_approval", lambda action, risk, config: prompts.append((action, risk)) or False)
+    monkeypatch.setattr("notx.terminal.run_command_capture", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not execute")))
+    result = tool_runtime.execute_tool("run_terminal_command", {"command": ["echo", "unsafe"]})
+    assert '"cancelled": true' in result
+    assert prompts[0][1] == "high"
+
+
+def test_custom_terminal_permission_exposes_terminal_agent_tool():
+    from notx.tool_runtime import available_tools
+    tools = available_tools({"access": {"mode": "custom", "allowed_tools": ["terminal"]}})
+    assert "run_terminal_command" in {item["function"]["name"] for item in tools}
