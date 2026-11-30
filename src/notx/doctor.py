@@ -35,4 +35,15 @@ def run_diagnostics() -> list[tuple[str, bool, str]]:
         checks.append(("Configuration", False, str(exc)))
     stopped = is_stopped()
     checks.append(("Emergency stop", not stopped, "stopped" if stopped else "not stopped"))
+    try:
+        from .soul import soul_path, read_soul
+        soul = read_soul()
+        checks.append(("SOUL.md", True, f"{soul_path()} ({len(soul)} characters)"))
+    except RuntimeError as exc:
+        checks.append(("SOUL.md", False, str(exc)))
+    try:
+        from .skills import list_skills
+        checks.append(("Skills", True, f"{len(list_skills())} valid local skill(s)"))
+    except OSError as exc:
+        checks.append(("Skills", False, str(exc)))
     return checks
