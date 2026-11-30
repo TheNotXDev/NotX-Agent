@@ -39,4 +39,36 @@ def add_note(text: str) -> dict[str, str]:
 def list_notes(limit: int | None = None) -> list[dict[str, str]]:
     with file_lock(MEMORY_FILE):
         notes = _read()
-    return notes if limit is None else notes[-max(0, limit):]
+    if limit is None:
+        return notes
+    if limit <= 0:
+        return []
+    return notes[-limit:]
+
+
+def search_notes(query: str) -> list[dict[str, str]]:
+    term = query.strip().casefold()
+    if not term:
+        raise ValueError("A search query is required.")
+    with file_lock(MEMORY_FILE):
+        notes = _read()
+    return [note for note in notes if term in note["text"].casefold()]
+
+
+def delete_note(index: int) -> dict[str, str]:
+    if index < 1:
+        raise ValueError("Memory note numbers start at 1.")
+    with file_lock(MEMORY_FILE):
+        notes = _read()
+        if index > len(notes):
+            raise ValueError("Memory note not found.")
+        removed = notes.pop(index - 1)
+        write_json(MEMORY_FILE, notes)
+    return removed
+
+
+def clear_notes() -> int:
+    with file_lock(MEMORY_FILE):
+        notes = _read()
+        write_json(MEMORY_FILE, [])
+    return len(notes)
