@@ -14,13 +14,14 @@
 | Module | Responsibility |
 |---|---|
 | `cli.py` | Commands and interactive user interface |
-| `config.py` | Local configuration, secret storage, and locked updates |\n| `storage.py` | Cross-platform file locks and atomic JSON/text writes |
+| `config.py` | Local configuration, secret storage, and locked updates |
+| `storage.py` | Cross-platform file locks and atomic JSON/text writes |
 | `access.py` | Access-profile preferences and tool allow-list |
 | `providers.py` | OpenAI-compatible and Anthropic API adapters |
 | `agent.py` | Prompt assembly, memory context, chat orchestration |
 | `memory.py` | Local operator-saved notes, search, and confirmed deletion |
 | `safety.py` | Persistent emergency stop |
-| `gateway.py` | Authenticated localhost HTTP API |
+| `gateway.py` | Authenticated, bounded localhost HTTP API |
 | `terminal.py` | Confirmed terminal execution with stop monitoring |
 | `tools.py` | Explicit tool registry foundation |
 | `doctor.py` | Local environment diagnostics |
@@ -37,4 +38,4 @@ Set `NOTX_HOME` before starting NotX to use a different data directory. Keep thi
 
 The model can produce text responses but cannot invoke tools automatically. Terminal commands are a separate CLI operation, require an explicit access grant, and always require confirmation. The tool registry is an extension point, not an autonomous tool execution engine yet.
 
-The gateway is loopback-only. It is not intended for public hosting.
+The gateway is loopback-only, limits concurrent handlers and client read time, and bounds request sizes. It is not intended for public hosting.

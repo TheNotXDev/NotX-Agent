@@ -352,3 +352,34 @@ def test_terminal_runner_rejects_malformed_allowlist(monkeypatch):
     )
     with pytest.raises(PermissionError, match="not authorized"):
         terminal.run_command(["echo", "blocked"], confirmed=True)
+
+
+def test_memory_enforces_note_count_and_text_limits(tmp_path, monkeypatch):
+    from notx import memory
+    monkeypatch.setattr("notx.memory.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.memory.MEMORY_FILE", tmp_path / "memory.json")
+    monkeypatch.setattr(memory, "MAX_NOTES", 1)
+    add_note("first")
+    with pytest.raises(RuntimeError, match="Memory is full"):
+        add_note("second")
+    with pytest.raises(ValueError, match="10,000"):
+        add_note("x" * 10_001)
+
+
+def test_gateway_rejects_non_loopback_and_invalid_port():
+    from notx.gateway import serve
+    with pytest.raises(RuntimeError, match="localhost-only"):
+        serve("0.0.0.0", 8765)
+    with pytest.raises(ValueError, match="Port"):
+        serve("127.0.0.1", 0)
+
+
+def test_gateway_server_limits_concurrent_connections():
+    from notx.gateway import BoundedThreadingHTTPServer, MAX_CONCURRENT_REQUESTS
+    import threading
+    server = BoundedThreadingHTTPServer(("127.0.0.1", 0), __import__("notx.gateway", fromlist=["Handler"]).Handler)
+    try:
+        assert isinstance(server._request_slots, threading.BoundedSemaphore)
+        assert MAX_CONCURRENT_REQUESTS == 16
+    finally:
+        server.server_close()
