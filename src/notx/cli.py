@@ -117,8 +117,8 @@ def main(argv=None):
             if args.allow_tool:
                 if current_access_mode()!="custom":
                     print("Switch to Custom access first: notx acc custom",file=sys.stderr); return 2
-                if args.allow_tool not in ("terminal", "write_text_file"):
-                    print("Unknown tool. Available tools: terminal, write_text_file",file=sys.stderr); return 2
+                if args.allow_tool not in ("terminal", "list_directory", "read_text_file", "write_text_file"):
+                    print("Unknown tool. Available tools: terminal, list_directory, read_text_file, write_text_file",file=sys.stderr); return 2
                 def allow_tool(current):
                     access = current.setdefault("access", {})
                     if not isinstance(access, dict):
@@ -130,8 +130,8 @@ def main(argv=None):
                         tools.append(args.allow_tool)
                 update_config(allow_tool)
             if args.revoke_tool:
-                if args.revoke_tool != "terminal":
-                    print("Unknown tool. Available tool: terminal",file=sys.stderr); return 2
+                if args.revoke_tool not in ("terminal", "list_directory", "read_text_file", "write_text_file"):
+                    print("Unknown tool. Available tools: terminal, list_directory, read_text_file, write_text_file",file=sys.stderr); return 2
                 def revoke_tool(current):
                     access = current.setdefault("access", {})
                     if not isinstance(access, dict):
