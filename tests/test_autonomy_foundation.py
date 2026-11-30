@@ -356,3 +356,29 @@ def test_custom_terminal_permission_exposes_terminal_agent_tool():
     from notx.tool_runtime import available_tools
     tools = available_tools({"access": {"mode": "custom", "allowed_tools": ["terminal"]}})
     assert "run_terminal_command" in {item["function"]["name"] for item in tools}
+
+
+def test_telegram_settings_requires_user_allowlist(monkeypatch):
+    from notx import telegram_bot
+    monkeypatch.setattr(telegram_bot, "load_config", lambda: {
+        "telegram": {"token": "token", "allowed_user_ids": [], "allowed_chat_ids": []}
+    })
+    monkeypatch.delenv("NOTX_TELEGRAM_TOKEN", raising=False)
+    with pytest.raises(RuntimeError, match="allowed Telegram user"):
+        telegram_bot._telegram_settings()
+
+
+def test_telegram_settings_supports_negative_group_chat_ids(monkeypatch):
+    from notx import telegram_bot
+    monkeypatch.setattr(telegram_bot, "load_config", lambda: {
+        "telegram": {
+            "token": "token",
+            "allowed_user_ids": [12345],
+            "allowed_chat_ids": [-1001234567890],
+        }
+    })
+    monkeypatch.delenv("NOTX_TELEGRAM_TOKEN", raising=False)
+    token, users, chats = telegram_bot._telegram_settings()
+    assert token == "token"
+    assert users == {12345}
+    assert chats == {-1001234567890}
