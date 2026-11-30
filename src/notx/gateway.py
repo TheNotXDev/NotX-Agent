@@ -6,7 +6,7 @@ import secrets
 import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .agent import respond
-from .config import load_config, save_config
+from .config import update_config
 from .safety import require_running
 
 
@@ -112,11 +112,12 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
         raise RuntimeError("Gateway is localhost-only in this build.")
     if not 1 <= int(port) <= 65535:
         raise ValueError("Port must be between 1 and 65535.")
-    cfg = load_config()
-    gateway = cfg.setdefault("gateway", {})
-    token = gateway.get("api_token") or secrets.token_urlsafe(32)
-    gateway["api_token"] = token
-    save_config(cfg)
+    def ensure_token(cfg):
+        gateway = cfg.setdefault("gateway", {})
+        gateway["api_token"] = gateway.get("api_token") or secrets.token_urlsafe(32)
+        return gateway["api_token"]
+
+    token = update_config(ensure_token)
     server_class = IPv6ThreadingHTTPServer if host == "::1" else ThreadingHTTPServer
     bind_host = "::1" if host == "::1" else ("127.0.0.1" if host == "localhost" else host)
     server = server_class((bind_host, port), Handler)
