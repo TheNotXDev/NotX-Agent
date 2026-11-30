@@ -23,22 +23,22 @@ def run_command(command: list[str], *, confirmed: bool = False) -> int:
         raise PermissionError("Terminal access is not authorized by the current access profile.")
     if is_stopped():
         raise RuntimeError("NotX is stopped; terminal execution is blocked.")
-    process = subprocess.Popen(command, start_new_session=(os.name == "posix"))
+    process = subprocess.Popen(command, start_new_session=False)
     try:
         while process.poll() is None:
             if is_stopped():
-                _terminate(process)
+                _terminate(process, process_group=False)
                 return 130
             time.sleep(0.2)
         return int(process.returncode or 0)
     except KeyboardInterrupt:
-        _terminate(process)
+        _terminate(process, process_group=False)
         raise
 
 
-def _terminate(process: subprocess.Popen) -> None:
+def _terminate(process: subprocess.Popen, *, process_group: bool = True) -> None:
     try:
-        if os.name == "posix":
+        if process_group and os.name == "posix":
             os.killpg(process.pid, signal.SIGTERM)
         else:
             process.terminate()
