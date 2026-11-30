@@ -38,6 +38,7 @@ def _parser():
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
     sub.add_parser("run",aliases=["start","chat"],help="Run the persistent interactive NotX terminal agent")
     discord=sub.add_parser("discord",help="Run or configure the optional Discord interface"); discord.add_argument("--configure",action="store_true")
+    telegram=sub.add_parser("telegram",help="Run or configure the optional Telegram interface"); telegram.add_argument("--configure",action="store_true")
     gateway=sub.add_parser("gateway",help="Start the local authenticated API"); gateway.add_argument("--host",default="127.0.0.1"); gateway.add_argument("--port",type=int,default=8765)
     sub.add_parser("stop",help="Emergency-stop NotX requests")
     sub.add_parser("resume",help="Resume NotX after two confirmations")
@@ -305,6 +306,29 @@ def main(argv=None):
                 return 0
             from .discord_bot import run_discord_bot
             run_discord_bot()
+            return 0
+        if args.command == "telegram":
+            if args.configure:
+                token = getpass.getpass("Telegram bot token (hidden input): ").strip()
+                if not token:
+                    print("Token cannot be empty.", file=sys.stderr); return 2
+                users = input("Allowed Telegram user IDs (comma-separated, required): ").strip()
+                chats = input("Allowed chat IDs (comma-separated; blank allows any chat for allowed users): ").strip()
+                try:
+                    user_ids = sorted({int(value.strip()) for value in users.split(",") if value.strip()})
+                    chat_ids = sorted({int(value.strip()) for value in chats.split(",") if value.strip()})
+                    if not user_ids or any(value == 0 for value in user_ids + chat_ids):
+                        raise ValueError
+                except ValueError:
+                    print("Telegram IDs must be non-zero numeric IDs; at least one user ID is required.", file=sys.stderr)
+                    return 2
+                update_config(lambda cfg: cfg.update({"telegram": {
+                    "token": token, "allowed_user_ids": user_ids, "allowed_chat_ids": chat_ids,
+                }}))
+                print("Telegram settings saved in the private local NotX configuration.")
+                return 0
+            from .telegram_bot import run_telegram_bot
+            run_telegram_bot()
             return 0
         if args.command=="gateway":
             from .gateway import serve
