@@ -74,3 +74,36 @@ def test_skill_remove_requires_approval(tmp_path, monkeypatch):
         remove_skill("demo")
     remove_skill("demo", approved=True)
     assert not target.exists()
+
+
+
+def test_approval_timeout_retries_then_cancels(monkeypatch):
+    from notx import approvals
+    waits = []
+    monkeypatch.setattr(approvals, "_readline_timeout", lambda seconds: waits.append(seconds) or None)
+    notices = []
+    allowed = approvals.request_approval(
+        "install package", "medium", config={},
+        timeout_seconds=300, retries=3, notify=notices.append,
+    )
+    assert not allowed
+    assert waits == [300, 300, 300, 300]
+    assert any("Approval reminder 3/3" in item for item in notices)
+    assert any("cancelled" in item.lower() for item in notices)
+
+
+def test_approval_explicit_cancel_stops_without_retries():
+    from notx.approvals import request_approval
+    prompts = []
+    allowed = request_approval(
+        "change system settings", "high", config={},
+        ask=lambda prompt: prompts.append(prompt) or "Cancel",
+    )
+    assert not allowed
+    assert len(prompts) == 1
+
+
+def test_approval_rejects_invalid_retry_count():
+    from notx.approvals import request_approval
+    with pytest.raises(ValueError, match="retries"):
+        request_approval("action", "low", config={}, retries=99)
