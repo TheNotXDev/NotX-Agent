@@ -18,7 +18,7 @@ def _parser():
     acc=sub.add_parser("acc",help="View or change access profile"); acc.add_argument("mode",nargs="?",choices=tuple(MODES)); acc.add_argument("--allow-tool"); acc.add_argument("--revoke-tool")
     model=sub.add_parser("model",help="View or configure an AI provider")
     model.add_argument("--provider",choices=BUILTIN_PROVIDERS); model.add_argument("--name",help="Model identifier")
-    model.add_argument("--base-url",default=""); model.add_argument("--api-key",help="API key; hidden prompt used if omitted")
+    model.add_argument("--base-url",default="")
     mem=sub.add_parser("memory",help="Manage local notes"); mem.add_argument("action",nargs="?",choices=("list","add"),default="list"); mem.add_argument("text",nargs="*")
     sub.add_parser("tools",help="List registered tools")
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
@@ -105,10 +105,12 @@ def main(argv=None):
         if args.command=="acc":
             if args.mode: set_access_mode(args.mode)
             cfg=load_config()
-            allowed=cfg.setdefault("access",{}).setdefault("allowed_tools",[])
+            cfg.setdefault("access",{}).setdefault("allowed_tools",[])
             if args.allow_tool:
                 if current_access_mode()!="custom":
                     print("Switch to Custom access first: notx acc custom",file=sys.stderr); return 2
+                if args.allow_tool != "terminal":
+                    print("Unknown tool. Available tool: terminal",file=sys.stderr); return 2
                 def allow_tool(current):
                     tools = current.setdefault("access", {}).setdefault("allowed_tools", [])
                     if args.allow_tool not in tools:
@@ -134,8 +136,7 @@ def main(argv=None):
                 return 0
             if not args.name: print("--name is required.",file=sys.stderr); return 2
             settings=validate_provider(args.provider,args.name,args.base_url)
-            key=args.api_key
-            if settings.name not in ("local",) and not key: key=getpass.getpass("API key (hidden input): ")
+            key="" if settings.name=="local" else getpass.getpass("API key (hidden input): ")
             update_config(lambda cfg: cfg.update({"provider": {
                 "name": settings.name, "model": settings.model,
                 "base_url": settings.base_url, "api_key": key or "",
