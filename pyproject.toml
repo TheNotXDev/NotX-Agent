@@ -9,7 +9,7 @@ description = "A general-purpose objective-driven AI agent."
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "TheNotXDev" }]
-dependencies = []
+dependencies = []\n\n[project.optional-dependencies]\ndiscord = ["discord.py>=2.4,<3"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
