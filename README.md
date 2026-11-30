@@ -27,6 +27,7 @@ The current build provides:
 - An optional allowlisted Discord chat interface.
 - An editable `SOUL.md` identity profile.
 - A local `SKILL.md` discovery and installation foundation.
+- A bounded autonomous workspace tool loop for listing, reading, and creating files.
 - Configurable routine-action approval mode, with explicit approval always required for high-risk actions.
 - Automated tests and a GitHub Actions test workflow.
 
@@ -595,7 +596,7 @@ On Windows, use a command available in the current Windows environment, for exam
 notx terminal -- whoami
 ```
 
-NotX displays the command and asks for confirmation before executing it. Terminal execution is separate from normal chat. Model responses cannot automatically invoke or execute registered tools in this build.
+NotX displays the command and asks for confirmation before executing it. Terminal execution is separate from normal chat. The terminal agent can call the built-in workspace tools (directory listing, text-file reading, and creating new files) through a bounded tool loop. Arbitrary shell commands are not exposed to model tool calling.
 
 ## Memory
 
@@ -807,7 +808,7 @@ The GitHub Actions workflow runs compilation and tests on Linux with Python 3.11
 
 The following are future areas of work and are **not available as completed features in the current build**:
 
-- Permission-enforced autonomous tool calling and a fuller tool execution loop.
+- Broader permission-enforced autonomous tool calling, shell execution with process supervision, and a fuller tool execution loop.
 - Asynchronous approval requests with five-minute reminders and automatic cancellation after repeated timeouts.
 - Remote skill discovery, GitHub installation, integrity verification, and richer skill management.
 - Browser automation and research workflows.
