@@ -17,7 +17,7 @@ PACKAGE_NAMES = {
     "dnf": {"git": "git", "python": "python3", "adb": "android-tools", "curl": "curl", "ffmpeg": "ffmpeg"},
     "pacman": {"git": "git", "python": "python", "adb": "android-tools", "curl": "curl", "ffmpeg": "ffmpeg"},
     "brew": {"git": "git", "python": "python", "adb": "android-platform-tools", "curl": "curl", "ffmpeg": "ffmpeg"},
-    "winget": {"git": "Git.Git", "python": "Python.Python.3.12", "curl": "cURL.cURL"},
+    "winget": {"git": "Git.Git", "python": "Python.Python.3.12", "curl": "cURL.cURL", "adb": "Google.PlatformTools", "ffmpeg": "Gyan.FFmpeg.Shared"},
 }
 
 
