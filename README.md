@@ -20,7 +20,8 @@ NotX is designed for environments controlled by its operator, including Linux sy
 
 The repository contains a working foundation. The following parts are implemented:
 
-- Python package and command-line interface with local diagnostics.\n- Persistent foreground terminal agent session via `notx run` (also `notx start` or `notx chat`).
+- Python package and command-line interface with local diagnostics.
+- Persistent foreground terminal agent session via `notx run` (also `notx start` or `notx chat`).
 - First-run setup and local configuration.
 - Standard, Custom, and Full System access-profile settings.
 - OpenAI-compatible provider adapter for OpenAI, xAI, custom endpoints, and local endpoints.
@@ -30,7 +31,8 @@ The repository contains a working foundation. The following parts are implemente
 - Authenticated localhost API gateway with bounded request validation and conversation-history forwarding.
 - Explicit-confirmation terminal command runner.
 - Persistent emergency stop and two-confirmation resume flow.
-- Optional Discord chat adapter with explicit user/channel allowlists and per-user conversation sessions.\n- Initial automated tests and GitHub Actions test workflow.
+- Optional Discord chat adapter with explicit user/channel allowlists and per-user conversation sessions.
+- Initial automated tests and GitHub Actions test workflow.
 
 Some planned capabilities are not implemented yet. In particular, autonomous tool calling, browser automation, and advanced system-level orchestration are not available. Discord currently supports allowlisted chat only; it cannot execute terminal commands. The Full System access profile is currently a saved setting and does not grant operating-system permissions.
 
@@ -106,7 +108,9 @@ The model command securely prompts for the API key using hidden input. API keys 
 | `notx acc --revoke-tool terminal` | Revoke terminal permission in Custom mode |
 | `notx model` | View provider settings |
 | `notx model --provider NAME --name MODEL` | Configure a provider |
-| `notx run` / `notx start` / `notx chat` | Start the persistent foreground terminal agent session |\n| `notx discord --configure` | Save Discord bot token and user/channel allowlists |\n| `notx discord` | Run the optional Discord chat interface |
+| `notx run` / `notx start` / `notx chat` | Start the persistent foreground terminal agent session |
+| `notx discord --configure` | Save Discord bot token and user/channel allowlists |
+| `notx discord` | Run the optional Discord chat interface |
 | `notx memory add TEXT` | Save a local note |
 | `notx memory list` | List saved notes |
 | `notx memory search TEXT` | Search saved notes |
