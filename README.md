@@ -25,6 +25,9 @@ The current build provides:
 - A persistent emergency stop and confirmed resume flow.
 - An authenticated localhost HTTP API.
 - An optional allowlisted Discord chat interface.
+- An editable `SOUL.md` identity profile.
+- A local `SKILL.md` discovery and installation foundation.
+- Configurable routine-action approval mode, with explicit approval always required for high-risk actions.
 - Automated tests and a GitHub Actions test workflow.
 
 NotX is still an evolving project. Its current agent can chat through the configured provider, use saved notes as context, and expose selected interfaces. **It does not yet autonomously choose and execute tools, control a browser, or perform unrestricted device automation.** Those capabilities must not be assumed to exist just because they are part of the longer-term direction.
@@ -42,6 +45,9 @@ NotX is still an evolving project. Its current agent can chat through the config
 - [CLI command reference](#cli-command-reference)
 - [Access profiles and terminal permissions](#access-profiles-and-terminal-permissions)
 - [Memory](#memory)
+- [SOUL.md identity](#soulmd-identity)
+- [Approval policy](#approval-policy)
+- [Local skills](#local-skills)
 - [Discord interface](#discord-interface)
 - [Local API gateway](#local-api-gateway)
 - [Emergency stop and resume](#emergency-stop-and-resume)
@@ -520,6 +526,15 @@ This is a foreground process. It stays active while the terminal session is runn
 | `notx memory delete NUMBER` | Delete one note after confirmation |
 | `notx memory clear` | Delete all notes after confirmation |
 | `notx tools` | List registered tools |
+| `notx soul` | Show active SOUL.md instructions |
+| `notx soul path` | Show the active SOUL.md file path |
+| `notx approval` | Show current approval mode |
+| `notx approval always-ask` | Require approval for routine actions |
+| `notx approval always-approval` | Enable automatic approval for routine low/medium-risk actions after confirmation |
+| `notx skills list` | List installed local skills |
+| `notx skills inspect PATH` | Inspect a local SKILL.md file |
+| `notx skills install PATH` | Install a local skill manifest after confirmation |
+| `notx skills remove NAME` | Remove an installed skill after confirmation |
 | `notx terminal -- COMMAND` | Run one explicitly confirmed local command |
 | `notx gateway` | Start the authenticated localhost API |
 | `notx stop` | Enable the persistent emergency stop |
@@ -579,6 +594,46 @@ notx memory clear
 ```
 
 Deletion and clearing require confirmation. Notes are stored locally and can be added to the agent's context. This is not yet an autonomous, self-organizing long-term memory system.
+
+## SOUL.md identity
+
+NotX loads its default identity instructions from the repository's `SOUL.md`. An operator-owned override takes precedence at `~/.notx/SOUL.md` (or `$NOTX_HOME/SOUL.md`). View the active instructions and path:
+
+```sh
+notx soul
+notx soul path
+```
+
+Edit the local file with your preferred text editor. SOUL.md controls identity and working style only; it cannot grant permissions, approve actions, bypass the emergency stop, or override security controls.
+
+## Approval policy
+
+The default is `always_ask`: routine actions require approval. To enable automatic approval for routine low- and medium-risk actions:
+
+```sh
+notx approval always-approval
+```
+
+The CLI asks you to confirm enabling this mode. To restore the default:
+
+```sh
+notx approval always-ask
+```
+
+High- and critical-risk actions always require an explicit `Approve` response, even in Always Approval mode. This foundation does not yet provide the requested asynchronous five-minute reminder queue; no response is never treated as consent.
+
+## Local skills
+
+A skill is an instruction directory containing a `SKILL.md` file. The current foundation supports listing, inspecting, installing from a local directory, and removing installed skills:
+
+```sh
+notx skills list
+notx skills inspect /path/to/my-skill
+notx skills install /path/to/my-skill
+notx skills remove my-skill
+```
+
+Installation and removal ask for confirmation. Only the validated `SKILL.md` file is copied; skill code is not executed. Remote GitHub discovery, repository downloads, provenance checks, and automatic skill execution are not implemented yet.
 
 ## Discord interface
 
@@ -731,12 +786,14 @@ The GitHub Actions workflow runs compilation and tests on Linux with Python 3.11
 The following are future areas of work and are **not available as completed features in the current build**:
 
 - Permission-enforced autonomous tool calling and a fuller tool execution loop.
-- More extensive skill discovery, installation, management, and verification.
+- Asynchronous approval requests with five-minute reminders and automatic cancellation after repeated timeouts.
+- Remote skill discovery, GitHub installation, integrity verification, and richer skill management.
 - Browser automation and research workflows.
 - Additional messaging and service integrations, including Telegram.
 - More advanced memory and persistent task management.
 - Broader Windows, Termux, and device-specific validation.
-- More capable local environment diagnostics and setup assistance.
+- More capable local environment diagnostics, automatic dependency installation, and guided repair.
+- ADB-based mobile automation, browser control, and Telegram integration.
 
 ## Troubleshooting
 
