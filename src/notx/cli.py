@@ -13,6 +13,7 @@ def _parser():
     p=argparse.ArgumentParser(prog="notx",description=__description__)
     sub=p.add_subparsers(dest="command")
     sub.add_parser("status",help="Show local configuration and stop status")
+    sub.add_parser("doctor",help="Check local environment and configuration")
     sub.add_parser("setup",help="Run first-time setup")
     acc=sub.add_parser("acc",help="View or change access profile"); acc.add_argument("mode",nargs="?",choices=tuple(MODES))
     model=sub.add_parser("model",help="View or configure an AI provider")
@@ -63,6 +64,14 @@ def main(argv=None):
     if args.command is None: p.print_help(); return 0
     try:
         if args.command=="setup": return _setup()
+        if args.command=="doctor":
+            from .doctor import run_diagnostics
+            failed=False
+            for name,ok,detail in run_diagnostics():
+                marker="OK" if ok else "CHECK"
+                print(f"[{marker}] {name}: {detail}")
+                failed=failed or not ok
+            return 1 if failed else 0
         if args.command=="status":
             cfg=load_config()
             safe={"config_file":str(CONFIG_FILE),"access_mode":cfg["access"].get("mode","standard"),
