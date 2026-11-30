@@ -21,7 +21,7 @@
 | `memory.py` | Local operator-saved notes |
 | `safety.py` | Persistent emergency stop |
 | `gateway.py` | Authenticated localhost HTTP API |
-| `tools.py` | Explicit tool registry foundation |
+| `terminal.py` |\n| `tools.py` | Explicit tool registry foundation |
 | `doctor.py` | Local environment diagnostics |
 
 ## Data locations
