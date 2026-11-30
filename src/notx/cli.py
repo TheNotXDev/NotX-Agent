@@ -97,6 +97,7 @@ def main(argv=None):
             from .tools import list_tools
             print(json.dumps(list_tools(),indent=2)); return 0
         if args.command=="terminal":
+            require_running()
             command=args.shell_command
             if command and command[0]=="--": command=command[1:]
             if not command: print("Usage: notx terminal -- <command>",file=sys.stderr); return 2
