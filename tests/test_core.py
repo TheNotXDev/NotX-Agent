@@ -427,3 +427,13 @@ def test_discord_settings_environment_token_overrides_saved_token(monkeypatch):
     monkeypatch.setenv("NOTX_DISCORD_TOKEN", "environment-token")
     token, users, channels = discord_bot._discord_settings()
     assert token == "environment-token"
+
+
+def test_discord_settings_rejects_boolean_ids(monkeypatch):
+    from notx import discord_bot
+    monkeypatch.setattr(discord_bot, "load_config", lambda: {
+        "discord": {"token": "saved-token", "allowed_user_ids": [True], "allowed_channel_ids": []}
+    })
+    monkeypatch.delenv("NOTX_DISCORD_TOKEN", raising=False)
+    with pytest.raises(RuntimeError, match="valid positive numeric"):
+        discord_bot._discord_settings()
