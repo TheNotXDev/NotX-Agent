@@ -497,3 +497,8 @@ def test_setup_without_provider_preserves_existing_provider(tmp_path, monkeypatc
     assert config["access"]["mode"] == "standard"
     assert config["provider"]["model"] == "keep-me"
     assert config["provider"]["api_key"] == "secret"
+
+
+def test_cli_display_escapes_terminal_control_sequences():
+    from notx.cli import _display_text
+    assert _display_text("hello\\x1b[2Jworld\\x07") == r"hello\\x1b[2Jworld\\x07"
