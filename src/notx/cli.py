@@ -14,6 +14,8 @@ def _parser():
     sub=p.add_subparsers(dest="command")
     sub.add_parser("status",help="Show local configuration and stop status")
     sub.add_parser("doctor",help="Check local environment and configuration")
+    sub.add_parser("env",help="Show detected host tools and package manager")
+    install=sub.add_parser("install",help="Install an allowlisted host dependency after approval"); install.add_argument("tool",choices=("git","python","adb","curl","ffmpeg"))
     sub.add_parser("setup",help="Run first-time setup")
     acc=sub.add_parser("acc",help="View or change access profile"); acc.add_argument("mode",nargs="?",choices=tuple(MODES)); acc.add_argument("--allow-tool"); acc.add_argument("--revoke-tool")
     model=sub.add_parser("model",help="View or configure an AI provider")
@@ -88,6 +90,13 @@ def main(argv=None):
     if args.command is None: p.print_help(); return 0
     try:
         if args.command=="setup": return _setup()
+        if args.command=="env":
+            from .environment import detect_environment
+            print(json.dumps(detect_environment(), indent=2)); return 0
+        if args.command=="install":
+            from .environment import install_dependency
+            result = install_dependency(args.tool)
+            print(json.dumps(result, indent=2)); return 0 if not result.get("cancelled") else 1
         if args.command=="doctor":
             from .doctor import run_diagnostics
             failed=False
