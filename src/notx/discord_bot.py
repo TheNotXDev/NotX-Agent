@@ -77,7 +77,11 @@ def run_discord_bot() -> None:
         last_message_at[message.author.id] = now
         try:
             require_running()
-            session_key = (message.channel.id, message.author.id)\n            history = histories.setdefault(session_key, [])\n            histories.move_to_end(session_key)\n            while len(histories) > 100:\n                histories.popitem(last=False)
+            session_key = (message.channel.id, message.author.id)
+            history = histories.setdefault(session_key, [])
+            histories.move_to_end(session_key)
+            while len(histories) > 100:
+                histories.popitem(last=False)
             async with message.channel.typing():
                 answer = await asyncio.to_thread(respond, prompt, history)
             history.extend([{"role": "user", "content": prompt}, {"role": "assistant", "content": answer}])
