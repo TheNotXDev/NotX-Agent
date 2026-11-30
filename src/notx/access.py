@@ -15,13 +15,35 @@ def set_access_mode(mode: str) -> None:
         raise ValueError(f"Unknown access mode: {mode}")
 
     def apply(config: dict) -> None:
-        config.setdefault("access", {})["mode"] = mode
+        access = config.setdefault("access", {})
+        if not isinstance(access, dict):
+            raise RuntimeError("Access configuration must be a JSON object.")
+        access["mode"] = mode
         if mode != "custom":
-            config["access"]["allowed_tools"] = []
+            access["allowed_tools"] = []
 
     update_config(apply)
 
 
 def current_access_mode() -> str:
-    mode = load_config().get("access", {}).get("mode", "standard")
+    access = load_config().get("access", {})
+    if not isinstance(access, dict):
+        return "standard"
+    mode = access.get("mode", "standard")
     return mode if mode in MODES else "standard"
+
+
+def tool_is_allowed(config: dict, tool_name: str) -> bool:
+    """Fail closed when access settings are malformed."""
+    access = config.get("access", {})
+    if not isinstance(access, dict):
+        return False
+    mode = access.get("mode", "standard")
+    if mode == "full":
+        return True
+    if mode != "custom":
+        return False
+    allowed = access.get("allowed_tools", [])
+    return isinstance(allowed, list) and all(
+        isinstance(item, str) for item in allowed
+    ) and tool_name in allowed
