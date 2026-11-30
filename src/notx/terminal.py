@@ -65,7 +65,7 @@ def run_command_capture(
     max_output_bytes: int = 200_000,
 ) -> dict:
     """Run an explicitly approved argv command, monitor stop/timeout, and bound returned output."""
-    import tempfile
+    import threading
 
     require_running()
     if not confirmed:
@@ -77,38 +77,53 @@ def run_command_capture(
     if not tool_is_allowed(load_config(), "terminal"):
         raise PermissionError("Terminal access is not authorized by the current access profile.")
     require_running()
-    with tempfile.TemporaryFile(mode="w+b") as output:
-        process = subprocess.Popen(
-            command,
-            stdin=subprocess.DEVNULL,
-            stdout=output,
-            stderr=subprocess.STDOUT,
-            start_new_session=(os.name == "posix"),
-        )
-        started = time.monotonic()
-        timed_out = False
-        try:
-            while process.poll() is None:
-                if is_stopped():
-                    _terminate(process)
-                    return {"exit_code": 130, "output": "", "stopped": True, "timed_out": False}
-                if time.monotonic() - started >= timeout:
-                    timed_out = True
-                    _terminate(process)
-                    break
-                time.sleep(0.1)
-        except KeyboardInterrupt:
-            _terminate(process)
-            raise
-        code = int(process.wait())
-        output.seek(0)
-        data = output.read(max_output_bytes + 1)
-        truncated = len(data) > max_output_bytes
-        text = data[:max_output_bytes].decode("utf-8", errors="replace")
-        return {
-            "exit_code": code,
-            "output": text,
-            "truncated": truncated,
-            "stopped": False,
-            "timed_out": timed_out,
-        }
+    process = subprocess.Popen(
+        command,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        start_new_session=(os.name == "posix"),
+    )
+    captured = bytearray()
+
+    def drain_output():
+        assert process.stdout is not None
+        while True:
+            chunk = process.stdout.read(8192)
+            if not chunk:
+                break
+            remaining = max_output_bytes + 1 - len(captured)
+            if remaining > 0:
+                captured.extend(chunk[:remaining])
+
+    reader = threading.Thread(target=drain_output, daemon=True)
+    reader.start()
+    started = time.monotonic()
+    timed_out = False
+    try:
+        while process.poll() is None:
+            if is_stopped():
+                _terminate(process)
+                break
+            if time.monotonic() - started >= timeout:
+                timed_out = True
+                _terminate(process)
+                break
+            time.sleep(0.1)
+    except KeyboardInterrupt:
+        _terminate(process)
+        raise
+    code = int(process.wait())
+    reader.join(timeout=3)
+    if process.stdout is not None:
+        process.stdout.close()
+    truncated = len(captured) > max_output_bytes
+    text = bytes(captured[:max_output_bytes]).decode("utf-8", errors="replace")
+    stopped = is_stopped()
+    return {
+        "exit_code": 130 if stopped else code,
+        "output": text,
+        "truncated": truncated,
+        "stopped": stopped,
+        "timed_out": timed_out,
+    }
