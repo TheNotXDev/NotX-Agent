@@ -102,3 +102,20 @@ def test_cli_help_and_unknown_provider():
         main(["--help"])
     assert exc.value.code == 0
     assert main(["model", "--provider", "openai"]) == 2
+
+
+def test_terminal_requires_explicit_access(monkeypatch, capsys):
+    from notx import cli
+    monkeypatch.setattr(cli, "load_config", lambda: {"access": {"mode": "standard", "allowed_tools": []}})
+    monkeypatch.setattr(cli, "require_running", lambda: None)
+    assert cli.main(["terminal", "--", "echo", "blocked"]) == 2
+    assert "Terminal access is disabled" in capsys.readouterr().err
+
+
+def test_custom_access_can_allow_terminal_with_confirmation(monkeypatch):
+    from notx import cli
+    cfg = {"access": {"mode": "custom", "allowed_tools": ["terminal"]}}
+    monkeypatch.setattr(cli, "load_config", lambda: cfg)
+    monkeypatch.setattr(cli, "require_running", lambda: None)
+    monkeypatch.setattr("builtins.input", lambda _: "n")
+    assert cli.main(["terminal", "--", "echo", "hello"]) == 1
