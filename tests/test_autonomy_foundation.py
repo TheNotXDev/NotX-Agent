@@ -382,3 +382,29 @@ def test_telegram_settings_supports_negative_group_chat_ids(monkeypatch):
     assert token == "token"
     assert users == {12345}
     assert chats == {-1001234567890}
+
+
+def test_mobile_control_requires_explicit_access(monkeypatch):
+    from notx import mobile
+    monkeypatch.setattr(mobile, "load_config", lambda: {"access": {"mode": "standard"}})
+    with pytest.raises(PermissionError, match="Mobile control is disabled"):
+        mobile.list_devices()
+
+
+def test_mobile_text_rejects_shell_metacharacters(monkeypatch):
+    from notx import mobile
+    config = {"access": {"mode": "full"}}
+    monkeypatch.setattr(mobile, "load_config", lambda: config)
+    monkeypatch.setattr(mobile, "require_running", lambda: None)
+    monkeypatch.setattr(mobile, "_device", lambda serial: serial)
+    with pytest.raises(ValueError, match="shell metacharacters"):
+        mobile.type_text("device-1", "hello; reboot")
+
+
+def test_mobile_key_allowlist_rejects_arbitrary_keyevent(monkeypatch):
+    from notx import mobile
+    monkeypatch.setattr(mobile, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(mobile, "require_running", lambda: None)
+    monkeypatch.setattr(mobile, "_device", lambda serial: serial)
+    with pytest.raises(ValueError, match="Unsupported key"):
+        mobile.press_key("device-1", "SHELL")
