@@ -39,6 +39,14 @@ TOOL_SCHEMAS = [
             "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"], "additionalProperties": False},
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_terminal_command",
+            "description": "Run an argv command in the NotX workspace. Never use shell syntax. Requires terminal permission and explicit high-risk approval.",
+            "parameters": {"type": "object", "properties": {"command": {"type": "array", "items": {"type": "string"}, "minItems": 1}}, "required": ["command"], "additionalProperties": False},
+        },
+    },
 ]
 
 
@@ -86,7 +94,7 @@ def available_tools(config: dict | None = None) -> list[dict]:
         names = set(allowed) if isinstance(allowed, list) else set()
         return [
             schema for schema in TOOL_SCHEMAS
-            if schema["function"]["name"] in names
+            if (("terminal" if schema["function"]["name"] == "run_terminal_command" else schema["function"]["name"]) in names)
         ]
     # Standard is intentionally read-only.
     return [schema for schema in TOOL_SCHEMAS if schema["function"]["name"] in ("list_directory", "read_text_file")]
@@ -121,6 +129,19 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
             return path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             raise ValueError("File is not valid UTF-8 text.") from None
+    if name == "run_terminal_command":
+        if set(arguments) != {"command"} or not isinstance(arguments["command"], list) or not arguments["command"] or not isinstance(arguments["command"][0], str) or not arguments["command"][0] or any(not isinstance(part, str) for part in arguments["command"]):
+            raise ValueError("run_terminal_command requires a non-empty argv array of strings.")
+        if not request_approval(
+            "Execute terminal command: " + json.dumps(arguments["command"], ensure_ascii=False),
+            "high",
+            config=config,
+        ):
+            return json.dumps({"cancelled": True, "reason": "High-risk approval not granted."})
+        require_running()
+        from .terminal import run_command_capture
+        result = run_command_capture(arguments["command"], confirmed=True)
+        return json.dumps(result, ensure_ascii=False)
     if name == "write_text_file":
         if set(arguments) != {"path", "content"} or not isinstance(arguments["content"], str):
             raise ValueError("write_text_file requires path and text content.")
