@@ -123,19 +123,22 @@ def install_github_skill(
             raise ValueError("Skill subdirectory must be a safe repository-relative path.")
     with tempfile.TemporaryDirectory(prefix="notx-skill-") as temporary:
         checkout = Path(temporary) / "repository"
-        result = subprocess.run(
-            [
+        try:
+            result = subprocess.run(
+                [
                 "git", "-c", "credential.helper=", "clone",
                 "--depth", "1", "--no-tags", "--filter=blob:none",
                 "--no-recurse-submodules", repository_url.strip(), str(checkout),
-            ],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=120,
-            check=False,
-        )
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("GitHub skill download timed out after 120 seconds.") from None
         if result.returncode:
             raise RuntimeError("GitHub skill download failed. Check the repository URL and network connection.")
         source = checkout / subdirectory if subdirectory else checkout
