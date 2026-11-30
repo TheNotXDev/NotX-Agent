@@ -186,7 +186,7 @@ def main(argv=None):
             print("Command:",shlex.join(command))
             if input("Run this command on this machine? [y/N] ").strip().lower()!="y": print("Cancelled."); return 1
             from .terminal import run_command
-            return run_command(command)
+            return run_command(command, confirmed=True)
         if args.command=="chat": return _chat()
         if args.command=="gateway":
             from .gateway import serve
