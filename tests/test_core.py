@@ -458,3 +458,42 @@ def test_provider_url_rejects_bare_query_or_fragment_delimiter():
         validate_provider("custom", "model", "https://example.com/v1?")
     with pytest.raises(ValueError, match="valid HTTP"):
         validate_provider("custom", "model", "https://example.com/v1#")
+
+
+def test_setup_invalid_provider_does_not_change_existing_settings(tmp_path, monkeypatch):
+    from notx import cli
+    from notx.config import save_config, load_config
+    monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(cli, "CONFIG_FILE", tmp_path / "config.json")
+    save_config({
+        "access": {"mode": "custom", "allowed_tools": ["read_text_file"]},
+        "provider": {"name": "openai", "model": "old-model", "base_url": "", "api_key": "old-secret"},
+    })
+    answers = iter(["full", "y", "y", "not-a-provider", "model", ""])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    assert cli._setup() == 2
+    config = load_config()
+    assert config["access"]["mode"] == "custom"
+    assert config["access"]["allowed_tools"] == ["read_text_file"]
+    assert config["provider"]["model"] == "old-model"
+    assert config["provider"]["api_key"] == "old-secret"
+
+
+def test_setup_without_provider_preserves_existing_provider(tmp_path, monkeypatch):
+    from notx import cli
+    from notx.config import save_config, load_config
+    monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(cli, "CONFIG_FILE", tmp_path / "config.json")
+    save_config({
+        "access": {"mode": "custom", "allowed_tools": ["read_text_file"]},
+        "provider": {"name": "openai", "model": "keep-me", "base_url": "", "api_key": "secret"},
+    })
+    answers = iter(["standard", "n"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    assert cli._setup() == 0
+    config = load_config()
+    assert config["access"]["mode"] == "standard"
+    assert config["provider"]["model"] == "keep-me"
+    assert config["provider"]["api_key"] == "secret"
