@@ -37,7 +37,7 @@ def validate_provider(name: str, model: str, base_url: str = "") -> ProviderSett
         raise ValueError("Custom providers require an API base URL.")
     if url:
         parsed = urlsplit(url)
-        if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.query or parsed.fragment:
+        if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.query or parsed.fragment or "?" in url or "#" in url:
             raise ValueError("Provider base URL must be a valid HTTP(S) URL.")
         if parsed.username or parsed.password:
             raise ValueError("Do not put credentials in the provider URL.")
