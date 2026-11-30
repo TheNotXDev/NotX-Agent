@@ -11,7 +11,7 @@ from .config import load_config
 from .safety import require_running
 
 SERIAL_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
-SAFE_TEXT_RE = re.compile(r"^[A-Za-z0-9._@+% -]{1,200}$")
+SAFE_TEXT_RE = re.compile(r"^[A-Za-z0-9._@+ -]{1,200}$")
 KEY_EVENTS = {
     "HOME": "3", "BACK": "4", "CALL": "5", "ENDCALL": "6",
     "ENTER": "66", "MENU": "82", "POWER": "26",
@@ -37,11 +37,16 @@ def _authorized() -> dict:
 
 def list_devices() -> list[dict[str, str]]:
     _authorized()
-    result = subprocess.run(
-        [_adb_path(), "devices"],
-        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, timeout=15, check=False,
-    )
+    try:
+        result = subprocess.run(
+            [_adb_path(), "devices"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=15, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("ADB device discovery timed out.") from None
+    except OSError:
+        raise RuntimeError("ADB could not be started. Check the installation and PATH.") from None
     if result.returncode:
         raise RuntimeError("ADB could not list devices.")
     devices = []
@@ -64,10 +69,15 @@ def _device(serial: str) -> str:
 
 def _run(command: list[str], timeout: int = 20) -> str:
     require_running()
-    result = subprocess.run(
-        command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, text=True, timeout=timeout, check=False,
-    )
+    try:
+        result = subprocess.run(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, timeout=timeout, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("ADB command timed out.") from None
+    except OSError:
+        raise RuntimeError("ADB could not be started. Check the installation and PATH.") from None
     if result.returncode:
         raise RuntimeError("ADB command failed. Check device connection and Android debugging permissions.")
     return result.stdout[:20_000]
@@ -105,7 +115,7 @@ def type_text(serial: str, text: str) -> str:
     config = _authorized()
     serial = _device(serial)
     if not isinstance(text, str) or not SAFE_TEXT_RE.fullmatch(text):
-        raise ValueError("Text input supports 1–200 basic characters: letters, numbers, spaces, and . _ @ + %. No shell metacharacters.")
+        raise ValueError("Text input supports 1–200 basic characters: letters, numbers, spaces, and . _ @ + -. No shell metacharacters.")
     encoded = text.replace(" ", "%s")
     if not request_approval(f"Type text on Android device {serial}: {text}", "high", config=config):
         return "Cancelled."
