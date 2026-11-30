@@ -80,7 +80,20 @@ def main(argv=None):
             print(json.dumps(safe,indent=2)); return 0
         if args.command=="acc":
             if args.mode: set_access_mode(args.mode)
-            mode=current_access_mode(); print(f"Access profile: {mode}\n{MODES[mode]}"); return 0
+            cfg=load_config()
+            allowed=cfg.setdefault("access",{}).setdefault("allowed_tools",[])
+            if args.allow_tool:
+                if current_access_mode()!="custom":
+                    print("Switch to Custom access first: notx acc custom",file=sys.stderr); return 2
+                if args.allow_tool not in allowed: allowed.append(args.allow_tool)
+                save_config(cfg)
+            if args.revoke_tool:
+                cfg["access"]["allowed_tools"]=[x for x in allowed if x!=args.revoke_tool]
+                save_config(cfg)
+            mode=current_access_mode()
+            print(f"Access profile: {mode}\n{MODES[mode]}")
+            print("Allowed tools: "+(", ".join(cfg["access"].get("allowed_tools",[])) or "none"))
+            return 0
         if args.command=="model":
             if not args.provider:
                 cfg=load_config()["provider"]
