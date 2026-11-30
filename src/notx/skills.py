@@ -148,4 +148,14 @@ def install_github_skill(
             raise RuntimeError("GitHub skill download failed. Check the repository URL and network connection.")
         require_running()
         source = checkout / subdirectory if subdirectory else checkout
-        return install_local_skill(source, approved=True)
+        resolved_source = source.resolve()
+        try:
+            resolved_source.relative_to(checkout.resolve())
+        except ValueError:
+            raise ValueError("Skill subdirectory cannot escape the cloned repository.") from None
+        cursor = checkout
+        for part in Path(subdirectory).parts:
+            cursor = cursor / part
+            if cursor.is_symlink():
+                raise ValueError("Skill subdirectory cannot contain symbolic links.")
+        return install_local_skill(resolved_source, approved=True)
