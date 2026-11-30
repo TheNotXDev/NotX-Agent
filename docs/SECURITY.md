@@ -12,6 +12,7 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - Gateway client reads have a timeout, request bodies and message counts are bounded, and concurrent client handlers are capped.
 - Terminal commands are passed as argument arrays, not through a shell, and require confirmation. They are disabled in Standard mode; Custom mode requires an explicit per-tool grant, while Full System mode enables the terminal command interface.
 - The emergency stop marker blocks new chat/API requests and the terminal runner monitors it to terminate an active command process group.
+- Autonomous workspace tools are restricted to the current configured workspace, enforce file-size limits, refuse overwrites, and never execute file contents.
 - Model responses cannot directly execute registered tools.
 - SOUL.md is identity guidance only and cannot grant permissions or override the emergency stop.
 - Routine-action approval defaults to Always Ask. Always Approval skips routine low/medium-risk prompts only; high/critical actions always require an exact Approve response.
