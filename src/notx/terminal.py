@@ -100,9 +100,11 @@ def run_command_capture(
     reader.start()
     started = time.monotonic()
     timed_out = False
+    stop_triggered = False
     try:
         while process.poll() is None:
             if is_stopped():
+                stop_triggered = True
                 _terminate(process)
                 break
             if time.monotonic() - started >= timeout:
@@ -119,11 +121,10 @@ def run_command_capture(
         process.stdout.close()
     truncated = len(captured) > max_output_bytes
     text = bytes(captured[:max_output_bytes]).decode("utf-8", errors="replace")
-    stopped = is_stopped()
     return {
-        "exit_code": 130 if stopped else code,
+        "exit_code": 130 if stop_triggered else code,
         "output": text,
         "truncated": truncated,
-        "stopped": stopped,
+        "stopped": stop_triggered,
         "timed_out": timed_out,
     }
