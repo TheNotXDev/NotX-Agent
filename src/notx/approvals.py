@@ -1,10 +1,16 @@
-"""Operator approval policy. High-risk actions always require explicit approval."""
+"""Operator approval policy with bounded timeout reminders."""
 from __future__ import annotations
 
+import os
+import select
+import sys
+import time
 from typing import Callable
 
 VALID_MODES = ("always_ask", "always_approval")
 VALID_RISKS = ("low", "medium", "high", "critical")
+DEFAULT_TIMEOUT_SECONDS = 300
+DEFAULT_RETRIES = 3
 
 
 def approval_mode(config: dict) -> str:
@@ -23,10 +29,41 @@ def set_approval_mode(mode: str) -> None:
 def requires_approval(config: dict, risk: str) -> bool:
     if risk not in VALID_RISKS:
         raise ValueError(f"Unknown action risk: {risk}")
-    # High and critical actions never inherit blanket approval.
     if risk in ("high", "critical"):
         return True
     return approval_mode(config) == "always_ask"
+
+
+def _readline_timeout(timeout_seconds: int) -> str | None:
+    """Read one terminal line with a timeout on Windows, POSIX, and Termux."""
+    if timeout_seconds <= 0:
+        raise ValueError("Approval timeout must be positive.")
+    if os.name == "nt":
+        import msvcrt
+        deadline = time.monotonic() + timeout_seconds
+        chars: list[str] = []
+        while time.monotonic() < deadline:
+            if msvcrt.kbhit():
+                char = msvcrt.getwch()
+                if char in ("\\r", "\\n"):
+                    print()
+                    return "".join(chars)
+                if char == "\\003":
+                    raise KeyboardInterrupt
+                if char == "\\b":
+                    if chars:
+                        chars.pop()
+                    continue
+                chars.append(char)
+                continue
+            time.sleep(0.05)
+        print()
+        return None
+    ready, _, _ = select.select([sys.stdin], [], [], timeout_seconds)
+    if not ready:
+        print()
+        return None
+    return sys.stdin.readline().rstrip("\\r\\n")
 
 
 def request_approval(
@@ -34,21 +71,53 @@ def request_approval(
     risk: str,
     *,
     config: dict,
-    ask: Callable[[str], str] = input,
+    ask: Callable[[str], str] | None = None,
+    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS,
+    retries: int = DEFAULT_RETRIES,
+    notify: Callable[[str], None] = print,
 ) -> bool:
-    """Ask for explicit approval. The caller supplies an interactive prompt.
+    """Ask up to four times by default; silence/timeouts always cancel.
 
-    Timeout/retry scheduling is deliberately handled by the interface layer;
-    non-interactive callers must not interpret missing input as consent.
+    `retries` is the number of reminders after the initial request. High-risk
+    actions require the exact word Approve; all other responses cancel.
     """
-    if not action.strip():
+    if not isinstance(action, str) or not action.strip():
         raise ValueError("An action description is required.")
     if risk not in VALID_RISKS:
         raise ValueError(f"Unknown action risk: {risk}")
+    if not isinstance(retries, int) or isinstance(retries, bool) or not 0 <= retries <= 10:
+        raise ValueError("Approval retries must be between 0 and 10.")
+    if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or timeout_seconds <= 0:
+        raise ValueError("Approval timeout must be a positive number of seconds.")
     if not requires_approval(config, risk):
         return True
-    if risk in ("high", "critical"):
-        response = ask(f"High-risk action: {action}\nType Approve or Cancel: ").strip().casefold()
-        return response == "approve"
-    response = ask(f"Approve action: {action} [y/N]: ").strip().casefold()
-    return response in ("y", "yes")
+    high_risk = risk in ("high", "critical")
+    prompt = (
+        f"High-risk action: {action}. Type Approve or Cancel: "
+        if high_risk else f"Approve action: {action} [y/N]: "
+    )
+    for attempt in range(retries + 1):
+        if attempt:
+            notify(f"Approval reminder {attempt}/{retries}: still waiting for your decision.")
+        if ask is not None:
+            try:
+                response = ask(prompt)
+            except (EOFError, TimeoutError):
+                response = None
+        else:
+            notify(prompt + f"(timeout in {timeout_seconds}s)")
+            response = _readline_timeout(timeout_seconds)
+        if response is None:
+            continue
+        answer = response.strip().casefold()
+        if high_risk and answer == "approve":
+            return True
+        if not high_risk and answer in ("y", "yes"):
+            return True
+        # An explicit negative response cancels immediately.
+        if answer in ("n", "no", "cancel"):
+            return False
+        if high_risk and answer == "approve":
+            return True
+    notify("Approval timed out or was not granted. Action cancelled.")
+    return False
