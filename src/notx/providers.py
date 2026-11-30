@@ -11,6 +11,7 @@ BUILTIN_PROVIDERS = ("openai", "anthropic", "xai", "custom", "local")
 DEFAULT_BASE_URLS = {
     "openai": "https://api.openai.com/v1",
     "xai": "https://api.x.ai/v1",
+    "anthropic": "https://api.anthropic.com",
     "local": "http://127.0.0.1:8080/v1",
 }
 
