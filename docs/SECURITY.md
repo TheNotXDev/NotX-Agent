@@ -14,7 +14,7 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - The emergency stop marker blocks new chat/API requests and the terminal runner monitors it to terminate an active command process group.
 - Autonomous workspace tools are restricted to the configured workspace, enforce file-size limits, refuse overwrites, and never execute file contents.
 - Model-requested terminal commands use argv arrays without a shell, require terminal access, have a timeout and bounded captured output, and always require high-risk approval.
-- Model responses cannot directly execute registered tools.
+- Model tool calls are handled only by the bounded agent loop. Tool names, argument shapes, access grants, approval risk, emergency-stop state, and output limits are checked before execution.
 - SOUL.md is identity guidance only and cannot grant permissions or override the emergency stop.
 - Routine-action approval defaults to Always Ask. Always Approval skips routine low/medium-risk prompts only; high/critical actions always require an exact Approve response.
 - Unanswered terminal approval prompts retry after five minutes, with three reminders by default, then cancel.
@@ -24,7 +24,7 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 
 ## Limitations
 - The Full System profile is a saved preference, not an OS permission escalation.
-- Tool registry is a foundation; autonomous tool calling is not enabled.
+- The autonomous tool set is limited to workspace operations and explicitly approved argv-based terminal commands; browser, mobile, and broad service integrations are not implemented.
 - The terminal runtime is an interactive foreground session, not a managed daemon/service yet.
 - Discord requires the operator to enable Message Content Intent in the Discord Developer Portal. Its bot token is stored in the private local config unless supplied through NOTX_DISCORD_TOKEN.
 - The stop marker blocks NotX requests but does not terminate unrelated child processes.
