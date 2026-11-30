@@ -129,3 +129,28 @@ def test_terminal_runner_preserves_empty_argument(monkeypatch):
         [sys.executable, "-c", "import sys; assert sys.argv[1] == ''", ""],
         confirmed=True,
     ) == 0
+
+
+def test_github_skill_install_clones_without_executing_repo_code(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from notx import skills
+    monkeypatch.setattr(skills, "SKILLS_DIR", tmp_path / "installed")
+
+    def fake_run(command, **kwargs):
+        checkout = Path(command[-1])
+        checkout.mkdir()
+        (checkout / "SKILL.md").write_text("# Remote demo", encoding="utf-8")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(skills.subprocess, "run", fake_run)
+    installed = skills.install_github_skill(
+        "https://github.com/example/demo", approved=True
+    )
+    assert installed.name == "demo"
+    assert (installed / "SKILL.md").read_text(encoding="utf-8") == "# Remote demo"
+
+
+def test_github_skill_install_rejects_non_github_url():
+    from notx.skills import install_github_skill
+    with pytest.raises(ValueError, match="GitHub"):
+        install_github_skill("https://example.com/owner/repo", approved=True)
