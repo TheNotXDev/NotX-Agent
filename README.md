@@ -35,6 +35,7 @@ NotX is still an evolving project. Its current agent can chat through the config
 ## Contents
 
 - [Requirements](#requirements)
+- [Environment detection and dependency installation](#environment-detection-and-dependency-installation)
 - [Installation](#installation)
   - [1. Windows](#1-windows)
   - [2. Android with Termux](#2-android-with-termux)
@@ -396,6 +397,24 @@ To exit the interactive chat, type `/exit`.
 
 ---
 
+## Environment detection and dependency installation
+
+Inspect the host before installing anything:
+
+```sh
+notx env
+notx doctor
+```
+
+The current allowlist is `git`, `python`, `adb`, `curl`, and `ffmpeg`. Install one supported dependency with:
+
+```sh
+notx install git
+notx install adb
+```
+
+NotX detects Termux, APT, DNF, Pacman, Homebrew, or Windows winget where available. It uses fixed package mappings and argument arrays, not shell command strings. The default approval mode asks before installation; Always Approval can skip routine package prompts after the operator explicitly enables it. NotX will not invoke `sudo` or silently elevate privileges. Some packages/platform combinations are intentionally unsupported and must be installed by the operator.
+
 ## First-time setup
 
 The setup wizard saves your local access preference and can optionally configure an AI provider:
@@ -509,6 +528,8 @@ This is a foreground process. It stays active while the terminal session is runn
 | `notx setup` | Run first-time setup |
 | `notx status` | Show safe local status, including approval mode, without printing API keys |
 | `notx doctor` | Check the local environment and configuration |
+| `notx env` | Detect OS, package manager, and common tools |
+| `notx install TOOL` | Install an allowlisted dependency after approval |
 | `notx acc` | Show the current access profile |
 | `notx acc standard` | Select Standard access |
 | `notx acc custom` | Select Custom access |
