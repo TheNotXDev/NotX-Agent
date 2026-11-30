@@ -18,6 +18,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "safety": {"require_confirmation_for_shell": True},
     "gateway": {"api_token": ""},
     "discord": {"token": "", "allowed_user_ids": [], "allowed_channel_ids": []},
+    "approval": {"mode": "always_ask"},
 }
 
 
@@ -41,9 +42,12 @@ def load_config() -> dict[str, Any]:
     if not isinstance(data, dict):
         raise RuntimeError("NotX config must contain a JSON object.")
     merged = _merge(data)
-    for section in ("access", "provider", "memory", "safety", "gateway", "discord"):
+    for section in ("access", "provider", "memory", "safety", "gateway", "discord", "approval"):
         if not isinstance(merged.get(section), dict):
             raise RuntimeError("NotX config section '" + section + "' must be a JSON object.")
+    approval_mode = merged["approval"].get("mode", "always_ask")
+    if approval_mode not in ("always_ask", "always_approval"):
+        raise RuntimeError("NotX approval.mode must be always_ask or always_approval.")
     allowed = merged["access"].get("allowed_tools", [])
     if not isinstance(allowed, list) or any(not isinstance(item, str) for item in allowed):
         raise RuntimeError("NotX access.allowed_tools must be a list of tool names.")
