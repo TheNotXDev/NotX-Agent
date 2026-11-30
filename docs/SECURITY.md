@@ -12,12 +12,16 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - Gateway client reads have a timeout, request bodies and message counts are bounded, and concurrent client handlers are capped.
 - Terminal commands are passed as argument arrays, not through a shell, and require confirmation. They are disabled in Standard mode; Custom mode requires an explicit per-tool grant, while Full System mode enables the terminal command interface.
 - The emergency stop marker blocks new chat/API requests and the terminal runner monitors it to terminate an active command process group.
-- Model responses cannot directly execute registered tools.\n- Discord is an optional chat-only adapter; every request is checked against configured user IDs and optional channel IDs. It does not expose terminal execution.\n- Discord sessions are separated by channel and user, bounded to 100 active conversations, and rate-limited per user.
+- Model responses cannot directly execute registered tools.
+- Discord is an optional chat-only adapter; every request is checked against configured user IDs and optional channel IDs. It does not expose terminal execution.
+- Discord sessions are separated by channel and user, bounded to 100 active conversations, and rate-limited per user.
 - Local notes are limited to 1,000 entries and 10,000 characters per note.
 
 ## Limitations
 - The Full System profile is a saved preference, not an OS permission escalation.
-- Tool registry is a foundation; autonomous tool calling is not enabled.\n- The terminal runtime is an interactive foreground session, not a managed daemon/service yet.\n- Discord requires the operator to enable Message Content Intent in the Discord Developer Portal. Its bot token is stored in the private local config unless supplied through NOTX_DISCORD_TOKEN.
+- Tool registry is a foundation; autonomous tool calling is not enabled.
+- The terminal runtime is an interactive foreground session, not a managed daemon/service yet.
+- Discord requires the operator to enable Message Content Intent in the Discord Developer Portal. Its bot token is stored in the private local config unless supplied through NOTX_DISCORD_TOKEN.
 - The stop marker blocks NotX requests but does not terminate unrelated child processes.
 - The API is local-only. TLS, remote authentication, rate limiting, and deployment hardening are not implemented.
 - Do not commit API keys, tokens, passwords, or private configuration.
