@@ -24,9 +24,14 @@ class Handler(BaseHTTPRequestHandler):
             size=int(self.headers.get("Content-Length","0"))
             if size<1 or size>1_000_000: self.send_json(400,{"error":"invalid_body_size"}); return
             data=json.loads(self.rfile.read(size).decode())
+            if not isinstance(data,dict):
+                self.send_json(400,{"error":"request body must be a JSON object"}); return
             messages=data.get("messages",[])
-            user=[m.get("content","") for m in messages if m.get("role")=="user"]
-            if not user or not isinstance(user[-1],str): self.send_json(400,{"error":"a user message is required"}); return
+            if not isinstance(messages,list):
+                self.send_json(400,{"error":"messages must be an array"}); return
+            user=[m.get("content","") for m in messages if isinstance(m,dict) and m.get("role")=="user"]
+            if not user or not isinstance(user[-1],str) or not user[-1].strip():
+                self.send_json(400,{"error":"a non-empty user message is required"}); return
             answer=respond(user[-1])
             self.send_json(200,{"id":"notx-chat","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":answer},"finish_reason":"stop"}]})
         except (ValueError,RuntimeError,json.JSONDecodeError) as exc: self.send_json(503,{"error":str(exc)})
