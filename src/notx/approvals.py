@@ -45,6 +45,9 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
         while time.monotonic() < deadline:
             if msvcrt.kbhit():
                 char = msvcrt.getwch()
+                if char in ("\x00", "\xe0"):
+                    msvcrt.getwch()
+                    continue
                 if char in ("\r", "\n"):
                     print()
                     return "".join(chars)
@@ -53,8 +56,10 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
                 if char == "\b":
                     if chars:
                         chars.pop()
+                        print("\b \b", end="", flush=True)
                     continue
                 chars.append(char)
+                print(char, end="", flush=True)
                 continue
             time.sleep(0.05)
         print()
@@ -64,7 +69,6 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
         print()
         return None
     return sys.stdin.readline().rstrip("\r\n")
-
 
 def request_approval(
     action: str,
