@@ -55,6 +55,7 @@ def respond(user_text: str, history: list[dict[str, str]] | None = None) -> str:
 
 MAX_TOOL_ROUNDS = 6
 MAX_TOOL_CALLS = 12
+MAX_TOOL_RESULT_CHARS = 200_000
 
 
 def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -> str:
@@ -136,6 +137,6 @@ def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -
             messages.append({
                 "role": "tool",
                 "tool_call_id": call.get("id", ""),
-                "content": result[:MAX_READ_BYTES if "MAX_READ_BYTES" in globals() else 200_000],
+                "content": result[:MAX_TOOL_RESULT_CHARS],
             })
     raise RuntimeError("The agent reached the maximum tool round limit before completing the objective.")
