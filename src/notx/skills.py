@@ -122,7 +122,7 @@ def install_github_skill(
         if relative.is_absolute() or any(part in ("..", ".") for part in relative.parts):
             raise ValueError("Skill subdirectory must be a safe repository-relative path.")
     with tempfile.TemporaryDirectory(prefix="notx-skill-") as temporary:
-        checkout = Path(temporary) / "repository"
+        checkout = Path(temporary) / parts[1].removesuffix(".git")
         try:
             result = subprocess.run(
                 [
