@@ -26,7 +26,7 @@ def emergency_stop() -> str:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     token = uuid.uuid4().hex
     with file_lock(STOP_FILE):
-        atomic_write_text(STOP_FILE, token + "\\n")
+        atomic_write_text(STOP_FILE, token + "\n")
     return token
 
 
