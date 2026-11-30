@@ -100,6 +100,7 @@ def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -
 
     tools = available_tools(config)
     if not tools:
+        require_running()
         return chat_completion(config, messages)
     executed = 0
     for _ in range(MAX_TOOL_ROUNDS):
