@@ -408,3 +408,26 @@ def test_mobile_key_allowlist_rejects_arbitrary_keyevent(monkeypatch):
     monkeypatch.setattr(mobile, "_device", lambda serial: serial)
     with pytest.raises(ValueError, match="Unsupported key"):
         mobile.press_key("device-1", "SHELL")
+
+
+def test_github_skill_install_rejects_symlink_escape(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from notx import skills
+    monkeypatch.setattr(skills, "SKILLS_DIR", tmp_path / "installed")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "SKILL.md").write_text("# outside", encoding="utf-8")
+
+    def fake_run(command, **kwargs):
+        checkout = Path(command[-1])
+        checkout.mkdir()
+        (checkout / "escape").symlink_to(outside, target_is_directory=True)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(skills.subprocess, "run", fake_run)
+    with pytest.raises(ValueError, match="symbolic links"):
+        skills.install_github_skill(
+            "https://github.com/example/demo",
+            subdirectory="escape",
+            approved=True,
+        )
