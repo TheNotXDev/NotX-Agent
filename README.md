@@ -604,7 +604,7 @@ On Windows, use a command available in the current Windows environment, for exam
 notx terminal -- whoami
 ```
 
-NotX displays the command and asks for confirmation before executing it. Terminal execution is separate from normal chat. The terminal agent can call the built-in workspace tools (directory listing, text-file reading, and creating new files) through a bounded tool loop. Standard mode exposes read-only workspace tools; Custom mode requires explicit grants; Full mode exposes all built-in workspace tools. Arbitrary shell commands are not exposed to model tool calling.
+NotX displays the command and asks for confirmation before executing it. The terminal agent can also request terminal commands through its tool loop when the terminal permission is enabled; those requests always require the exact high-risk `Approve` confirmation. The terminal agent uses a bounded provider tool-call loop. It can list workspace directories, read UTF-8 files, create new files without overwriting, and request argv-based terminal commands. Standard mode exposes read-only workspace tools; Custom mode requires explicit grants; Full mode exposes all built-in tools. Model-requested terminal commands always require terminal permission and an explicit high-risk `Approve` response; they are never passed through a shell.
 
 ## Memory
 
