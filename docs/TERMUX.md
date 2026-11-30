@@ -32,6 +32,7 @@ python -m compileall -q src
 pytest -q
 notx --help
 notx status
+notx doctor
 notx setup
 notx acc
 notx memory add "NotX is running in Termux"
