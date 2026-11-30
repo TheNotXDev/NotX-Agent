@@ -9,6 +9,15 @@ from .providers import BUILTIN_PROVIDERS,validate_provider
 from .safety import emergency_stop,is_stopped,resume,require_running,stop_token
 
 
+def _display_text(value: str) -> str:
+    """Render untrusted text without terminal control-sequence injection."""
+    return "".join(
+        char if char in ("\n", "\t") or (ord(char) >= 32 and not 127 <= ord(char) <= 159)
+        else f"\\x{ord(char):02x}"
+        for char in str(value)
+    )
+
+
 def _parser():
     p=argparse.ArgumentParser(prog="notx",description=__description__)
     sub=p.add_subparsers(dest="command")
@@ -100,7 +109,7 @@ def _chat():
         if not text: continue
         try:
             answer=run_objective(text,history)
-            print("\nNotX> "+answer)
+            print("\nNotX> "+_display_text(answer))
             history.extend([{"role":"user","content":text},{"role":"assistant","content":answer}])
             history=history[-12:]
         except (RuntimeError,ValueError) as exc: print(f"NotX error: {exc}",file=sys.stderr)
@@ -190,14 +199,14 @@ def main(argv=None):
                 if not query: print("Usage: notx memory search <text>",file=sys.stderr); return 2
                 notes=search_notes(query)
                 if not notes: print("No matching notes.")
-                for note in notes: print(f"- {note['text']} ({note['created_at']})")
+                for note in notes: print(f"- {_display_text(note['text'])} ({note['created_at']})")
             elif args.action=="delete":
                 if len(args.text)!=1 or not args.text[0].isdigit():
                     print("Usage: notx memory delete <number>",file=sys.stderr); return 2
                 if input("Delete this memory note? [y/N] ").strip().lower()!="y":
                     print("Cancelled."); return 1
                 removed=delete_note(int(args.text[0]))
-                print("Deleted: "+removed["text"])
+                print("Deleted: "+_display_text(removed["text"]))
             elif args.action=="clear":
                 if input("Delete ALL saved memory notes? [y/N] ").strip().lower()!="y":
                     print("Cancelled."); return 1
@@ -205,7 +214,7 @@ def main(argv=None):
             else:
                 notes=list_notes()
                 if not notes: print("No saved notes.")
-                for i,note in enumerate(notes,1): print(f"{i}. {note['text']} ({note['created_at']})")
+                for i,note in enumerate(notes,1): print(f"{i}. {_display_text(note['text'])} ({note['created_at']})")
             return 0
         if args.command=="tools":
             from .tool_runtime import available_tools
@@ -223,7 +232,7 @@ def main(argv=None):
         if args.command=="soul":
             from .soul import read_soul, soul_path
             if args.action == "path": print(soul_path())
-            else: print(read_soul() or "No SOUL.md found.")
+            else: print(_display_text(read_soul()) or "No SOUL.md found.")
             return 0
         if args.command=="skills":
             from .skills import inspect_skill, install_github_skill, install_local_skill, list_skills, remove_skill
@@ -235,7 +244,7 @@ def main(argv=None):
             if not args.target:
                 print("Usage: notx skills " + args.action + " <path-or-name>", file=sys.stderr); return 2
             if args.action == "inspect":
-                item = inspect_skill(args.target); print(item["content"]); return 0
+                item = inspect_skill(args.target); print(_display_text(item["content"])); return 0
             if args.action == "install":
                 from .approvals import request_approval
                 remote = args.target.startswith("https://")
