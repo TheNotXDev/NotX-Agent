@@ -66,14 +66,14 @@ def _chat():
     history=[]
     print("NotX chat started. Type /exit to quit; /clear clears conversation history.")
     while True:
-        try: text=input("\\nYou> ").strip()
-        except (EOFError,KeyboardInterrupt): print("\\nChat closed."); return 0
+        try: text=input("\nYou> ").strip()
+        except (EOFError,KeyboardInterrupt): print("\nChat closed."); return 0
         if text=="/exit": return 0
         if text=="/clear": history=[]; print("Conversation history cleared."); continue
         if not text: continue
         try:
             answer=respond(text,history)
-            print("\\nNotX> "+answer)
+            print("\nNotX> "+answer)
             history.extend([{"role":"user","content":text},{"role":"assistant","content":answer}])
             history=history[-12:]
         except (RuntimeError,ValueError) as exc: print(f"NotX error: {exc}",file=sys.stderr)
@@ -130,13 +130,13 @@ def main(argv=None):
                 update_config(revoke_tool)
             cfg=load_config()
             mode=current_access_mode()
-            print(f"Access profile: {mode}\\n{MODES[mode]}")
+            print(f"Access profile: {mode}\n{MODES[mode]}")
             print("Allowed tools: "+(", ".join(cfg["access"].get("allowed_tools",[])) or "none"))
             return 0
         if args.command=="model":
             if not args.provider:
                 cfg=load_config()["provider"]
-                print(f"Provider: {cfg.get('name') or 'none'}\\nModel: {cfg.get('model') or 'not configured'}\\nBase URL: {cfg.get('base_url') or 'default'}")
+                print(f"Provider: {cfg.get('name') or 'none'}\nModel: {cfg.get('model') or 'not configured'}\nBase URL: {cfg.get('base_url') or 'default'}")
                 return 0
             if not args.name: print("--name is required.",file=sys.stderr); return 2
             settings=validate_provider(args.provider,args.name,args.base_url)
