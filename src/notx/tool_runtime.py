@@ -55,6 +55,10 @@ def _workspace_path(value: str, *, must_exist: bool) -> Path:
         raise ValueError("A valid workspace-relative path is required.")
     root = workspace_root()
     candidate = Path(value).expanduser()
+    if candidate.is_absolute() and candidate.is_symlink():
+        raise PermissionError("Symbolic-link paths are not accepted by workspace tools.")
+    if not candidate.is_absolute() and (root / candidate).is_symlink():
+        raise PermissionError("Symbolic-link paths are not accepted by workspace tools.")
     if candidate.is_absolute():
         candidate = candidate.resolve()
     else:
@@ -129,6 +133,7 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
             config=config,
         ):
             return json.dumps({"cancelled": True, "reason": "Approval not granted."})
+        require_running()
         # O_EXCL prevents a race from overwriting a file created after the path check.
         try:
             descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
