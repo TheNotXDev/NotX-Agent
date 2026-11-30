@@ -7,7 +7,8 @@ from notx.skills import install_local_skill, list_skills, remove_skill
 from notx.soul import MAX_SOUL_CHARS, read_soul, soul_path, write_local_soul
 
 
-def test_soul_default_is_available():
+def test_soul_default_is_available(tmp_path, monkeypatch):
+    monkeypatch.setattr("notx.soul.CONFIG_DIR", tmp_path / "empty-home")
     assert "NotX" in read_soul()
     assert soul_path().name == "SOUL.md"
 
