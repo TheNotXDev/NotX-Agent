@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import platform
 import sys
+import tempfile
 
 from .config import CONFIG_DIR, CONFIG_FILE, load_config
 from .safety import is_stopped
@@ -14,9 +15,9 @@ def run_diagnostics() -> list[tuple[str, bool, str]]:
     checks.append(("Platform", True, f"{platform.system()} {platform.machine()}"))
     try:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        probe = CONFIG_DIR / ".write-test"
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink()
+        with tempfile.NamedTemporaryFile(dir=CONFIG_DIR, prefix=".notx-doctor-", delete=True) as probe:
+            probe.write(b"ok")
+            probe.flush()
         checks.append(("Config directory", True, str(CONFIG_DIR)))
     except OSError as exc:
         checks.append(("Config directory", False, str(exc)))
