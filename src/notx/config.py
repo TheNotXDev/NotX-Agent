@@ -39,7 +39,14 @@ def load_config() -> dict[str, Any]:
         data = read_json(CONFIG_FILE, {})
     if not isinstance(data, dict):
         raise RuntimeError("NotX config must contain a JSON object.")
-    return _merge(data)
+    merged = _merge(data)
+    for section in ("access", "provider", "memory", "safety", "gateway"):
+        if not isinstance(merged.get(section), dict):
+            raise RuntimeError("NotX config section '" + section + "' must be a JSON object.")
+    allowed = merged["access"].get("allowed_tools", [])
+    if not isinstance(allowed, list) or any(not isinstance(item, str) for item in allowed):
+        raise RuntimeError("NotX access.allowed_tools must be a list of tool names.")
+    return merged
 
 
 def save_config(config: dict[str, Any]) -> Path:

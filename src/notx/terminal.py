@@ -6,6 +6,7 @@ import signal
 import subprocess
 import time
 
+from .access import tool_is_allowed
 from .config import load_config
 from .safety import is_stopped, require_running
 
@@ -14,12 +15,11 @@ def run_command(command: list[str], *, confirmed: bool = False) -> int:
     require_running()
     if not confirmed:
         raise PermissionError("Terminal commands require explicit operator confirmation.")
-    if not isinstance(command, list) or not command or any(not isinstance(part, str) for part in command):
-        raise ValueError("Command must be a non-empty list of strings.")
-    access = load_config().get("access", {})
-    mode = access.get("mode", "standard")
-    allowed = access.get("allowed_tools", [])
-    if mode != "full" and not (mode == "custom" and "terminal" in allowed):
+    if not isinstance(command, list) or not command or any(
+        not isinstance(part, str) or not part for part in command
+    ):
+        raise ValueError("Command must be a non-empty list of non-empty strings.")
+    if not tool_is_allowed(load_config(), "terminal"):
         raise PermissionError("Terminal access is not authorized by the current access profile.")
     if is_stopped():
         raise RuntimeError("NotX is stopped; terminal execution is blocked.")
