@@ -272,3 +272,52 @@ def test_workspace_tools_refuse_overwrite(tmp_path, monkeypatch):
     monkeypatch.setattr(tool_runtime, "require_running", lambda: None)
     with pytest.raises(FileExistsError, match="overwrite"):
         tool_runtime.execute_tool("write_text_file", {"path": "existing.txt", "content": "replace"})
+
+
+def test_provider_tool_call_response_is_normalized(monkeypatch):
+    from notx import providers
+    monkeypatch.setattr(providers, "_post_json", lambda *args, **kwargs: {
+        "choices": [{
+            "message": {
+                "content": None,
+                "tool_calls": [{
+                    "id": "call-1",
+                    "function": {"name": "read_text_file", "arguments": '{"path":"README.md"}'},
+                }],
+            }
+        }]
+    })
+    result = providers.chat_completion_turn(
+        {"provider": {"name": "openai", "model": "test", "api_key": "key"}},
+        [{"role": "user", "content": "read README"}],
+        [{"type": "function", "function": {"name": "read_text_file", "parameters": {"type": "object"}}}],
+    )
+    assert result["content"] == ""
+    assert result["tool_calls"] == [{
+        "id": "call-1", "name": "read_text_file", "arguments": {"path": "README.md"}
+    }]
+
+
+def test_objective_loop_executes_enabled_tool_and_returns_final_text(monkeypatch):
+    from notx import agent, providers, tool_runtime
+    config = {"access": {"mode": "standard"}, "memory": {"enabled": False}}
+    monkeypatch.setattr(agent, "load_config", lambda: config)
+    monkeypatch.setattr(agent, "list_notes", lambda limit: [])
+    monkeypatch.setattr(agent, "read_soul", lambda: "")
+    monkeypatch.setattr(agent, "require_running", lambda: None)
+    schema = [{"type": "function", "function": {"name": "list_directory", "parameters": {"type": "object"}}}]
+    monkeypatch.setattr(tool_runtime, "available_tools", lambda cfg: schema)
+    executed = []
+    monkeypatch.setattr(tool_runtime, "execute_tool", lambda name, args: executed.append((name, args)) or '{"entries":[]}')
+    calls = [
+        {"content": "", "tool_calls": [{"id": "c1", "name": "list_directory", "arguments": {"path": "."}}]},
+        {"content": "Workspace is empty.", "tool_calls": []},
+    ]
+    seen_messages = []
+    def fake_turn(cfg, messages, tools):
+        seen_messages.append(list(messages))
+        return calls.pop(0)
+    monkeypatch.setattr(providers, "chat_completion_turn", fake_turn)
+    assert agent.run_objective("Inspect my workspace") == "Workspace is empty."
+    assert executed == [("list_directory", {"path": "."})]
+    assert seen_messages[1][-1]["role"] == "tool"
