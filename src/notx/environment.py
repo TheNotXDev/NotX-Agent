@@ -8,6 +8,7 @@ import subprocess
 
 from .approvals import request_approval
 from .config import load_config
+from .safety import require_running
 
 TOOLS = ("git", "python", "adb", "curl", "ffmpeg")
 PACKAGE_NAMES = {
@@ -50,6 +51,7 @@ def detect_environment() -> dict:
 
 def install_dependency(name: str, *, timeout: int = 600) -> dict:
     """Install one allowlisted package, after approval and without shell/sudo."""
+    require_running()
     if name not in TOOLS:
         raise ValueError("Unsupported dependency. Choose: " + ", ".join(TOOLS))
     info = detect_environment()
@@ -83,6 +85,7 @@ def install_dependency(name: str, *, timeout: int = 600) -> dict:
         config=load_config(),
     ):
         return {"installed": False, "cancelled": True, "tool": name, "detail": "Operator cancelled or approval timed out."}
+    require_running()
     try:
         result = subprocess.run(
             command,
