@@ -13,7 +13,7 @@ The configuration key `approval.mode` supports:
 - `always_ask` (default): routine low/medium-risk actions require approval.
 - `always_approval`: routine low/medium-risk actions may proceed without repeated prompts.
 
-High- and critical-risk actions always require an explicit `Approve` response. The current approval module is an enforcement primitive for interface/tool integrations; it does not yet implement the requested asynchronous 5-minute reminder queue. Missing input is never consent.
+High- and critical-risk actions always require an explicit `Approve` response. The approval module retries unanswered terminal prompts after five minutes, with three reminders by default (four total attempts), then cancels. An explicit Cancel/No response cancels immediately. Missing input is never consent. This is synchronous terminal prompting, not a remote asynchronous notification service.
 
 ## Skills foundation
 
