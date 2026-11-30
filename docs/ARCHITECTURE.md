@@ -29,6 +29,7 @@
 | `gateway.py` | Authenticated, bounded localhost HTTP API |
 | `discord_bot.py` | Optional allowlisted Discord chat interface |
 | `telegram_bot.py` | Optional allowlisted Telegram chat interface |
+| `mobile.py` | Restricted ADB device inspection and interaction |
 | `terminal.py` | Confirmed terminal execution with stop monitoring |
 | `tools.py` | Explicit tool registry foundation |
 | `doctor.py` | Local environment diagnostics |
