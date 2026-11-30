@@ -200,7 +200,7 @@ def main(argv=None):
         if args.command=="update":
             print("To update source: git pull, then reinstall with python -m pip install -e '.[dev]'.")
             return 0
-    except (RuntimeError,ValueError) as exc:
+    except (RuntimeError,ValueError,OSError) as exc:
         print(f"NotX error: {exc}",file=sys.stderr); return 2
     return 0
 
