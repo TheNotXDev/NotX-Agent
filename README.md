@@ -6,135 +6,159 @@
   <strong>I plan. I adapt. I execute.</strong>
 </p>
 
-<p align="center">
-  <em>A general-purpose autonomous AI agent designed to run in your own environment.</em>
-</p>
+<p align="center"><em>A general-purpose AI agent designed to run in your own environment.</em></p>
 
 ---
 
 ## About
 
-**NotX Agent** is a general-purpose AI agent project focused on objective-driven assistance, configurable AI providers, tools, integrations, terminal workflows, persistent memory, and a dedicated API.
+**NotX Agent** is an open-source, objective-oriented AI agent project. It provides a local CLI, configurable AI provider connections, persistent operator-saved notes, an authenticated localhost API, access-profile settings, and explicit-confirmation terminal commands.
 
-NotX is being built to run in environments controlled by its operator, including Linux systems, PCs, laptops, VPS instances, and supported mobile/container environments. Its capabilities depend on the host platform, configured provider, installed tools, and permissions explicitly granted by the operator.
+NotX is designed for environments controlled by its operator, including Linux systems, PCs, laptops, VPS instances, and supported mobile/container environments. Capabilities depend on the host platform, configured provider, installed tools, and permissions explicitly granted by the operator.
 
-## Project status
+## Current project status
 
-NotX is currently in early development. The repository is being prepared before implementation begins.
+The repository contains a working foundation. The following parts are implemented:
 
-- [x] Project identity and initial scope
-- [x] Initial README and repository setup
-- [x] Python package and initial CLI
-- [x] Local configuration and access-profile selection
-- [x] Local notes-based memory
-- [x] Provider configuration storage
-- [x] Initial automated test suite
-- [ ] Live AI inference and provider adapters
-- [ ] Permission-enforced tool and integration framework
-- [ ] Local API gateway
-- [ ] Termux/Linux validation
+- Python package and command-line interface.
+- First-run setup and local configuration.
+- Standard, Custom, and Full System access-profile settings.
+- OpenAI-compatible provider adapter for OpenAI, xAI, custom endpoints, and local endpoints.
+- Anthropic Messages API adapter.
+- Interactive chat with bounded conversation history.
+- Local JSON notes memory.
+- Authenticated localhost API gateway.
+- Explicit-confirmation terminal command runner.
+- Persistent emergency stop and two-confirmation resume flow.
+- Initial automated tests and GitHub Actions test workflow.
 
-Features marked implemented are present in the repository. Items described as planned or not implemented are not yet available.
+Some planned capabilities are not implemented yet. In particular, autonomous tool calling, broad app integrations, browser automation, and advanced system-level orchestration are not available. The Full System access profile is currently a saved setting and does not grant operating-system permissions.
 
-## Planned V1 features
+## Core capabilities
 
-- **Setup wizard** — guided first-time configuration.
-- **Access manager** — configure Standard, Custom, or Full System access.
-- **AI provider configuration** — connect supported hosted providers, custom API-compatible endpoints, or local models.
-- **Model selection** — choose and configure the model used by the agent.
-- **Terminal agent** — perform operator-authorized terminal workflows.
-- **Tools and integrations** — add explicitly authorized capabilities.
-- **Persistent memory** — retain useful context between sessions.
-- **API gateway** — expose a dedicated API for approved clients and workflows.
-
-## Access modes
-
-NotX is designed around operator-configured permissions:
-
-| Mode | Planned behavior |
+| Area | Current behavior |
 |---|---|
-| **Standard** | Basic capabilities and explicitly enabled tools; no automatic access to private files or accounts. |
-| **Custom** | Discover supported integrations and let the operator select and authorize each one with scoped permissions. |
-| **Full System** | Broader operating-system and filesystem capabilities, subject to clear warnings, explicit authorization, and available OS controls. |
+| CLI | Setup, status, chat, provider configuration, access settings, memory, gateway, stop/resume |
+| AI providers | OpenAI, Anthropic, xAI, custom compatible endpoints, local OpenAI-compatible endpoints |
+| Memory | Local operator-saved text notes |
+| API | Bearer-token authenticated, localhost-only chat endpoint |
+| Terminal | One explicitly supplied command at a time, with confirmation |
+| Access profiles | Saves Standard, Custom, or Full System preference |
+| Safety | Persistent request stop; two confirmations required to resume |
 
-Installing an application does not automatically authorize NotX to access its account or private data. Integrations must use an appropriate authorization method, such as OAuth, API credentials, or explicit local permissions.
+## Access profiles
+
+- **Standard** — baseline features and explicitly enabled tools.
+- **Custom** — intended for integrations selected and individually authorized by the operator.
+- **Full System** — records the operator's preference for broader local capabilities. It does not bypass OS permissions or provide automatic root access.
+
+Installing an application does not authorize NotX to access its account or private data. Integrations require an appropriate authorization method, such as OAuth, API credentials, or explicit local permissions.
 
 ## AI providers
 
-The planned provider architecture will support official provider adapters, local inference, and custom endpoints.
+Provider names accepted by the current CLI:
 
-- Official provider integrations will be documented as they are implemented.
-- Custom provider configuration will allow an operator to supply a compatible API base URL, model name, and API key.
-- Local model support is planned for compatible runtimes such as llama.cpp.
-- Provider API keys and billing accounts are managed by the operator. NotX does not include or purchase provider credits.
+- `openai`
+- `anthropic`
+- `xai`
+- `custom`
+- `local`
 
-**Note:** A ChatGPT subscription does not automatically include API usage. Hosted providers may require a separate API key and billing setup.
+Custom endpoints must implement the expected API format. The `local` provider uses an OpenAI-compatible endpoint at `http://127.0.0.1:8080/v1` by default; configure another base URL if your local inference server uses a different address.
 
-## Planned CLI
-
-The following commands are design targets and are not available yet:
-
-| Command | Purpose |
-|---|---|
-| `notx setup` | Initial setup wizard |
-| `notx acc` | Access and permission configuration |
-| `notx model` | Provider and model configuration |
-| `notx tools` | Manage tools and integrations |
-| `notx terminal` | Start terminal-based agent interaction |
-| `notx memory` | Inspect and manage persistent memory |
-| `notx gateway` | Run the API gateway |
-| `notx update` | Update NotX |
-
-## Security and operator control
-
-NotX is intended to be capable without taking control away from its operator.
-
-The implementation will prioritize:
-
-- Explicit authorization and least-privilege access.
-- Clear confirmation for high-impact or destructive operations.
-- Protected configuration and credentials.
-- Auditable tool activity.
-- A reliable operator-controlled stop mechanism.
-- No automatic access to private accounts, files, or devices merely because an app is installed.
-
-Never commit API keys, access tokens, passwords, or private configuration files to this repository.
+Provider API keys and billing accounts are managed by the operator. A ChatGPT subscription does not automatically include API usage. Hosted providers may require a separate API key and billing setup.
 
 ## Installation
 
-**Not available yet.** Installation instructions will be published after the first working release. Development and testing instructions will be added alongside the initial code.
+Requires Python 3.11 or newer.
 
-## Development and testing
+```sh
+git clone https://github.com/TheNotXDev/NotX-Agent.git
+cd NotX-Agent
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+```
 
-The project is preparing its initial codebase. Once the first implementation is committed, this section will include:
+For Android Termux-specific commands, see [Termux setup](docs/TERMUX.md).
 
-- Supported Python and platform versions.
-- Termux/Linux setup commands.
-- Dependency installation.
-- Configuration instructions.
-- Unit and integration test commands.
-- Known platform limitations.
+## Quick start
+
+```sh
+notx setup
+notx status
+notx model --provider openai --name YOUR_MODEL_NAME
+notx chat
+```
+
+The model command securely prompts for the API key if `--api-key` is not supplied. Avoid putting secrets directly in shell commands because they may be saved in shell history.
+
+## CLI reference
+
+| Command | Purpose |
+|---|---|
+| `notx setup` | First-run setup |
+| `notx status` | Show safe local status (never prints API keys) |
+| `notx acc [standard\|custom\|full]` | View or change access-profile setting |
+| `notx model` | View provider settings |
+| `notx model --provider NAME --name MODEL` | Configure a provider |
+| `notx chat` | Start interactive AI chat |
+| `notx memory add TEXT` | Save a local note |
+| `notx memory list` | List saved notes |
+| `notx tools` | List registered tools |
+| `notx terminal -- COMMAND` | Run one command after confirmation |
+| `notx gateway` | Start the authenticated local API |
+| `notx stop` | Block new NotX chat/API requests |
+| `notx resume` | Resume after two confirmations |
+| `notx update` | Show source update instructions |
+
+## Local API
+
+The gateway binds to `127.0.0.1` by default and generates a bearer token on startup.
+
+- Health: `GET /health`
+- Chat: `POST /v1/chat/completions`
+
+The chat endpoint accepts a JSON body containing a `messages` array with at least one user message. Keep the generated token private. This gateway is not designed for public internet exposure.
+
+## Security and operator control
+
+- API keys and local configuration are stored outside the repository.
+- Configuration and memory files use restrictive permissions where supported.
+- Terminal commands are executed without a shell and require explicit confirmation.
+- The emergency stop blocks new chat and API requests until the operator resumes NotX.
+- Resume requires two separate confirmations.
+- Model output cannot automatically execute registered tools in this build.
+
+Read [Security model](docs/SECURITY.md) before enabling local capabilities.
+
+## Development and tests
+
+```sh
+python -m compileall -q src
+pytest -q
+```
+
+Continuous integration runs compilation and automated tests on supported Python versions. Platform-specific behavior must still be tested on the target machine.
 
 ## Roadmap
 
-1. Repository and project scaffolding.
-2. Core configuration, CLI, and setup wizard.
-3. Provider adapters and model routing.
-4. Access manager and permission checks.
-5. Tool framework and terminal workflows.
-6. Memory and API gateway.
-7. Automated tests, documentation, and first release.
+- Stronger provider configuration and diagnostics.
+- Permission-enforced tool execution with per-tool approval.
+- Supported app integrations with explicit account authorization.
+- Browser and research tools.
+- More robust memory management.
+- Additional platform validation and documentation.
 
 ## Contributing
 
-Contributions, bug reports, and thoughtful feature proposals will be welcome once the contribution guidelines and development workflow are published. Please open an issue before starting a large change.
+Bug reports and focused feature proposals are welcome. Please open an issue before starting a large change.
 
 ## License
 
-The project license has not been added yet. A license will be selected and committed before public distribution. Until then, do not assume that the repository is open for reuse or redistribution.
+No license has been added yet. Reuse and redistribution permissions should not be assumed until a license is selected and committed.
 
 ---
 
-<p align="center">
-  <sub>NOTX — Objective-driven AI, under operator control.</sub>
-</p>
+<p align="center"><sub>NOTX — Objective-driven AI, under operator control.</sub></p>
