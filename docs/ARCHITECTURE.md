@@ -9,7 +9,7 @@
 5. Provider adapters call the provider API and return text to the CLI.
 6. `notx run` starts a persistent foreground terminal chat session; `notx start` and `notx chat` are aliases.
 7. The optional HTTP gateway exposes the same chat entry point on localhost with a bearer token and forwards bounded user/assistant conversation history.
-8. The optional Discord adapter forwards allowlisted Discord messages to the same agent core. It keeps separate bounded history per user/channel pair and does not execute terminal commands.
+8. The optional Discord and Telegram adapters forward allowlisted messages to the shared response core. They keep bounded per-user histories and do not execute local tools or terminal commands.
 
 ## Main modules
 
@@ -28,6 +28,7 @@
 | `safety.py` | Persistent emergency stop |
 | `gateway.py` | Authenticated, bounded localhost HTTP API |
 | `discord_bot.py` | Optional allowlisted Discord chat interface |
+| `telegram_bot.py` | Optional allowlisted Telegram chat interface |
 | `terminal.py` | Confirmed terminal execution with stop monitoring |
 | `tools.py` | Explicit tool registry foundation |
 | `doctor.py` | Local environment diagnostics |
