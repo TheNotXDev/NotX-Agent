@@ -22,7 +22,7 @@ def _parser():
     mem=sub.add_parser("memory",help="Manage local notes"); mem.add_argument("action",nargs="?",choices=("list","add","search","delete","clear"),default="list"); mem.add_argument("text",nargs="*")
     sub.add_parser("tools",help="List registered tools")
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
-    sub.add_parser("chat",help="Start an interactive AI chat")
+    sub.add_parser("run",aliases=["start","chat"],help="Run the persistent interactive NotX terminal agent")\n    discord=sub.add_parser("discord",help="Run or configure the optional Discord interface"); discord.add_argument("--configure",action="store_true")
     gateway=sub.add_parser("gateway",help="Start the local authenticated API"); gateway.add_argument("--host",default="127.0.0.1"); gateway.add_argument("--port",type=int,default=8765)
     sub.add_parser("stop",help="Emergency-stop NotX requests")
     sub.add_parser("resume",help="Resume NotX after two confirmations")
@@ -189,7 +189,7 @@ def main(argv=None):
             if input("Run this command on this machine? [y/N] ").strip().lower()!="y": print("Cancelled."); return 1
             from .terminal import run_command
             return run_command(command, confirmed=True)
-        if args.command=="chat": return _chat()
+        if args.command in ("run","start","chat"): return _chat()\n        if args.command=="discord":\n            if args.configure:\n                token=getpass.getpass("Discord bot token (hidden input): ").strip()\n                if not token: print("Token cannot be empty.",file=sys.stderr); return 2\n                users=input("Allowed Discord user IDs (comma-separated, required): ").strip()\n                channels=input("Allowed channel IDs (comma-separated; blank allows any channel for allowed users): ").strip()\n                try:\n                    user_ids=sorted({int(value.strip()) for value in users.split(",") if value.strip()})\n                    channel_ids=sorted({int(value.strip()) for value in channels.split(",") if value.strip()})\n                    if not user_ids or any(value <= 0 for value in user_ids + channel_ids): raise ValueError\n                except ValueError:\n                    print("Discord IDs must be positive numeric IDs; at least one user ID is required.",file=sys.stderr); return 2\n                update_config(lambda cfg: cfg.update({"discord": {"token": token, "allowed_user_ids": user_ids, "allowed_channel_ids": channel_ids}}))\n                print("Discord settings saved in the private local NotX configuration.")\n                return 0\n            from .discord_bot import run_discord_bot\n            run_discord_bot(); return 0
         if args.command=="gateway":
             from .gateway import serve
             serve(args.host,args.port); return 0
