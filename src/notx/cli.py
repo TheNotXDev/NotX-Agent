@@ -21,6 +21,9 @@ def _parser():
     model.add_argument("--base-url",default="")
     mem=sub.add_parser("memory",help="Manage local notes"); mem.add_argument("action",nargs="?",choices=("list","add","search","delete","clear"),default="list"); mem.add_argument("text",nargs="*")
     sub.add_parser("tools",help="List registered tools")
+    approval=sub.add_parser("approval",help="Configure routine action approval policy"); approval.add_argument("mode",nargs="?",choices=("always-ask","always-approval"))
+    soul=sub.add_parser("soul",help="View the active SOUL.md identity file"); soul.add_argument("action",nargs="?",choices=("show","path"),default="show")
+    skills=sub.add_parser("skills",help="Manage local SKILL.md instruction packs"); skills.add_argument("action",nargs="?",choices=("list","inspect","install","remove"),default="list"); skills.add_argument("target",nargs="?")
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
     sub.add_parser("run",aliases=["start","chat"],help="Run the persistent interactive NotX terminal agent")
     discord=sub.add_parser("discord",help="Run or configure the optional Discord interface"); discord.add_argument("--configure",action="store_true")
@@ -177,6 +180,41 @@ def main(argv=None):
         if args.command=="tools":
             from .tools import list_tools
             print(json.dumps(list_tools(),indent=2)); return 0
+        if args.command=="approval":
+            from .approvals import approval_mode, set_approval_mode
+            if args.mode:
+                mode = args.mode.replace("-", "_")
+                if mode == "always_approval" and input("Enable Always Approval for routine actions? High-risk actions will still require approval. [y/N] ").strip().casefold() not in ("y", "yes"):
+                    print("Approval policy unchanged."); return 1
+                set_approval_mode(mode)
+            print("Approval mode: " + approval_mode(load_config()))
+            print("High- and critical-risk actions always require explicit approval.")
+            return 0
+        if args.command=="soul":
+            from .soul import read_soul, soul_path
+            if args.action == "path": print(soul_path())
+            else: print(read_soul() or "No SOUL.md found.")
+            return 0
+        if args.command=="skills":
+            from .skills import inspect_skill, install_local_skill, list_skills, remove_skill
+            if args.action == "list":
+                found = list_skills()
+                if not found: print("No valid local skills installed.")
+                for item in found: print("- " + item["name"] + ": " + item["path"])
+                return 0
+            if not args.target:
+                print("Usage: notx skills " + args.action + " <path-or-name>", file=sys.stderr); return 2
+            if args.action == "inspect":
+                item = inspect_skill(args.target); print(item["content"]); return 0
+            if args.action == "install":
+                if input("Install local skill from " + args.target + "? Only SKILL.md is copied; no code is executed. [y/N] ").strip().casefold() not in ("y", "yes"):
+                    print("Cancelled."); return 1
+                target = install_local_skill(args.target, approved=True); print("Installed skill: " + str(target)); return 0
+            if args.action == "remove":
+                if input("Remove installed skill " + args.target + "? [y/N] ").strip().casefold() not in ("y", "yes"):
+                    print("Cancelled."); return 1
+                remove_skill(args.target, approved=True); print("Skill removed."); return 0
+            return 0
         if args.command=="terminal":
             require_running()
             cfg=load_config()
