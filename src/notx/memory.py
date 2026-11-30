@@ -27,11 +27,13 @@ def add_note(text: str) -> dict[str, str]:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     notes = _read()
     notes.append(note)
-    MEMORY_FILE.write_text(json.dumps(notes, indent=2) + "\n", encoding="utf-8")
+    temporary = MEMORY_FILE.with_suffix(".tmp")
+    temporary.write_text(json.dumps(notes, indent=2) + "\n", encoding="utf-8")
     try:
-        MEMORY_FILE.chmod(0o600)
+        temporary.chmod(0o600)
     except OSError:
         pass
+    temporary.replace(MEMORY_FILE)
     return note
 
 
