@@ -6,13 +6,16 @@ from pathlib import Path
 from .config import CONFIG_DIR
 
 MAX_SOUL_CHARS = 20_000
-PROJECT_SOUL = Path(__file__).with_name("SOUL.md")
+PROJECT_SOUL = Path(__file__).resolve().parents[2] / "SOUL.md"
+PACKAGED_SOUL = Path(__file__).with_name("SOUL.md")
 
 
 def soul_path() -> Path:
     """Return the preferred operator-owned SOUL path."""
     local = CONFIG_DIR / "SOUL.md"
-    return local if local.is_file() else PROJECT_SOUL
+    if local.is_file():
+        return local
+    return PROJECT_SOUL if PROJECT_SOUL.is_file() else PACKAGED_SOUL
 
 
 def read_soul() -> str:
