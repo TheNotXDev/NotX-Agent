@@ -6,7 +6,7 @@ from pathlib import Path
 from .config import CONFIG_DIR
 
 MAX_SOUL_CHARS = 20_000
-PROJECT_SOUL = Path(__file__).resolve().parents[2] / "SOUL.md"
+PROJECT_SOUL = Path(__file__).with_name("SOUL.md")
 
 
 def soul_path() -> Path:
