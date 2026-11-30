@@ -107,3 +107,25 @@ def test_approval_rejects_invalid_retry_count():
     from notx.approvals import request_approval
     with pytest.raises(ValueError, match="retries"):
         request_approval("action", "low", config={}, retries=99)
+
+
+def test_always_approval_skips_routine_prompt():
+    from notx.approvals import request_approval
+    def unexpected_prompt(_):
+        raise AssertionError("Routine prompt should be skipped in Always Approval mode")
+    assert request_approval(
+        "install a known package", "medium",
+        config={"approval": {"mode": "always_approval"}},
+        ask=unexpected_prompt,
+    )
+
+
+def test_terminal_runner_preserves_empty_argument(monkeypatch):
+    import sys
+    from notx import terminal
+    monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(terminal, "is_stopped", lambda: False)
+    assert terminal.run_command(
+        [sys.executable, "-c", "import sys; assert sys.argv[1] == ''", ""],
+        confirmed=True,
+    ) == 0
