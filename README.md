@@ -134,7 +134,7 @@ The chat endpoint accepts a JSON body containing a `messages` array with at leas
 - Resume requires two separate confirmations.
 - Model output cannot automatically execute registered tools in this build.
 
-Read [Security model](docs/SECURITY.md) before enabling local capabilities.
+Read [Security model](docs/SECURITY.md) before enabling local capabilities. See [Architecture](docs/ARCHITECTURE.md) for module responsibilities and runtime flow.
 
 ## Development and tests
 
