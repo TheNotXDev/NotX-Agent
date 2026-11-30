@@ -87,3 +87,16 @@ def test_tool_registry_lists_registered_tools():
     from notx.tools import Tool, list_tools, register
     register(Tool("test_tool_for_registry", "test only", True, lambda: "ok"))
     assert any(item["name"] == "test_tool_for_registry" for item in list_tools())
+
+
+def test_doctor_reports_platform_and_stop_state():
+    from notx.doctor import run_diagnostics
+    results = run_diagnostics()
+    names = {name for name, _, _ in results}
+    assert {"Python", "Platform", "Config directory", "Configuration", "AI provider", "Emergency stop"} <= names
+
+
+def test_cli_help_and_unknown_provider():
+    from notx.cli import main
+    assert main(["--help"]) == 0
+    assert main(["model", "--provider", "openai"]) == 2
