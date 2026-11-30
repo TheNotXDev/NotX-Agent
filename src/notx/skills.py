@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from pathlib import Path
 
 from .config import CONFIG_DIR
+from .safety import require_running
 
 SKILLS_DIR = CONFIG_DIR / "skills"
 MAX_SKILL_FILE_BYTES = 256_000
@@ -56,6 +57,7 @@ def inspect_skill(path: str | Path) -> dict[str, str]:
 
 def install_local_skill(source: str | Path, *, approved: bool = False) -> Path:
     """Install a local skill directory after explicit caller-side approval."""
+    require_running()
     if not approved:
         raise PermissionError("Skill installation requires explicit operator approval.")
     original_source = Path(source).expanduser()
@@ -63,6 +65,7 @@ def install_local_skill(source: str | Path, *, approved: bool = False) -> Path:
         raise ValueError("Skill source cannot be a symbolic link.")
     source_path = original_source.resolve()
     name, _ = _valid_skill_dir(source_path)
+    require_running()
     if SKILLS_DIR.is_symlink():
         raise ValueError("Skills directory cannot be a symbolic link.")
     SKILLS_DIR.mkdir(parents=True, exist_ok=True)
@@ -80,6 +83,7 @@ def install_local_skill(source: str | Path, *, approved: bool = False) -> Path:
 
 
 def remove_skill(name: str, *, approved: bool = False) -> None:
+    require_running()
     if SKILLS_DIR.is_symlink():
         raise ValueError("Skills directory cannot be a symbolic link.")
     if not approved:
@@ -102,6 +106,7 @@ def install_github_skill(
     """Clone a public GitHub repository without running its code; copy one SKILL.md."""
     if not approved:
         raise PermissionError("Remote skill installation requires explicit operator approval.")
+    require_running()
     if not isinstance(repository_url, str):
         raise ValueError("A GitHub repository URL is required.")
     parsed = urlsplit(repository_url.strip())
@@ -141,5 +146,6 @@ def install_github_skill(
             raise RuntimeError("GitHub skill download timed out after 120 seconds.") from None
         if result.returncode:
             raise RuntimeError("GitHub skill download failed. Check the repository URL and network connection.")
+        require_running()
         source = checkout / subdirectory if subdirectory else checkout
         return install_local_skill(source, approved=True)
