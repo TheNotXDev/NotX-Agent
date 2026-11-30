@@ -12,7 +12,7 @@
 
 ## About
 
-**NotX Agent** is an open-source, objective-oriented AI agent project. It provides a local CLI, configurable AI provider connections, persistent operator-saved notes, an authenticated localhost API, access-profile settings, and explicit-confirmation terminal commands.
+**NotX Agent** is an objective-oriented AI agent project. It provides a local CLI, configurable AI provider connections, persistent operator-saved notes, an authenticated localhost API, access-profile settings, and explicit-confirmation terminal commands.
 
 NotX is designed for environments controlled by its operator, including Linux systems, PCs, laptops, VPS instances, and supported mobile/container environments. Capabilities depend on the host platform, configured provider, installed tools, and permissions explicitly granted by the operator.
 
