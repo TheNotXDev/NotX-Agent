@@ -68,7 +68,7 @@ def _setup():
 
 def _chat():
     require_running()
-    from .agent import respond
+    from .agent import run_objective
     history=[]
     print("NotX chat started. Type /exit to quit; /clear clears conversation history.")
     while True:
@@ -78,7 +78,7 @@ def _chat():
         if text=="/clear": history=[]; print("Conversation history cleared."); continue
         if not text: continue
         try:
-            answer=respond(text,history)
+            answer=run_objective(text,history)
             print("\nNotX> "+answer)
             history.extend([{"role":"user","content":text},{"role":"assistant","content":answer}])
             history=history[-12:]
@@ -117,8 +117,8 @@ def main(argv=None):
             if args.allow_tool:
                 if current_access_mode()!="custom":
                     print("Switch to Custom access first: notx acc custom",file=sys.stderr); return 2
-                if args.allow_tool != "terminal":
-                    print("Unknown tool. Available tool: terminal",file=sys.stderr); return 2
+                if args.allow_tool not in ("terminal", "write_text_file"):
+                    print("Unknown tool. Available tools: terminal, write_text_file",file=sys.stderr); return 2
                 def allow_tool(current):
                     access = current.setdefault("access", {})
                     if not isinstance(access, dict):
@@ -187,8 +187,8 @@ def main(argv=None):
                 for i,note in enumerate(notes,1): print(f"{i}. {note['text']} ({note['created_at']})")
             return 0
         if args.command=="tools":
-            from .tools import list_tools
-            print(json.dumps(list_tools(),indent=2)); return 0
+            from .tool_runtime import available_tools
+            print(json.dumps(available_tools(load_config()),indent=2)); return 0
         if args.command=="approval":
             from .approvals import approval_mode, set_approval_mode
             if args.mode:
