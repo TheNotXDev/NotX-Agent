@@ -1,0 +1,20 @@
+# Security model
+
+NotX operates under permissions granted by its operator. Model inference is separate from local command execution.
+
+## Safeguards in this build
+- Provider credentials are stored in local configuration, not source files.
+- Config and memory files use owner-only permissions where supported.
+- The API gateway binds to loopback and requires a bearer token.
+- Terminal commands are passed as argument arrays, not through a shell, and require confirmation.
+- The emergency stop marker blocks chat and API inference until the operator resumes NotX.
+- Model responses cannot directly execute registered tools.
+
+## Limitations
+- The Full System profile is a saved preference, not an OS permission escalation.
+- Tool registry is a foundation; autonomous tool calling is not enabled.
+- The stop marker blocks NotX requests but does not terminate unrelated child processes.
+- The API is local-only. TLS, remote authentication, rate limiting, and deployment hardening are not implemented.
+- Do not commit API keys, tokens, passwords, or private configuration.
+
+Run NotX without root unless a task specifically requires it. Review every command before approving it.
