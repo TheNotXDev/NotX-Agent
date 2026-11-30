@@ -35,6 +35,10 @@ notx status
 notx doctor
 notx setup
 notx acc
+notx acc custom
+notx acc custom
+notx acc --allow-tool terminal
+notx terminal -- pwd
 notx memory add "NotX is running in Termux"
 notx memory list
 ```
