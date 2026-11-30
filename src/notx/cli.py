@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse,getpass,json,shlex,sys
 from . import __description__
 from .access import MODES,current_access_mode,set_access_mode
-from .config import CONFIG_FILE,load_config,save_config
+from .config import CONFIG_FILE,load_config,save_config,update_config
 from .memory import add_note,list_notes
 from .providers import BUILTIN_PROVIDERS,validate_provider
 from .safety import emergency_stop,is_stopped,resume,require_running
@@ -39,11 +39,11 @@ def _setup():
         print("WARNING: Full System enables the terminal command interface. Every command still requires confirmation.")
         if input("Enable Full System mode? [y/N] ").strip().lower()!="y":
             mode="standard"
-    cfg=load_config()
-    cfg["access"]["mode"]=mode
-    if mode!="custom":
-        cfg["access"]["allowed_tools"]=[]
-    save_config(cfg)
+    def set_profile(cfg):
+        cfg.setdefault("access", {})["mode"] = mode
+        if mode != "custom":
+            cfg["access"]["allowed_tools"] = []
+    update_config(set_profile)
     if input("Configure an AI provider now? [y/N] ").strip().lower()=="y":
         print("Providers:",", ".join(BUILTIN_PROVIDERS))
         name=input("Provider: ").strip().lower()
@@ -55,9 +55,10 @@ def _setup():
             print(f"Provider not configured: {exc}",file=sys.stderr)
         else:
             key="" if name=="local" else getpass.getpass("API key (hidden input; leave blank to skip): ")
-            cfg=load_config()
-            cfg["provider"]={"name":settings.name,"model":settings.model,"base_url":settings.base_url,"api_key":key}
-            save_config(cfg)
+            update_config(lambda cfg: cfg.update({"provider": {
+                "name": settings.name, "model": settings.model,
+                "base_url": settings.base_url, "api_key": key,
+            }}))
             print(f"Saved provider settings for {settings.name}.")
     print(f"Configuration saved: {CONFIG_FILE}")
     print("Start chatting with: notx chat")
@@ -108,11 +109,20 @@ def main(argv=None):
             if args.allow_tool:
                 if current_access_mode()!="custom":
                     print("Switch to Custom access first: notx acc custom",file=sys.stderr); return 2
-                if args.allow_tool not in allowed: allowed.append(args.allow_tool)
-                save_config(cfg)
+                def allow_tool(current):
+                    tools = current.setdefault("access", {}).setdefault("allowed_tools", [])
+                    if args.allow_tool not in tools:
+                        tools.append(args.allow_tool)
+                update_config(allow_tool)
             if args.revoke_tool:
-                cfg["access"]["allowed_tools"]=[x for x in allowed if x!=args.revoke_tool]
-                save_config(cfg)
+                def revoke_tool(current):
+                    access = current.setdefault("access", {})
+                    access["allowed_tools"] = [
+                        item for item in access.get("allowed_tools", [])
+                        if item != args.revoke_tool
+                    ]
+                update_config(revoke_tool)
+            cfg=load_config()
             mode=current_access_mode()
             print(f"Access profile: {mode}\n{MODES[mode]}")
             print("Allowed tools: "+(", ".join(cfg["access"].get("allowed_tools",[])) or "none"))
@@ -126,8 +136,11 @@ def main(argv=None):
             settings=validate_provider(args.provider,args.name,args.base_url)
             key=args.api_key
             if settings.name not in ("local",) and not key: key=getpass.getpass("API key (hidden input): ")
-            cfg=load_config(); cfg["provider"]={"name":settings.name,"model":settings.model,"base_url":settings.base_url,"api_key":key or ""}
-            save_config(cfg); print(f"Saved {settings.name} provider settings for {settings.model}."); return 0
+            update_config(lambda cfg: cfg.update({"provider": {
+                "name": settings.name, "model": settings.model,
+                "base_url": settings.base_url, "api_key": key or "",
+            }}))
+            print(f"Saved {settings.name} provider settings for {settings.model}."); return 0
         if args.command=="memory":
             if args.action=="add":
                 note=" ".join(args.text).strip()
