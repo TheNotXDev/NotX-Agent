@@ -45,12 +45,12 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
         while time.monotonic() < deadline:
             if msvcrt.kbhit():
                 char = msvcrt.getwch()
-                if char in ("\\r", "\\n"):
+                if char in ("\r", "\n"):
                     print()
                     return "".join(chars)
-                if char == "\\003":
+                if char == "\003":
                     raise KeyboardInterrupt
-                if char == "\\b":
+                if char == "\b":
                     if chars:
                         chars.pop()
                     continue
@@ -63,7 +63,7 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
     if not ready:
         print()
         return None
-    return sys.stdin.readline().rstrip("\\r\\n")
+    return sys.stdin.readline().rstrip("\r\n")
 
 
 def request_approval(
