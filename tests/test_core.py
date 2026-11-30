@@ -98,5 +98,7 @@ def test_doctor_reports_platform_and_stop_state():
 
 def test_cli_help_and_unknown_provider():
     from notx.cli import main
-    assert main(["--help"]) == 0
+    with pytest.raises(SystemExit) as exc:
+        main(["--help"])
+    assert exc.value.code == 0
     assert main(["model", "--provider", "openai"]) == 2
