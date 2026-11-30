@@ -13,6 +13,9 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - Terminal commands are passed as argument arrays, not through a shell, and require confirmation. They are disabled in Standard mode; Custom mode requires an explicit per-tool grant, while Full System mode enables the terminal command interface.
 - The emergency stop marker blocks new chat/API requests and the terminal runner monitors it to terminate an active command process group.
 - Model responses cannot directly execute registered tools.
+- SOUL.md is identity guidance only and cannot grant permissions or override the emergency stop.
+- Routine-action approval defaults to Always Ask. Always Approval skips routine low/medium-risk prompts only; high/critical actions always require an exact Approve response.
+- Unanswered terminal approval prompts retry after five minutes, with three reminders by default, then cancel.
 - Discord is an optional chat-only adapter; every request is checked against configured user IDs and optional channel IDs. It does not expose terminal execution.
 - Discord sessions are separated by channel and user, bounded to 100 active conversations, and rate-limited per user.
 - Local notes are limited to 1,000 entries and 10,000 characters per note.
