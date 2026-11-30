@@ -113,10 +113,7 @@ def request_approval(
         if high_risk:
             # The high-risk prompt accepts only Approve; every other response cancels.
             return answer == "approve"
-        if answer in ("y", "yes"):
-            return True
-        # An explicit negative response cancels immediately.
-        if answer in ("n", "no", "cancel"):
-            return False
+        # Any explicit non-affirmative response, including natural-language refusal, cancels.
+        return answer in ("y", "yes")
     notify("Approval timed out or was not granted. Action cancelled.")
     return False
