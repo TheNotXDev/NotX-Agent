@@ -167,10 +167,10 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
     server = server_class((bind_host, port), Handler)
     server.daemon_threads = True
     server.block_on_close = False
-    print(f"NotX API: http://{host}:{port}\\nBearer token (keep private): {token}\\nCtrl+C to stop.")
+    print(f"NotX API: http://{host}:{port}\nBearer token (keep private): {token}\nCtrl+C to stop.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\\nNotX API stopped.")
+        print("\nNotX API stopped.")
     finally:
         server.server_close()
