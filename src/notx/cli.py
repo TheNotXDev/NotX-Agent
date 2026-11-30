@@ -33,12 +33,35 @@ def _parser():
 def _setup():
     print("NOTX — I don't just process commands. I understand objectives.")
     mode=input("Access profile [standard/custom/full] (standard): ").strip().lower() or "standard"
-    if mode not in MODES: print("Invalid access profile.",file=sys.stderr); return 2
-    cfg=load_config(); cfg["access"]["mode"]=mode; save_config(cfg)
+    if mode not in MODES:
+        print("Invalid access profile.",file=sys.stderr); return 2
+    if mode=="full":
+        print("WARNING: Full System enables the terminal command interface. Every command still requires confirmation.")
+        if input("Enable Full System mode? [y/N] ").strip().lower()!="y":
+            mode="standard"
+    cfg=load_config()
+    cfg["access"]["mode"]=mode
+    if mode!="custom":
+        cfg["access"]["allowed_tools"]=[]
+    save_config(cfg)
+    if input("Configure an AI provider now? [y/N] ").strip().lower()=="y":
+        print("Providers:",", ".join(BUILTIN_PROVIDERS))
+        name=input("Provider: ").strip().lower()
+        model=input("Model identifier: ").strip()
+        base=input("API base URL (required for custom; optional otherwise): ").strip()
+        try:
+            settings=validate_provider(name,model,base)
+        except ValueError as exc:
+            print(f"Provider not configured: {exc}",file=sys.stderr)
+        else:
+            key="" if name=="local" else getpass.getpass("API key (hidden input; leave blank to skip): ")
+            cfg=load_config()
+            cfg["provider"]={"name":settings.name,"model":settings.model,"base_url":settings.base_url,"api_key":key}
+            save_config(cfg)
+            print(f"Saved provider settings for {settings.name}.")
     print(f"Configuration saved: {CONFIG_FILE}")
-    print("Next: configure a provider with 'notx model'.")
+    print("Start chatting with: notx chat")
     return 0
-
 
 def _chat():
     require_running()
