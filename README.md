@@ -98,7 +98,7 @@ The model command securely prompts for the API key if `--api-key` is not supplie
 
 | Command | Purpose |
 |---|---|
-| `notx setup` | First-run setup |
+| `notx setup` | First-run access and optional provider setup wizard |
 | `notx status` | Show safe local status (never prints API keys) |
 | `notx doctor` | Check Python, platform, config, provider, and stop status |
 | `notx acc [standard\|custom\|full]` | View or change access-profile setting |
