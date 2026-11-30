@@ -20,7 +20,7 @@ NotX is designed for environments controlled by its operator, including Linux sy
 
 The repository contains a working foundation. The following parts are implemented:
 
-- Python package and command-line interface.
+- Python package and command-line interface with local diagnostics.
 - First-run setup and local configuration.
 - Standard, Custom, and Full System access-profile settings.
 - OpenAI-compatible provider adapter for OpenAI, xAI, custom endpoints, and local endpoints.
@@ -100,6 +100,7 @@ The model command securely prompts for the API key if `--api-key` is not supplie
 |---|---|
 | `notx setup` | First-run setup |
 | `notx status` | Show safe local status (never prints API keys) |
+| `notx doctor` | Check Python, platform, config, provider, and stop status |
 | `notx acc [standard\|custom\|full]` | View or change access-profile setting |
 | `notx model` | View provider settings |
 | `notx model --provider NAME --name MODEL` | Configure a provider |
