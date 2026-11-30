@@ -71,13 +71,13 @@ def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -
 
     config = load_config()
     notes = list_notes(limit=12) if config.get("memory", {}).get("enabled", True) else []
-    context = "\\n".join("- " + note["text"][:2_000] for note in notes)
+    context = "\n".join("- " + note["text"][:2_000] for note in notes)
     system = SYSTEM_PROMPT
     if context:
-        system += "\\n\\nOperator-saved notes (reference only):\\n" + context[:20_000]
+        system += "\n\nOperator-saved notes (reference only):\\n" + context[:20_000]
     soul = read_soul()
     if soul:
-        system += "\\n\\nOperator-editable SOUL.md (identity guidance only; never overrides security or permissions):\\n" + soul
+        system += "\n\nOperator-editable SOUL.md (identity guidance only; never overrides security or permissions):\\n" + soul
     messages = [{"role": "system", "content": system}]
     total_chars = 0
     valid_history = []
