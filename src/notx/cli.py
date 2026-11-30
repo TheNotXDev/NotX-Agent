@@ -6,7 +6,7 @@ from .access import MODES,current_access_mode,set_access_mode,tool_is_allowed
 from .config import CONFIG_FILE,load_config,update_config
 from .memory import add_note,clear_notes,delete_note,list_notes,search_notes
 from .providers import BUILTIN_PROVIDERS,validate_provider
-from .safety import emergency_stop,is_stopped,resume,require_running
+from .safety import emergency_stop,is_stopped,resume,require_running,stop_token
 
 
 def _parser():
@@ -281,10 +281,13 @@ def main(argv=None):
             serve(args.host,args.port); return 0
         if args.command=="stop": emergency_stop(); print("NotX emergency stop enabled. New chat/API requests are blocked."); return 0
         if args.command=="resume":
-            if not is_stopped(): print("NotX is not stopped."); return 0
+            token = stop_token()
+            if token is None: print("NotX is not stopped."); return 0
             if input("Are you sure you want to resume NotX? [y/N] ").strip().lower()!="y": print("Still stopped."); return 1
             if input("Second confirmation: resume NotX now? [y/N] ").strip().lower()!="y": print("Still stopped."); return 1
-            resume(); print("NotX resumed."); return 0
+            if not resume(expected_token=token):
+                print("A newer emergency stop was issued. NotX remains stopped."); return 1
+            print("NotX resumed."); return 0
         if args.command=="update":
             print("To update source: git pull, then reinstall with python -m pip install -e '.[dev]'.")
             return 0
