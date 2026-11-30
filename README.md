@@ -850,14 +850,14 @@ NotX is designed to operate within permissions granted by its operator. AI infer
 
 ### Important limitations
 
-- **No autonomous tool calling:** the model cannot select and execute registered tools automatically.
+- **Limited autonomous tools:** the terminal agent can list/read workspace files, create new files, and request argv-based terminal commands. Terminal commands always require high-risk approval; this is not unrestricted computer control.
 - **No browser automation:** browser control and web-research automation are not implemented.
-- **No Android phone-control engine:** ADB/device automation and unrestricted mobile control are not implemented.
-- **No advanced integrations:** Telegram and other service integrations are not available in this build.
+- **Limited Android controls:** ADB can inspect authorized devices and perform approved taps, restricted text entry, and allowlisted key events. App workflows, screenshots, accessibility inspection, and full device automation are not implemented.
+- **Limited messaging integrations:** allowlisted Discord and Telegram chat adapters are available, but neither can execute local tools or send remote approval prompts. Messaging automations are not implemented.
 - **No always-on service manager:** `notx run` and the Discord adapter are foreground processes, not managed daemons.
 - **Full System is not root:** it does not bypass OS, Android sandbox, or account permissions.
 - **Local API only:** the gateway is not hardened for public internet deployment.
-- **Platform validation:** Linux CI does not guarantee that Windows or Termux behavior has been tested on every device and configuration.
+- **Platform validation:** a Windows/Linux CI matrix is configured, but the latest GitHub Actions jobs have not completed yet. Termux still requires testing on a real Android installation.
 
 Review the [Security model](docs/SECURITY.md) before enabling local capabilities. See [Architecture](docs/ARCHITECTURE.md) for the runtime flow and module responsibilities.
 
@@ -876,17 +876,17 @@ python -m compileall -q src
 pytest -q
 ```
 
-The GitHub Actions workflow runs compilation and tests on Linux with Python 3.11, 3.12, 3.13, and 3.14. Run tests on the actual target operating system as well; Linux CI alone does not verify Windows or Android Termux behavior.
+The GitHub Actions workflow is configured to run compilation and tests on Windows and Linux with Python 3.11, 3.12, 3.13, and 3.14. Termux is not covered by that matrix and must be tested on a real Android installation.
 
 ## Roadmap
 
 The following are future areas of work and are **not available as completed features in the current build**:
 
-- Broader permission-enforced autonomous tool calling, shell execution with process supervision, and a fuller tool execution loop.
-- Asynchronous approval requests with five-minute reminders and automatic cancellation after repeated timeouts.
-- Remote skill discovery, GitHub installation, integrity verification, and richer skill management.
+- Broader permission-enforced tool catalog, browser automation, and full desktop/computer control.
+- Remote asynchronous approval notifications and decisions through Telegram/Discord; current reminders are local terminal prompts.
+- Skill search/discovery, commit pinning, provenance/integrity verification, automatic updates, and richer skill management.
 - Browser automation and research workflows.
-- Additional messaging and service integrations, including Telegram.
+- Telegram/Discord workflow automations and additional service integrations (current adapters are chat-only).
 - More advanced memory and persistent task management.
 - Broader Windows, Termux, and device-specific validation.
 - More capable local environment diagnostics, automatic dependency installation, and guided repair.
