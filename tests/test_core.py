@@ -437,3 +437,24 @@ def test_discord_settings_rejects_boolean_ids(monkeypatch):
     monkeypatch.delenv("NOTX_DISCORD_TOKEN", raising=False)
     with pytest.raises(RuntimeError, match="valid positive numeric"):
         discord_bot._discord_settings()
+
+
+def test_new_emergency_stop_cannot_be_cleared_by_stale_resume(tmp_path, monkeypatch):
+    from notx import safety
+    monkeypatch.setattr(safety, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(safety, "STOP_FILE", tmp_path / "STOP")
+    first = safety.emergency_stop()
+    assert safety.stop_token() == first
+    second = safety.emergency_stop()
+    assert second != first
+    assert not safety.resume(expected_token=first)
+    assert safety.is_stopped()
+    assert safety.resume(expected_token=second)
+    assert not safety.is_stopped()
+
+
+def test_provider_url_rejects_bare_query_or_fragment_delimiter():
+    with pytest.raises(ValueError, match="valid HTTP"):
+        validate_provider("custom", "model", "https://example.com/v1?")
+    with pytest.raises(ValueError, match="valid HTTP"):
+        validate_provider("custom", "model", "https://example.com/v1#")
