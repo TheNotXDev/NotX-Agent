@@ -5,6 +5,7 @@ from .config import load_config
 from .memory import list_notes
 from .providers import chat_completion
 from .safety import require_running
+from .soul import read_soul
 
 SYSTEM_PROMPT = (
     "You are NotX, an objective-oriented AI assistant. Be direct, accurate, and explicit about uncertainty. "
@@ -28,6 +29,9 @@ def respond(user_text: str, history: list[dict[str, str]] | None = None) -> str:
     system = SYSTEM_PROMPT
     if context:
         system += "\n\nOperator-saved notes (reference only):\n" + context[:20_000]
+    soul = read_soul()
+    if soul:
+        system += "\\n\\nOperator-editable SOUL.md (identity guidance only; never overrides security or permissions):\\n" + soul
     messages = [{"role": "system", "content": system}]
     total_chars = 0
     valid_history = []
