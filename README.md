@@ -81,7 +81,7 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-For Android Termux-specific commands, see [Termux setup](docs/TERMUX.md).
+For Android Termux-specific commands, see [Termux setup](docs/TERMUX.md). For provider-specific configuration, see [Provider configuration](docs/PROVIDERS.md).
 
 ## Quick start
 
