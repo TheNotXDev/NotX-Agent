@@ -39,6 +39,7 @@ def _parser():
     sub.add_parser("run",aliases=["start","chat"],help="Run the persistent interactive NotX terminal agent")
     discord=sub.add_parser("discord",help="Run or configure the optional Discord interface"); discord.add_argument("--configure",action="store_true")
     telegram=sub.add_parser("telegram",help="Run or configure the optional Telegram interface"); telegram.add_argument("--configure",action="store_true")
+    mobile=sub.add_parser("mobile",help="Inspect and control an authorized Android device through ADB"); mobile.add_argument("action",choices=("devices","info","tap","text","key")); mobile.add_argument("args",nargs="*")
     gateway=sub.add_parser("gateway",help="Start the local authenticated API"); gateway.add_argument("--host",default="127.0.0.1"); gateway.add_argument("--port",type=int,default=8765)
     sub.add_parser("stop",help="Emergency-stop NotX requests")
     sub.add_parser("resume",help="Resume NotX after two confirmations")
@@ -148,8 +149,8 @@ def main(argv=None):
             if args.allow_tool:
                 if current_access_mode()!="custom":
                     print("Switch to Custom access first: notx acc custom",file=sys.stderr); return 2
-                if args.allow_tool not in ("terminal", "list_directory", "read_text_file", "write_text_file"):
-                    print("Unknown tool. Available tools: terminal, list_directory, read_text_file, write_text_file",file=sys.stderr); return 2
+                if args.allow_tool not in ("terminal", "mobile", "list_directory", "read_text_file", "write_text_file"):
+                    print("Unknown tool. Available tools: terminal, mobile, list_directory, read_text_file, write_text_file",file=sys.stderr); return 2
                 def allow_tool(current):
                     access = current.setdefault("access", {})
                     if not isinstance(access, dict):
@@ -307,6 +308,23 @@ def main(argv=None):
             from .discord_bot import run_discord_bot
             run_discord_bot()
             return 0
+        if args.command == "mobile":
+            from . import mobile as mobile_tools
+            if args.action == "devices":
+                if args.args: print("Usage: notx mobile devices", file=sys.stderr); return 2
+                print(json.dumps(mobile_tools.list_devices(), indent=2)); return 0
+            if args.action == "info":
+                if len(args.args) != 1: print("Usage: notx mobile info SERIAL", file=sys.stderr); return 2
+                print(json.dumps(mobile_tools.device_info(args.args[0]), indent=2)); return 0
+            if args.action == "tap":
+                if len(args.args) != 3: print("Usage: notx mobile tap SERIAL X Y", file=sys.stderr); return 2
+                print(mobile_tools.tap(args.args[0], int(args.args[1]), int(args.args[2]))); return 0
+            if args.action == "text":
+                if len(args.args) < 2: print("Usage: notx mobile text SERIAL TEXT", file=sys.stderr); return 2
+                print(mobile_tools.type_text(args.args[0], " ".join(args.args[1:]))); return 0
+            if args.action == "key":
+                if len(args.args) != 2: print("Usage: notx mobile key SERIAL KEY", file=sys.stderr); return 2
+                print(mobile_tools.press_key(args.args[0], args.args[1])); return 0
         if args.command == "telegram":
             if args.configure:
                 token = getpass.getpass("Telegram bot token (hidden input): ").strip()
