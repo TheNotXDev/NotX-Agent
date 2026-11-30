@@ -571,10 +571,18 @@ NotX provides three access-profile settings:
 - **Custom** — enables only tools that the operator explicitly allows.
 - **Full System** — records the operator's preference for broader local access and enables the terminal command interface. It does not grant root or administrator privileges and does not override operating-system permissions.
 
-To enable terminal execution in Custom mode:
+To enable selected workspace tools in Custom mode:
 
 ```sh
 notx acc custom
+notx acc --allow-tool list_directory
+notx acc --allow-tool read_text_file
+notx acc --allow-tool write_text_file
+```
+
+To enable the separate manual terminal command runner:
+
+```sh
 notx acc --allow-tool terminal
 ```
 
@@ -596,7 +604,7 @@ On Windows, use a command available in the current Windows environment, for exam
 notx terminal -- whoami
 ```
 
-NotX displays the command and asks for confirmation before executing it. Terminal execution is separate from normal chat. The terminal agent can call the built-in workspace tools (directory listing, text-file reading, and creating new files) through a bounded tool loop. Arbitrary shell commands are not exposed to model tool calling.
+NotX displays the command and asks for confirmation before executing it. Terminal execution is separate from normal chat. The terminal agent can call the built-in workspace tools (directory listing, text-file reading, and creating new files) through a bounded tool loop. Standard mode exposes read-only workspace tools; Custom mode requires explicit grants; Full mode exposes all built-in workspace tools. Arbitrary shell commands are not exposed to model tool calling.
 
 ## Memory
 
