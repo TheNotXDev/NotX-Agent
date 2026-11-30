@@ -14,7 +14,7 @@
 
 ## About
 
-**NotX Agent** is an open-source, general-purpose AI agent project focused on objective-driven assistance, configurable AI providers, tools, integrations, terminal workflows, persistent memory, and a dedicated API.
+**NotX Agent** is a general-purpose AI agent project focused on objective-driven assistance, configurable AI providers, tools, integrations, terminal workflows, persistent memory, and a dedicated API.
 
 NotX is being built to run in environments controlled by its operator, including Linux systems, PCs, laptops, VPS instances, and supported mobile/container environments. Its capabilities depend on the host platform, configured provider, installed tools, and permissions explicitly granted by the operator.
 
@@ -24,16 +24,17 @@ NotX is currently in early development. The repository is being prepared before 
 
 - [x] Project identity and initial scope
 - [x] Initial README and repository setup
-- [ ] Core architecture and package structure
-- [ ] CLI and setup wizard
-- [ ] Provider configuration and model routing
-- [ ] Access-control configuration
-- [ ] Tool and integration framework
-- [ ] Persistent memory
+- [x] Python package and initial CLI
+- [x] Local configuration and access-profile selection
+- [x] Local notes-based memory
+- [x] Provider configuration storage
+- [x] Initial automated test suite
+- [ ] Live AI inference and provider adapters
+- [ ] Permission-enforced tool and integration framework
 - [ ] Local API gateway
-- [ ] Automated tests and Termux/Linux validation
+- [ ] Termux/Linux validation
 
-Features and commands listed below describe the planned V1 scope; they are not yet implemented unless explicitly marked otherwise.
+Features marked implemented are present in the repository. Items described as planned or not implemented are not yet available.
 
 ## Planned V1 features
 
