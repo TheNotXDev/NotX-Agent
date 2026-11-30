@@ -4,7 +4,7 @@ import argparse,getpass,json,shlex,sys
 from . import __description__
 from .access import MODES,current_access_mode,set_access_mode
 from .config import CONFIG_FILE,load_config,save_config,update_config
-from .memory import add_note,list_notes
+from .memory import add_note,clear_notes,delete_note,list_notes,search_notes
 from .providers import BUILTIN_PROVIDERS,validate_provider
 from .safety import emergency_stop,is_stopped,resume,require_running
 
@@ -19,7 +19,7 @@ def _parser():
     model=sub.add_parser("model",help="View or configure an AI provider")
     model.add_argument("--provider",choices=BUILTIN_PROVIDERS); model.add_argument("--name",help="Model identifier")
     model.add_argument("--base-url",default="")
-    mem=sub.add_parser("memory",help="Manage local notes"); mem.add_argument("action",nargs="?",choices=("list","add"),default="list"); mem.add_argument("text",nargs="*")
+    mem=sub.add_parser("memory",help="Manage local notes"); mem.add_argument("action",nargs="?",choices=("list","add","search","delete","clear"),default="list"); mem.add_argument("text",nargs="*")
     sub.add_parser("tools",help="List registered tools")
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
     sub.add_parser("chat",help="Start an interactive AI chat")
@@ -147,6 +147,23 @@ def main(argv=None):
                 note=" ".join(args.text).strip()
                 if not note: print("Usage: notx memory add <text>",file=sys.stderr); return 2
                 add_note(note); print("Note saved locally.")
+            elif args.action=="search":
+                query=" ".join(args.text).strip()
+                if not query: print("Usage: notx memory search <text>",file=sys.stderr); return 2
+                notes=search_notes(query)
+                if not notes: print("No matching notes.")
+                for note in notes: print(f"- {note['text']} ({note['created_at']})")
+            elif args.action=="delete":
+                if len(args.text)!=1 or not args.text[0].isdigit():
+                    print("Usage: notx memory delete <number>",file=sys.stderr); return 2
+                if input("Delete this memory note? [y/N] ").strip().lower()!="y":
+                    print("Cancelled."); return 1
+                removed=delete_note(int(args.text[0]))
+                print("Deleted: "+removed["text"])
+            elif args.action=="clear":
+                if input("Delete ALL saved memory notes? [y/N] ").strip().lower()!="y":
+                    print("Cancelled."); return 1
+                print(f"Deleted {clear_notes()} memory notes.")
             else:
                 notes=list_notes()
                 if not notes: print("No saved notes.")
