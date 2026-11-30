@@ -49,3 +49,22 @@ def save_config(config: dict[str, Any]) -> Path:
     with file_lock(CONFIG_FILE):
         atomic_write_text(CONFIG_FILE, json.dumps(config, indent=2, ensure_ascii=False) + "\n")
     return CONFIG_FILE
+
+
+def update_config(mutator) -> dict[str, Any]:
+    """Apply a read-modify-write config change under one process-safe lock."""
+    if not callable(mutator):
+        raise TypeError("mutator must be callable")
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    with file_lock(CONFIG_FILE):
+        raw = read_json(CONFIG_FILE, {})
+        if not isinstance(raw, dict):
+            raise RuntimeError("NotX config must contain a JSON object.")
+        config = _merge(raw)
+        result = mutator(config)
+        if result is not None:
+            config = result
+        if not isinstance(config, dict):
+            raise ValueError("Configuration update must produce a JSON object.")
+        atomic_write_text(CONFIG_FILE, json.dumps(config, indent=2, ensure_ascii=False) + "\\n")
+        return config
