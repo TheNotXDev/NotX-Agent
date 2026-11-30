@@ -89,7 +89,7 @@ def _base_url(settings: dict, name: str) -> str:
     if not base:
         raise RuntimeError("A base URL is required for this provider.")
     parsed = urlsplit(base)
-    if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.query or parsed.fragment or "?" in url or "#" in url:
+    if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.query or parsed.fragment or "?" in base or "#" in base:
         raise RuntimeError("Provider base URL must be a valid HTTP(S) URL.")
     if parsed.username or parsed.password:
         raise RuntimeError("Do not put credentials in the provider URL.")
