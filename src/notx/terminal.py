@@ -15,10 +15,10 @@ def run_command(command: list[str], *, confirmed: bool = False) -> int:
     require_running()
     if not confirmed:
         raise PermissionError("Terminal commands require explicit operator confirmation.")
-    if not isinstance(command, list) or not command or any(
-        not isinstance(part, str) or not part for part in command
+    if not isinstance(command, list) or not command or not isinstance(command[0], str) or not command[0] or any(
+        not isinstance(part, str) for part in command
     ):
-        raise ValueError("Command must be a non-empty list of non-empty strings.")
+        raise ValueError("Command must be a list with a non-empty executable and string arguments.")
     if not tool_is_allowed(load_config(), "terminal"):
         raise PermissionError("Terminal access is not authorized by the current access profile.")
     if is_stopped():
