@@ -22,7 +22,9 @@ Install:
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"\n# Optional Discord interface:\n# python -m pip install -e ".[discord]"
+python -m pip install -e ".[dev]"
+# Optional Discord interface:
+# python -m pip install -e ".[discord]"
 ```
 
 Test:
