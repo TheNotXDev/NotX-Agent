@@ -3,8 +3,8 @@
 NotX operates under permissions granted by its operator. Model inference is separate from local command execution.
 
 ## Safeguards in this build
-- Provider credentials are stored in local configuration, not source files.
-- Config and memory files use owner-only permissions where supported.
+- Provider credentials are stored in local configuration, not source files.\n- Provider HTTP redirects are rejected and provider response bodies are not copied into user-facing errors.\n- Provider URLs reject embedded credentials and non-local plain HTTP endpoints.
+- Config and memory files use owner-only permissions where supported.\n- Config and memory updates use process-safe locks and atomic file replacement.
 - The API gateway binds to loopback and requires a bearer token.
 - Terminal commands are passed as argument arrays, not through a shell, and require confirmation. They are disabled in Standard mode; Custom mode requires an explicit per-tool grant, while Full System mode enables the terminal command interface.
 - The emergency stop marker blocks new chat/API requests and the terminal runner monitors it to terminate an active command process group.

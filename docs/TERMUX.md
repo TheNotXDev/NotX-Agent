@@ -40,6 +40,8 @@ notx acc --allow-tool terminal
 notx terminal -- pwd
 notx memory add "NotX is running in Termux"
 notx memory list
+notx memory search Termux
+notx memory delete 1
 ```
 
 Configure your own provider API key:

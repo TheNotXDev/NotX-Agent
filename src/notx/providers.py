@@ -1,12 +1,20 @@
-"""Synchronous provider adapters using Python's standard library."""
+"""Provider adapters using Python's standard library; redirects are rejected."""
 from __future__ import annotations
+
 import json
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 BUILTIN_PROVIDERS = ("openai", "anthropic", "xai", "custom", "local")
-DEFAULT_BASE_URLS = {"openai":"https://api.openai.com/v1","xai":"https://api.x.ai/v1","local":"http://127.0.0.1:8080/v1"}
+DEFAULT_BASE_URLS = {
+    "openai": "https://api.openai.com/v1",
+    "xai": "https://api.x.ai/v1",
+    "anthropic": "https://api.anthropic.com",
+    "local": "http://127.0.0.1:8080/v1",
+}
+
 
 @dataclass(frozen=True)
 class ProviderSettings:
@@ -15,47 +23,126 @@ class ProviderSettings:
     base_url: str = ""
     api_key: str = ""
 
+
 def validate_provider(name: str, model: str, base_url: str = "") -> ProviderSettings:
-    normalized=name.strip().lower()
+    normalized = name.strip().lower()
     if normalized not in BUILTIN_PROVIDERS:
         raise ValueError(f"Unsupported provider '{name}'. Choose: {', '.join(BUILTIN_PROVIDERS)}")
-    if not model.strip(): raise ValueError("A model name is required.")
-    if normalized=="custom" and not base_url.strip(): raise ValueError("Custom providers require an API base URL.")
-    return ProviderSettings(normalized,model.strip(),base_url.strip())
+    if not model.strip():
+        raise ValueError("A model name is required.")
+    url = base_url.strip()
+    if normalized == "custom" and not url:
+        raise ValueError("Custom providers require an API base URL.")
+    if url:
+        parsed = urlsplit(url)
+        if parsed.scheme not in ("https", "http") or not parsed.hostname:
+            raise ValueError("Provider base URL must be a valid HTTP(S) URL.")
+        if parsed.username or parsed.password:
+            raise ValueError("Do not put credentials in the provider URL.")
+        if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
+            raise ValueError("HTTP is allowed only for localhost providers; use HTTPS otherwise.")
+    return ProviderSettings(normalized, model.strip(), url)
 
-def _post_json(url: str, payload: dict, headers: dict[str,str], timeout: int) -> dict:
-    req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers={"Content-Type":"application/json",**headers},method="POST")
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _post_json(url: str, payload: dict, headers: dict[str, str], timeout: int) -> dict:
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", **headers},
+        method="POST",
+    )
+    opener = urllib.request.build_opener(_NoRedirect)
     try:
-        with urllib.request.urlopen(req,timeout=timeout) as response: result=json.loads(response.read().decode())
+        with opener.open(request, timeout=timeout) as response:
+            result = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
-        detail=exc.read().decode(errors="replace")[:1000]
-        raise RuntimeError(f"Provider returned HTTP {exc.code}: {detail}") from exc
-    except (urllib.error.URLError,TimeoutError,OSError) as exc: raise RuntimeError(f"Could not reach AI provider: {exc}") from exc
-    except json.JSONDecodeError as exc: raise RuntimeError("Provider returned invalid JSON.") from exc
-    if not isinstance(result,dict): raise RuntimeError("Provider returned an unexpected response.")
+        if 300 <= exc.code < 400:
+            raise RuntimeError("Provider redirected the request; configure the final API endpoint URL.") from None
+        raise RuntimeError(f"Provider returned HTTP {exc.code}. Check the provider URL, model, and credentials.") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        reason = getattr(exc, "reason", None)
+        if isinstance(reason, str) and reason:
+            raise RuntimeError(f"Could not reach AI provider: {reason}") from None
+        raise RuntimeError("Could not reach AI provider. Check network and endpoint settings.") from None
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise RuntimeError("Provider returned an invalid JSON response.") from None
+    if not isinstance(result, dict):
+        raise RuntimeError("Provider returned an unexpected response.")
     return result
 
-def chat_completion(config: dict, messages: list[dict[str,str]], timeout: int=90) -> str:
-    settings=config.get("provider",{})
-    name=str(settings.get("name","none")).lower()
-    model=str(settings.get("model","")).strip()
-    key=str(settings.get("api_key",""))
-    base=str(settings.get("base_url","")).strip().rstrip("/")
-    if not model: raise RuntimeError("No model is configured. Run: notx model")
-    if name=="none": raise RuntimeError("No AI provider is configured. Run: notx model")
-    if name=="anthropic":
-        if not key: raise RuntimeError("Anthropic API key is missing.")
-        system="\n\n".join(m["content"] for m in messages if m.get("role")=="system")
-        turns=[{"role":m["role"],"content":m["content"]} for m in messages if m.get("role") in ("user","assistant")]
-        payload={"model":model,"max_tokens":1200,"messages":turns}
-        if system: payload["system"]=system
-        result=_post_json((base or "https://api.anthropic.com")+"/v1/messages",payload,{"x-api-key":key,"anthropic-version":"2023-06-01"},timeout)
-        return "\n".join(str(p.get("text","")) for p in result.get("content",[]) if p.get("type")=="text").strip()
-    if name not in ("openai","xai","custom","local"): raise RuntimeError(f"Provider '{name}' is not supported.")
-    if name in ("openai","xai","custom") and not key: raise RuntimeError("Provider API key is missing.")
-    base=base or DEFAULT_BASE_URLS.get(name,"")
-    if not base: raise RuntimeError("A base URL is required for this provider.")
-    headers={"Authorization":f"Bearer {key}"} if key else {}
-    result=_post_json(base+"/chat/completions",{"model":model,"messages":messages,"temperature":0.7},headers,timeout)
-    try: return str(result["choices"][0]["message"]["content"]).strip()
-    except (KeyError,IndexError,TypeError) as exc: raise RuntimeError("Provider response did not contain a chat completion.") from exc
+
+def _base_url(settings: dict, name: str) -> str:
+    base = str(settings.get("base_url", "")).strip().rstrip("/")
+    base = base or DEFAULT_BASE_URLS.get(name, "")
+    if not base:
+        raise RuntimeError("A base URL is required for this provider.")
+    parsed = urlsplit(base)
+    if parsed.scheme not in ("https", "http") or not parsed.hostname:
+        raise RuntimeError("Provider base URL must be a valid HTTP(S) URL.")
+    if parsed.username or parsed.password:
+        raise RuntimeError("Do not put credentials in the provider URL.")
+    if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise RuntimeError("HTTP is allowed only for localhost providers; use HTTPS otherwise.")
+    return base
+
+
+def chat_completion(config: dict, messages: list[dict[str, str]], timeout: int = 90) -> str:
+    settings = config.get("provider", {})
+    name = str(settings.get("name", "none")).lower()
+    model = str(settings.get("model", "")).strip()
+    key = str(settings.get("api_key", ""))
+    if not model or name == "none":
+        raise RuntimeError("No AI provider is configured. Run: notx model")
+    base = _base_url(settings, name) if name != "none" else ""
+    if name == "anthropic":
+        if not key:
+            raise RuntimeError("Anthropic API key is missing.")
+        system = "\n\n".join(m["content"] for m in messages if m.get("role") == "system")
+        turns = [
+            {"role": m["role"], "content": m["content"]}
+            for m in messages
+            if m.get("role") in ("user", "assistant")
+        ]
+        if not turns:
+            raise RuntimeError("At least one user or assistant message is required.")
+        payload = {"model": model, "max_tokens": 1200, "messages": turns}
+        if system:
+            payload["system"] = system
+        endpoint = base + "/v1/messages" if not base.endswith("/v1") else base + "/messages"
+        result = _post_json(
+            endpoint,
+            payload,
+            {"x-api-key": key, "anthropic-version": "2023-06-01"},
+            timeout,
+        )
+        text = "\n".join(
+            str(part.get("text", ""))
+            for part in result.get("content", [])
+            if isinstance(part, dict) and part.get("type") == "text"
+        ).strip()
+        if not text:
+            raise RuntimeError("Provider response did not contain text.")
+        return text
+    if name not in ("openai", "xai", "custom", "local"):
+        raise RuntimeError(f"Provider '{name}' is not supported.")
+    if name in ("openai", "xai", "custom") and not key:
+        raise RuntimeError("Provider API key is missing.")
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    result = _post_json(
+        base + "/chat/completions",
+        {"model": model, "messages": messages, "temperature": 0.7},
+        headers,
+        timeout,
+    )
+    try:
+        message = result["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        raise RuntimeError("Provider response did not contain a chat completion.") from None
+    if not isinstance(message, str) or not message.strip():
+        raise RuntimeError("Provider returned an empty chat completion.")
+    return message.strip()

@@ -3,8 +3,8 @@ from __future__ import annotations
 import argparse,getpass,json,shlex,sys
 from . import __description__
 from .access import MODES,current_access_mode,set_access_mode
-from .config import CONFIG_FILE,load_config,save_config
-from .memory import add_note,list_notes
+from .config import CONFIG_FILE,load_config,save_config,update_config
+from .memory import add_note,clear_notes,delete_note,list_notes,search_notes
 from .providers import BUILTIN_PROVIDERS,validate_provider
 from .safety import emergency_stop,is_stopped,resume,require_running
 
@@ -18,8 +18,8 @@ def _parser():
     acc=sub.add_parser("acc",help="View or change access profile"); acc.add_argument("mode",nargs="?",choices=tuple(MODES)); acc.add_argument("--allow-tool"); acc.add_argument("--revoke-tool")
     model=sub.add_parser("model",help="View or configure an AI provider")
     model.add_argument("--provider",choices=BUILTIN_PROVIDERS); model.add_argument("--name",help="Model identifier")
-    model.add_argument("--base-url",default=""); model.add_argument("--api-key",help="API key; hidden prompt used if omitted")
-    mem=sub.add_parser("memory",help="Manage local notes"); mem.add_argument("action",nargs="?",choices=("list","add"),default="list"); mem.add_argument("text",nargs="*")
+    model.add_argument("--base-url",default="")
+    mem=sub.add_parser("memory",help="Manage local notes"); mem.add_argument("action",nargs="?",choices=("list","add","search","delete","clear"),default="list"); mem.add_argument("text",nargs="*")
     sub.add_parser("tools",help="List registered tools")
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
     sub.add_parser("chat",help="Start an interactive AI chat")
@@ -39,11 +39,11 @@ def _setup():
         print("WARNING: Full System enables the terminal command interface. Every command still requires confirmation.")
         if input("Enable Full System mode? [y/N] ").strip().lower()!="y":
             mode="standard"
-    cfg=load_config()
-    cfg["access"]["mode"]=mode
-    if mode!="custom":
-        cfg["access"]["allowed_tools"]=[]
-    save_config(cfg)
+    def set_profile(cfg):
+        cfg.setdefault("access", {})["mode"] = mode
+        if mode != "custom":
+            cfg["access"]["allowed_tools"] = []
+    update_config(set_profile)
     if input("Configure an AI provider now? [y/N] ").strip().lower()=="y":
         print("Providers:",", ".join(BUILTIN_PROVIDERS))
         name=input("Provider: ").strip().lower()
@@ -55,9 +55,10 @@ def _setup():
             print(f"Provider not configured: {exc}",file=sys.stderr)
         else:
             key="" if name=="local" else getpass.getpass("API key (hidden input; leave blank to skip): ")
-            cfg=load_config()
-            cfg["provider"]={"name":settings.name,"model":settings.model,"base_url":settings.base_url,"api_key":key}
-            save_config(cfg)
+            update_config(lambda cfg: cfg.update({"provider": {
+                "name": settings.name, "model": settings.model,
+                "base_url": settings.base_url, "api_key": key,
+            }}))
             print(f"Saved provider settings for {settings.name}.")
     print(f"Configuration saved: {CONFIG_FILE}")
     print("Start chatting with: notx chat")
@@ -104,15 +105,26 @@ def main(argv=None):
         if args.command=="acc":
             if args.mode: set_access_mode(args.mode)
             cfg=load_config()
-            allowed=cfg.setdefault("access",{}).setdefault("allowed_tools",[])
+            cfg.setdefault("access",{}).setdefault("allowed_tools",[])
             if args.allow_tool:
                 if current_access_mode()!="custom":
                     print("Switch to Custom access first: notx acc custom",file=sys.stderr); return 2
-                if args.allow_tool not in allowed: allowed.append(args.allow_tool)
-                save_config(cfg)
+                if args.allow_tool != "terminal":
+                    print("Unknown tool. Available tool: terminal",file=sys.stderr); return 2
+                def allow_tool(current):
+                    tools = current.setdefault("access", {}).setdefault("allowed_tools", [])
+                    if args.allow_tool not in tools:
+                        tools.append(args.allow_tool)
+                update_config(allow_tool)
             if args.revoke_tool:
-                cfg["access"]["allowed_tools"]=[x for x in allowed if x!=args.revoke_tool]
-                save_config(cfg)
+                def revoke_tool(current):
+                    access = current.setdefault("access", {})
+                    access["allowed_tools"] = [
+                        item for item in access.get("allowed_tools", [])
+                        if item != args.revoke_tool
+                    ]
+                update_config(revoke_tool)
+            cfg=load_config()
             mode=current_access_mode()
             print(f"Access profile: {mode}\n{MODES[mode]}")
             print("Allowed tools: "+(", ".join(cfg["access"].get("allowed_tools",[])) or "none"))
@@ -124,15 +136,34 @@ def main(argv=None):
                 return 0
             if not args.name: print("--name is required.",file=sys.stderr); return 2
             settings=validate_provider(args.provider,args.name,args.base_url)
-            key=args.api_key
-            if settings.name not in ("local",) and not key: key=getpass.getpass("API key (hidden input): ")
-            cfg=load_config(); cfg["provider"]={"name":settings.name,"model":settings.model,"base_url":settings.base_url,"api_key":key or ""}
-            save_config(cfg); print(f"Saved {settings.name} provider settings for {settings.model}."); return 0
+            key="" if settings.name=="local" else getpass.getpass("API key (hidden input): ")
+            update_config(lambda cfg: cfg.update({"provider": {
+                "name": settings.name, "model": settings.model,
+                "base_url": settings.base_url, "api_key": key or "",
+            }}))
+            print(f"Saved {settings.name} provider settings for {settings.model}."); return 0
         if args.command=="memory":
             if args.action=="add":
                 note=" ".join(args.text).strip()
                 if not note: print("Usage: notx memory add <text>",file=sys.stderr); return 2
                 add_note(note); print("Note saved locally.")
+            elif args.action=="search":
+                query=" ".join(args.text).strip()
+                if not query: print("Usage: notx memory search <text>",file=sys.stderr); return 2
+                notes=search_notes(query)
+                if not notes: print("No matching notes.")
+                for note in notes: print(f"- {note['text']} ({note['created_at']})")
+            elif args.action=="delete":
+                if len(args.text)!=1 or not args.text[0].isdigit():
+                    print("Usage: notx memory delete <number>",file=sys.stderr); return 2
+                if input("Delete this memory note? [y/N] ").strip().lower()!="y":
+                    print("Cancelled."); return 1
+                removed=delete_note(int(args.text[0]))
+                print("Deleted: "+removed["text"])
+            elif args.action=="clear":
+                if input("Delete ALL saved memory notes? [y/N] ").strip().lower()!="y":
+                    print("Cancelled."); return 1
+                print(f"Deleted {clear_notes()} memory notes.")
             else:
                 notes=list_notes()
                 if not notes: print("No saved notes.")
@@ -155,7 +186,7 @@ def main(argv=None):
             print("Command:",shlex.join(command))
             if input("Run this command on this machine? [y/N] ").strip().lower()!="y": print("Cancelled."); return 1
             from .terminal import run_command
-            return run_command(command)
+            return run_command(command, confirmed=True)
         if args.command=="chat": return _chat()
         if args.command=="gateway":
             from .gateway import serve

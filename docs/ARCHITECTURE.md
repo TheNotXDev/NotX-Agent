@@ -7,18 +7,18 @@
 3. The chat interface calls `agent.respond`.
 4. The agent checks the persistent emergency-stop marker, adds the system instruction and recent operator-saved notes, then routes the request to the selected provider adapter.
 5. Provider adapters call the provider API and return text to the CLI.
-6. The optional HTTP gateway exposes the same chat entry point on localhost with a bearer token.
+6. The optional HTTP gateway exposes the same chat entry point on localhost with a bearer token and forwards bounded user/assistant conversation history.
 
 ## Main modules
 
 | Module | Responsibility |
 |---|---|
 | `cli.py` | Commands and interactive user interface |
-| `config.py` | Local configuration and secret storage |
+| `config.py` | Local configuration, secret storage, and locked updates |\n| `storage.py` | Cross-platform file locks and atomic JSON/text writes |
 | `access.py` | Access-profile preferences and tool allow-list |
 | `providers.py` | OpenAI-compatible and Anthropic API adapters |
 | `agent.py` | Prompt assembly, memory context, chat orchestration |
-| `memory.py` | Local operator-saved notes |
+| `memory.py` | Local operator-saved notes, search, and confirmed deletion |
 | `safety.py` | Persistent emergency stop |
 | `gateway.py` | Authenticated localhost HTTP API |
 | `terminal.py` | Confirmed terminal execution with stop monitoring |

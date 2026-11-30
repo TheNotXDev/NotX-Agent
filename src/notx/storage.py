@@ -24,13 +24,12 @@ def file_lock(path: Path) -> Iterator[None]:
     """Serialize access across threads and processes on Windows and POSIX."""
     lock_path = path.with_name(path.name + ".lock")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
-    thread_lock = _thread_lock(lock_path)
-    with thread_lock:
+    with _thread_lock(lock_path):
         handle = lock_path.open("a+b")
         try:
             if os.name == "nt":
                 import msvcrt
-                handle.seek(0)
+                handle.seek(0, os.SEEK_END)
                 if handle.tell() == 0:
                     handle.write(b"0")
                     handle.flush()

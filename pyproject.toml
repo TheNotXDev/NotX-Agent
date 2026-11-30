@@ -4,6 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "notx-agent"
+version = "0.0.0"
 description = "A general-purpose objective-driven AI agent."
 readme = "README.md"
 requires-python = ">=3.11"
