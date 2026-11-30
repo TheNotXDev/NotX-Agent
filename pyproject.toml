@@ -9,10 +9,11 @@ description = "A general-purpose objective-driven AI agent."
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "TheNotXDev" }]
-dependencies = []\n\n[project.optional-dependencies]\ndiscord = ["discord.py>=2.4,<3"]
+dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+discord = ["discord.py>=2.4,<3"]
 
 [project.scripts]
 notx = "notx.cli:main"
