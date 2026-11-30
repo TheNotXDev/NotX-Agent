@@ -228,3 +228,47 @@ def test_dependency_install_cancelled_without_package_manager(monkeypatch):
     monkeypatch.setattr(environment, "request_approval", lambda *a, **k: False)
     result = environment.install_dependency("git")
     assert result["cancelled"]
+
+
+def test_available_tools_standard_is_read_only():
+    from notx.tool_runtime import available_tools
+    names = {item["function"]["name"] for item in available_tools({"access": {"mode": "standard"}})}
+    assert names == {"list_directory", "read_text_file"}
+
+
+def test_available_tools_custom_respects_allowlist():
+    from notx.tool_runtime import available_tools
+    names = {item["function"]["name"] for item in available_tools({
+        "access": {"mode": "custom", "allowed_tools": ["write_text_file"]}
+    })}
+    assert names == {"write_text_file"}
+
+
+def test_workspace_tools_read_and_write_with_approval(tmp_path, monkeypatch):
+    from notx import tool_runtime
+    monkeypatch.chdir(tmp_path)
+    config = {"access": {"mode": "full"}, "approval": {"mode": "always_approval"}}
+    monkeypatch.setattr(tool_runtime, "load_config", lambda: config)
+    monkeypatch.setattr(tool_runtime, "require_running", lambda: None)
+    created = tool_runtime.execute_tool("write_text_file", {"path": "note.txt", "content": "hello"})
+    assert "note.txt" in created
+    assert tool_runtime.execute_tool("read_text_file", {"path": "note.txt"}) == "hello"
+
+
+def test_workspace_tools_reject_path_escape(tmp_path, monkeypatch):
+    from notx import tool_runtime
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(tool_runtime, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(tool_runtime, "require_running", lambda: None)
+    with pytest.raises(PermissionError, match="outside"):
+        tool_runtime.execute_tool("read_text_file", {"path": "../outside.txt"})
+
+
+def test_workspace_tools_refuse_overwrite(tmp_path, monkeypatch):
+    from notx import tool_runtime
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "existing.txt").write_text("keep", encoding="utf-8")
+    monkeypatch.setattr(tool_runtime, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(tool_runtime, "require_running", lambda: None)
+    with pytest.raises(FileExistsError, match="overwrite"):
+        tool_runtime.execute_tool("write_text_file", {"path": "existing.txt", "content": "replace"})
