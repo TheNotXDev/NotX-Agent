@@ -841,7 +841,7 @@ NotX is designed to operate within permissions granted by its operator. AI infer
 - Provider URLs are validated; redirects are rejected and unsafe endpoint configurations are restricted.
 - Configuration and memory updates use locked, atomic writes and restrictive file permissions where supported.
 - The API gateway binds to loopback by default and requires a bearer token for chat requests.
-- Gateway request sizes, message counts, client read time, and concurrent handlers are bounded.
+- Gateway request sizes, message counts, total body-read time, and concurrent handlers are bounded; local storage failures return safe errors.
 - Terminal commands are passed as argument arrays rather than through a shell and require explicit confirmation.
 - Terminal access is disabled in Standard mode; Custom mode requires a per-tool grant.
 - The emergency stop blocks new NotX requests and the terminal runner monitors the stop state.
