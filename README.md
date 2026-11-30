@@ -26,6 +26,7 @@ The current build provides:
 - An authenticated localhost HTTP API.
 - An optional allowlisted Discord chat interface.
 - An optional allowlisted Telegram chat interface.
+- A permission-gated ADB mobile-control foundation.
 - An editable `SOUL.md` identity profile.
 - A local `SKILL.md` discovery and installation foundation.
 - A bounded autonomous workspace tool loop for listing, reading, and creating files.
@@ -545,6 +546,11 @@ This is a foreground process. It stays active while the terminal session is runn
 | `notx discord` | Start the Discord chat interface |
 | `notx telegram --configure` | Configure the optional Telegram interface |
 | `notx telegram` | Start the Telegram chat interface |
+| `notx mobile devices` | List connected/authorized Android devices |
+| `notx mobile info SERIAL` | Read basic Android device information |
+| `notx mobile tap SERIAL X Y` | Tap screen coordinates after high-risk approval |
+| `notx mobile text SERIAL TEXT` | Type restricted text after high-risk approval |
+| `notx mobile key SERIAL KEY` | Send an allowlisted key event after high-risk approval |
 | `notx memory list` | List saved notes |
 | `notx memory add "TEXT"` | Save a note |
 | `notx memory search WORDS` | Search saved notes |
@@ -710,6 +716,40 @@ In an allowed channel, send:
 ```
 
 Keep the bot token private. Do not commit it to Git or share it in screenshots. Discord access is controlled by the configured user and channel allowlists.
+
+## Android mobile control (ADB)
+
+NotX includes a restricted ADB control foundation. Enable Android Developer Options and USB debugging on the phone, connect it, unlock it, and accept the device authorization prompt. NotX cannot bypass Android's authorization or app sandbox.
+
+Grant mobile access:
+
+```sh
+notx acc custom
+notx acc --allow-tool mobile
+```
+
+Or use Full System access (which still does not grant Android root):
+
+```sh
+notx acc full
+```
+
+List devices and inspect one:
+
+```sh
+notx mobile devices
+notx mobile info DEVICE_SERIAL
+```
+
+Supported interactions:
+
+```sh
+notx mobile tap DEVICE_SERIAL 500 800
+notx mobile text DEVICE_SERIAL hello
+notx mobile key DEVICE_SERIAL HOME
+```
+
+Screen taps, text input, and key events always require high-risk `Approve` confirmation, even in Always Approval mode. Text input and key events use strict allowlists. This is not yet full phone automation: app-specific workflows, screenshots, accessibility-tree inspection, remote wireless pairing, and background device management remain future work.
 
 ## Telegram interface
 
