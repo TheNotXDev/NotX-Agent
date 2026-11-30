@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .agent import respond
 from .config import load_config, save_config
@@ -103,7 +104,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class IPv6ThreadingHTTPServer(ThreadingHTTPServer):
-    address_family = 10  # socket.AF_INET6
+    address_family = socket.AF_INET6
 
 
 def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
