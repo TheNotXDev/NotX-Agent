@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
-from collections import defaultdict
+from collections import OrderedDict
 from .agent import respond
 from .config import load_config
 from .safety import require_running
@@ -47,7 +47,7 @@ def run_discord_bot() -> None:
     intents = discord.Intents.default()
     intents.message_content = True
     bot = commands.Bot(command_prefix="!", intents=intents, help_command=None)
-    histories = defaultdict(list)
+    histories = OrderedDict()
     last_message_at = {}
 
     @bot.event
@@ -77,7 +77,7 @@ def run_discord_bot() -> None:
         last_message_at[message.author.id] = now
         try:
             require_running()
-            history = histories[message.channel.id]
+            session_key = (message.channel.id, message.author.id)\n            history = histories.setdefault(session_key, [])\n            histories.move_to_end(session_key)\n            while len(histories) > 100:\n                histories.popitem(last=False)
             async with message.channel.typing():
                 answer = await asyncio.to_thread(respond, prompt, history)
             history.extend([{"role": "user", "content": prompt}, {"role": "assistant", "content": answer}])
