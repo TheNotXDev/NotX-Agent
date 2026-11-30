@@ -78,6 +78,8 @@ def install_local_skill(source: str | Path, *, approved: bool = False) -> Path:
 
 
 def remove_skill(name: str, *, approved: bool = False) -> None:
+    if SKILLS_DIR.is_symlink():
+        raise ValueError("Skills directory cannot be a symbolic link.")
     if not approved:
         raise PermissionError("Skill removal requires explicit operator approval.")
     if not isinstance(name, str) or not SKILL_NAME.fullmatch(name):
