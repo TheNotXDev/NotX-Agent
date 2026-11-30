@@ -1,8 +1,4 @@
-"""Local NotX configuration helpers.
-
-Secrets are stored locally with restrictive file permissions where supported.
-Never commit the generated config directory.
-"""
+"""Local NotX configuration helpers with private, atomic persistence."""
 from __future__ import annotations
 
 import json
@@ -10,7 +6,9 @@ import os
 from pathlib import Path
 from typing import Any
 
-CONFIG_DIR = Path(os.environ.get("NOTX_HOME", Path.home() / ".notx"))
+from .storage import atomic_write_text, file_lock, read_json
+
+CONFIG_DIR = Path(os.environ.get("NOTX_HOME", Path.home() / ".notx")).expanduser()
 CONFIG_FILE = CONFIG_DIR / "config.json"
 
 DEFAULT_CONFIG: dict[str, Any] = {
@@ -18,19 +16,16 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "provider": {"name": "none", "base_url": "", "model": "", "api_key": ""},
     "memory": {"enabled": True},
     "safety": {"require_confirmation_for_shell": True},
+    "gateway": {"api_token": ""},
 }
 
 
-def load_config() -> dict[str, Any]:
-    if not CONFIG_FILE.exists():
-        return json.loads(json.dumps(DEFAULT_CONFIG))
-    try:
-        data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError) as exc:
-        raise RuntimeError(f"Cannot read NotX config at {CONFIG_FILE}: {exc}") from exc
-    if not isinstance(data, dict):
-        raise RuntimeError("NotX config must contain a JSON object.")
-    merged = json.loads(json.dumps(DEFAULT_CONFIG))
+def _defaults() -> dict[str, Any]:
+    return json.loads(json.dumps(DEFAULT_CONFIG))
+
+
+def _merge(data: dict[str, Any]) -> dict[str, Any]:
+    merged = _defaults()
     for key, value in data.items():
         if isinstance(value, dict) and isinstance(merged.get(key), dict):
             merged[key].update(value)
@@ -39,11 +34,18 @@ def load_config() -> dict[str, Any]:
     return merged
 
 
+def load_config() -> dict[str, Any]:
+    with file_lock(CONFIG_FILE):
+        data = read_json(CONFIG_FILE, {})
+    if not isinstance(data, dict):
+        raise RuntimeError("NotX config must contain a JSON object.")
+    return _merge(data)
+
+
 def save_config(config: dict[str, Any]) -> Path:
+    if not isinstance(config, dict):
+        raise ValueError("Configuration must be a JSON object.")
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    CONFIG_FILE.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
-    try:
-        CONFIG_FILE.chmod(0o600)
-    except OSError:
-        pass
+    with file_lock(CONFIG_FILE):
+        atomic_write_text(CONFIG_FILE, json.dumps(config, indent=2, ensure_ascii=False) + "\n")
     return CONFIG_FILE
