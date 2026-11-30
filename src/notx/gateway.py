@@ -94,7 +94,9 @@ class Handler(BaseHTTPRequestHandler):
                     "finish_reason": "stop",
                 }],
             })
-        except (ValueError, RuntimeError) as exc:
+        except ValueError as exc:
+            self.send_json(400, {"error": str(exc)})
+        except RuntimeError as exc:
             self.send_json(503, {"error": str(exc)})
         except (BrokenPipeError, ConnectionResetError):
             return
