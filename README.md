@@ -130,7 +130,7 @@ The chat endpoint accepts a JSON body containing a `messages` array with at leas
 - API keys and local configuration are stored outside the repository.
 - Configuration and memory files use restrictive permissions where supported.
 - Terminal commands are executed without a shell and require explicit confirmation.
-- The emergency stop blocks new chat and API requests until the operator resumes NotX.
+- The emergency stop blocks new chat/API requests and interrupts an active terminal command where process-group termination is supported.
 - Resume requires two separate confirmations.
 - Model output cannot automatically execute registered tools in this build.
 
