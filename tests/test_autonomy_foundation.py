@@ -192,3 +192,39 @@ def test_install_dependency_requires_admin_without_invoking_sudo(monkeypatch):
     monkeypatch.setattr(environment.os, "geteuid", lambda: 1000)
     with pytest.raises(RuntimeError, match="will not invoke sudo"):
         environment.install_dependency("git")
+
+
+def test_approval_natural_language_refusal_cancels():
+    from notx.approvals import request_approval
+    assert not request_approval(
+        "install dependency", "medium", config={},
+        ask=lambda _: "Don't do this",
+    )
+
+
+def test_dependency_install_runs_only_after_approval(monkeypatch):
+    from types import SimpleNamespace
+    from notx import environment
+    states = [
+        {"package_manager": "termux", "available": {"git": False}},
+        {"package_manager": "termux", "available": {"git": True}},
+    ]
+    monkeypatch.setattr(environment, "detect_environment", lambda: states.pop(0))
+    monkeypatch.setattr(environment, "load_config", lambda: {})
+    monkeypatch.setattr(environment, "request_approval", lambda *a, **k: True)
+    commands = []
+    monkeypatch.setattr(environment.subprocess, "run", lambda command, **kwargs: commands.append(command) or SimpleNamespace(returncode=0))
+    result = environment.install_dependency("git")
+    assert result["installed"]
+    assert commands == [["pkg", "install", "-y", "git"]]
+
+
+def test_dependency_install_cancelled_without_package_manager(monkeypatch):
+    from notx import environment
+    monkeypatch.setattr(environment, "detect_environment", lambda: {
+        "package_manager": "termux", "available": {"git": False}
+    })
+    monkeypatch.setattr(environment, "load_config", lambda: {})
+    monkeypatch.setattr(environment, "request_approval", lambda *a, **k: False)
+    result = environment.install_dependency("git")
+    assert result["cancelled"]
