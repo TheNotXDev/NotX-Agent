@@ -4,14 +4,15 @@ Install prerequisites:
 
 ```sh
 pkg update && pkg upgrade -y
-pkg install -y python git
+pkg install -y python git gh
 ```
 
 Clone the repository (the private repository requires GitHub authentication):
 
 ```sh
 cd ~
-git clone https://github.com/TheNotXDev/NotX-Agent.git
+gh auth login
+gh repo clone TheNotXDev/NotX-Agent
 cd NotX-Agent
 ```
 
