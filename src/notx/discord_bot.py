@@ -25,13 +25,27 @@ def _discord_settings():
     raw_channels = settings.get("allowed_channel_ids", [])
     if not isinstance(raw_users, list) or not raw_users or not isinstance(raw_channels, list):
         raise RuntimeError("Configure a non-empty allowed Discord user ID list and a channel ID list.")
+    def parse_ids(values):
+        parsed = set()
+        for value in values:
+            if isinstance(value, bool):
+                raise ValueError
+            if isinstance(value, int):
+                identifier = value
+            elif isinstance(value, str) and value.isdecimal():
+                identifier = int(value)
+            else:
+                raise ValueError
+            if not 0 < identifier <= 18_446_744_073_709_551_615:
+                raise ValueError
+            parsed.add(identifier)
+        return parsed
+
     try:
-        users = {int(value) for value in raw_users}
-        channels = {int(value) for value in raw_channels}
-    except (TypeError, ValueError):
-        raise RuntimeError("Discord allowlist IDs must be numeric Discord IDs.") from None
-    if any(value <= 0 for value in users | channels):
-        raise RuntimeError("Discord allowlist IDs must be positive.")
+        users = parse_ids(raw_users)
+        channels = parse_ids(raw_channels)
+    except ValueError:
+        raise RuntimeError("Discord allowlist IDs must be valid positive numeric Discord IDs.") from None
     return token, users, channels
 
 
