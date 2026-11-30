@@ -9,7 +9,7 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - Config and memory files use owner-only permissions where supported.
 - Config and memory updates use process-safe locks and atomic file replacement.
 - The API gateway binds to loopback and requires a bearer token for chat requests.
-- Gateway client reads have a timeout, request bodies and message counts are bounded, and concurrent client handlers are capped.
+- Gateway request bodies and message counts are bounded, a total body-read deadline is enforced, concurrent client handlers are capped, and local storage errors return safe generic responses.
 - Terminal commands are passed as argument arrays, not through a shell, and require confirmation. They are disabled in Standard mode; Custom mode requires an explicit per-tool grant, while Full System mode enables the terminal command interface.
 - The emergency stop marker blocks new chat/API requests and the terminal runner monitors it to terminate an active command process group.
 - Autonomous workspace tools are restricted to the configured workspace, enforce file-size limits, refuse overwrites, and never execute file contents.
