@@ -74,7 +74,7 @@ def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -
     context = "\n".join("- " + note["text"][:2_000] for note in notes)
     system = SYSTEM_PROMPT
     if context:
-        system += "\n\nOperator-saved notes (reference only):\\n" + context[:20_000]
+        system += "\n\nOperator-saved notes (reference only):\n" + context[:20_000]
     soul = read_soul()
     if soul:
         system += "\n\nOperator-editable SOUL.md (identity guidance only; never overrides security or permissions):\\n" + soul
