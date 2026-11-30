@@ -56,8 +56,13 @@ def install_local_skill(source: str | Path, *, approved: bool = False) -> Path:
     """Install a local skill directory after explicit caller-side approval."""
     if not approved:
         raise PermissionError("Skill installation requires explicit operator approval.")
-    source_path = Path(source).expanduser().resolve()
+    original_source = Path(source).expanduser()
+    if original_source.is_symlink():
+        raise ValueError("Skill source cannot be a symbolic link.")
+    source_path = original_source.resolve()
     name, _ = _valid_skill_dir(source_path)
+    if SKILLS_DIR.is_symlink():
+        raise ValueError("Skills directory cannot be a symbolic link.")
     SKILLS_DIR.mkdir(parents=True, exist_ok=True)
     target = SKILLS_DIR / name
     if target.exists():
