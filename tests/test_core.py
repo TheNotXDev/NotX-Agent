@@ -122,15 +122,22 @@ def test_custom_access_can_allow_terminal_with_confirmation(monkeypatch):
 
 def test_terminal_runner_returns_command_exit_code():
     import sys
-    from notx.terminal import run_command
-    assert run_command([sys.executable, "-c", "raise SystemExit(7)"]) == 7
+    from notx import terminal
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    try:
+        assert terminal.run_command([sys.executable, "-c", "raise SystemExit(7)"], confirmed=True) == 7
+    finally:
+        monkeypatch.undo()
 
 
 def test_terminal_runner_obeys_emergency_stop(monkeypatch):
     import sys
     from notx import terminal
+    monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
     monkeypatch.setattr(terminal, "is_stopped", lambda: True)
-    assert terminal.run_command([sys.executable, "-c", "import time; time.sleep(10)"]) == 130
+    with pytest.raises(RuntimeError, match="stopped"):
+        terminal.run_command([sys.executable, "-c", "import time; time.sleep(10)"], confirmed=True)
 
 
 def test_config_updates_are_serialized(tmp_path, monkeypatch):
@@ -270,3 +277,12 @@ def test_memory_zero_limit_returns_empty(tmp_path, monkeypatch):
     monkeypatch.setattr("notx.memory.MEMORY_FILE", tmp_path / "memory.json")
     add_note("keep")
     assert list_notes(0) == []
+
+
+
+def test_terminal_runner_rejects_missing_confirmation(monkeypatch):
+    from notx import terminal
+
+    monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    with pytest.raises(PermissionError, match="confirmation"):
+        terminal.run_command(["echo", "unsafe"])
