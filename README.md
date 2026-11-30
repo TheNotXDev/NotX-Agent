@@ -630,10 +630,11 @@ A skill is an instruction directory containing a `SKILL.md` file. The current fo
 notx skills list
 notx skills inspect /path/to/my-skill
 notx skills install /path/to/my-skill
+notx skills install https://github.com/owner/repository --subdir path/to/skill
 notx skills remove my-skill
 ```
 
-Installation and removal ask for confirmation. Only the validated `SKILL.md` file is copied; skill code is not executed. Remote GitHub discovery, repository downloads, provenance checks, and automatic skill execution are not implemented yet.
+Installation and removal ask for confirmation. Only the validated `SKILL.md` file is copied; skill code is not executed. Remote installation from a supplied public GitHub repository URL is supported; NotX clones without submodules and copies only the selected `SKILL.md`, without executing repository code. Search/discovery, commit pinning/signature verification, update management, and automatic skill execution are not implemented yet.
 
 ## Discord interface
 
