@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import secrets
 import socket
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .agent import respond
 from .config import load_config, update_config
@@ -13,11 +14,17 @@ from .safety import require_running
 MAX_BODY_BYTES = 1_000_000
 MAX_MESSAGES = 40
 MAX_MESSAGE_CHARS = 50_000
+MAX_CONCURRENT_REQUESTS = 16
+CLIENT_IO_TIMEOUT_SECONDS = 10
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "NotXGateway"
     sys_version = ""
+
+    def setup(self) -> None:
+        self.request.settimeout(CLIENT_IO_TIMEOUT_SECONDS)
+        super().setup()
 
     def send_json(self, status: int, payload: dict) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -43,7 +50,7 @@ class Handler(BaseHTTPRequestHandler):
             cfg = load_config()
             token = cfg.get("gateway", {}).get("api_token", "")
             supplied = self.headers.get("Authorization", "")
-            if not token or not secrets.compare_digest(supplied, "Bearer " + token):
+            if not isinstance(token, str) or not token or not secrets.compare_digest(supplied, "Bearer " + token):
                 self.send_json(401, {"error": "unauthorized"})
                 return
             require_running()
@@ -52,11 +59,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(400, {"error": "invalid_content_length"})
                 return
             size = int(raw_size)
-            if size < 1 or size > MAX_BODY_BYTES:
-                self.send_json(413 if size > MAX_BODY_BYTES else 400, {"error": "invalid_body_size"})
+            if size < 1:
+                self.send_json(400, {"error": "invalid_body_size"})
+                return
+            if size > MAX_BODY_BYTES:
+                self.send_json(413, {"error": "invalid_body_size"})
+                return
+            raw_body = self.rfile.read(size)
+            if len(raw_body) != size:
+                self.send_json(400, {"error": "incomplete_body"})
                 return
             try:
-                data = json.loads(self.rfile.read(size).decode("utf-8"))
+                data = json.loads(raw_body.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError):
                 self.send_json(400, {"error": "invalid_json"})
                 return
@@ -98,14 +112,39 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": str(exc)})
         except RuntimeError as exc:
             self.send_json(503, {"error": str(exc)})
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
             return
 
     def log_message(self, fmt, *args):
         print("[NotX API] " + fmt % args)
 
 
-class IPv6ThreadingHTTPServer(ThreadingHTTPServer):
+class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    """Limit concurrent client handlers to prevent unbounded thread creation."""
+    request_queue_size = MAX_CONCURRENT_REQUESTS
+
+    def __init__(self, *args, **kwargs):
+        self._request_slots = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._request_slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._request_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._request_slots.release()
+
+
+class IPv6ThreadingHTTPServer(BoundedThreadingHTTPServer):
     address_family = socket.AF_INET6
 
 
@@ -114,20 +153,24 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
         raise RuntimeError("Gateway is localhost-only in this build.")
     if not 1 <= int(port) <= 65535:
         raise ValueError("Port must be between 1 and 65535.")
+
     def ensure_token(cfg):
         gateway = cfg.setdefault("gateway", {})
+        if not isinstance(gateway, dict):
+            raise RuntimeError("Gateway configuration must be a JSON object.")
         gateway["api_token"] = gateway.get("api_token") or secrets.token_urlsafe(32)
 
     updated = update_config(ensure_token)
     token = updated["gateway"]["api_token"]
-    server_class = IPv6ThreadingHTTPServer if host == "::1" else ThreadingHTTPServer
+    server_class = IPv6ThreadingHTTPServer if host == "::1" else BoundedThreadingHTTPServer
     bind_host = "::1" if host == "::1" else ("127.0.0.1" if host == "localhost" else host)
     server = server_class((bind_host, port), Handler)
     server.daemon_threads = True
-    print(f"NotX API: http://{host}:{port}\nBearer token (keep private): {token}\nCtrl+C to stop.")
+    server.block_on_close = False
+    print(f"NotX API: http://{host}:{port}\\nBearer token (keep private): {token}\\nCtrl+C to stop.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nNotX API stopped.")
+        print("\\nNotX API stopped.")
     finally:
         server.server_close()
