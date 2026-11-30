@@ -38,32 +38,53 @@ def _parser():
 
 def _setup():
     print("NOTX — I don't just process commands. I understand objectives.")
-    mode=input("Access profile [standard/custom/full] (standard): ").strip().lower() or "standard"
+    mode = input("Access profile [standard/custom/full] (standard): ").strip().lower() or "standard"
     if mode not in MODES:
-        print("Invalid access profile.",file=sys.stderr); return 2
-    if mode=="full":
-        print("WARNING: Full System enables the terminal command interface. Every command still requires confirmation.")
-        if input("Enable Full System mode? [y/N] ").strip().lower()!="y":
-            mode="standard"
-    set_access_mode(mode)
-    if input("Configure an AI provider now? [y/N] ").strip().lower()=="y":
-        print("Providers:",", ".join(BUILTIN_PROVIDERS))
-        name=input("Provider: ").strip().lower()
-        model=input("Model identifier: ").strip()
-        base=input("API base URL (required for custom; optional otherwise): ").strip()
+        print("Invalid access profile.", file=sys.stderr)
+        return 2
+    if mode == "full":
+        print("WARNING: Full System enables the terminal command interface. High-risk actions still require explicit approval.")
+        if input("Enable Full System mode? [y/N] ").strip().lower() != "y":
+            mode = "standard"
+
+    # Collect and validate every requested setting before changing saved state.
+    provider_update = None
+    if input("Configure an AI provider now? [y/N] ").strip().lower() == "y":
+        print("Providers:", ", ".join(BUILTIN_PROVIDERS))
+        name = input("Provider: ").strip().lower()
+        model = input("Model identifier: ").strip()
+        base = input("API base URL (required for custom; optional otherwise): ").strip()
         try:
-            settings=validate_provider(name,model,base)
+            settings = validate_provider(name, model, base)
         except ValueError as exc:
-            print(f"Provider not configured: {exc}",file=sys.stderr)
-        else:
-            key="" if name=="local" else getpass.getpass("API key (hidden input; leave blank to skip): ")
-            update_config(lambda cfg: cfg.update({"provider": {
-                "name": settings.name, "model": settings.model,
-                "base_url": settings.base_url, "api_key": key,
-            }}))
-            print(f"Saved provider settings for {settings.name}.")
+            print(f"Setup cancelled; existing settings were not changed: {exc}", file=sys.stderr)
+            return 2
+        try:
+            key = "" if settings.name == "local" else getpass.getpass("API key (hidden input): ")
+        except (EOFError, KeyboardInterrupt):
+            print("\\nSetup cancelled; existing settings were not changed.", file=sys.stderr)
+            return 1
+        if settings.name != "local" and not key.strip():
+            print("Setup cancelled; hosted provider API key cannot be empty. Existing settings were not changed.", file=sys.stderr)
+            return 2
+        provider_update = {
+            "name": settings.name,
+            "model": settings.model,
+            "base_url": settings.base_url,
+            "api_key": key,
+        }
+
+    def save_setup(current):
+        access = current.setdefault("access", {})
+        access["mode"] = mode
+        if mode != "custom":
+            access["allowed_tools"] = []
+        if provider_update is not None:
+            current["provider"] = provider_update
+
+    update_config(save_setup)
     print(f"Configuration saved: {CONFIG_FILE}")
-    print("Start chatting with: notx chat")
+    print("Start chatting with: notx run")
     return 0
 
 def _chat():
