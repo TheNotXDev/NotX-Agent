@@ -2,8 +2,8 @@
 from __future__ import annotations
 import argparse,getpass,json,shlex,sys
 from . import __description__
-from .access import MODES,current_access_mode,set_access_mode
-from .config import CONFIG_FILE,load_config,save_config,update_config
+from .access import MODES,current_access_mode,set_access_mode,tool_is_allowed
+from .config import CONFIG_FILE,load_config,update_config
 from .memory import add_note,clear_notes,delete_note,list_notes,search_notes
 from .providers import BUILTIN_PROVIDERS,validate_provider
 from .safety import emergency_stop,is_stopped,resume,require_running
@@ -39,11 +39,7 @@ def _setup():
         print("WARNING: Full System enables the terminal command interface. Every command still requires confirmation.")
         if input("Enable Full System mode? [y/N] ").strip().lower()!="y":
             mode="standard"
-    def set_profile(cfg):
-        cfg.setdefault("access", {})["mode"] = mode
-        if mode != "custom":
-            cfg["access"]["allowed_tools"] = []
-    update_config(set_profile)
+    set_access_mode(mode)
     if input("Configure an AI provider now? [y/N] ").strip().lower()=="y":
         print("Providers:",", ".join(BUILTIN_PROVIDERS))
         name=input("Provider: ").strip().lower()
@@ -70,14 +66,14 @@ def _chat():
     history=[]
     print("NotX chat started. Type /exit to quit; /clear clears conversation history.")
     while True:
-        try: text=input("\nYou> ").strip()
-        except (EOFError,KeyboardInterrupt): print("\nChat closed."); return 0
+        try: text=input("\\nYou> ").strip()
+        except (EOFError,KeyboardInterrupt): print("\\nChat closed."); return 0
         if text=="/exit": return 0
         if text=="/clear": history=[]; print("Conversation history cleared."); continue
         if not text: continue
         try:
             answer=respond(text,history)
-            print("\nNotX> "+answer)
+            print("\\nNotX> "+answer)
             history.extend([{"role":"user","content":text},{"role":"assistant","content":answer}])
             history=history[-12:]
         except (RuntimeError,ValueError) as exc: print(f"NotX error: {exc}",file=sys.stderr)
@@ -105,34 +101,42 @@ def main(argv=None):
         if args.command=="acc":
             if args.mode: set_access_mode(args.mode)
             cfg=load_config()
-            cfg.setdefault("access",{}).setdefault("allowed_tools",[])
             if args.allow_tool:
                 if current_access_mode()!="custom":
                     print("Switch to Custom access first: notx acc custom",file=sys.stderr); return 2
                 if args.allow_tool != "terminal":
                     print("Unknown tool. Available tool: terminal",file=sys.stderr); return 2
                 def allow_tool(current):
-                    tools = current.setdefault("access", {}).setdefault("allowed_tools", [])
+                    access = current.setdefault("access", {})
+                    if not isinstance(access, dict):
+                        raise RuntimeError("Access configuration must be a JSON object.")
+                    tools = access.setdefault("allowed_tools", [])
+                    if not isinstance(tools, list) or any(not isinstance(item, str) for item in tools):
+                        raise RuntimeError("Access tool permissions are malformed.")
                     if args.allow_tool not in tools:
                         tools.append(args.allow_tool)
                 update_config(allow_tool)
             if args.revoke_tool:
+                if args.revoke_tool != "terminal":
+                    print("Unknown tool. Available tool: terminal",file=sys.stderr); return 2
                 def revoke_tool(current):
                     access = current.setdefault("access", {})
+                    if not isinstance(access, dict):
+                        raise RuntimeError("Access configuration must be a JSON object.")
                     access["allowed_tools"] = [
                         item for item in access.get("allowed_tools", [])
-                        if item != args.revoke_tool
+                        if isinstance(item, str) and item != args.revoke_tool
                     ]
                 update_config(revoke_tool)
             cfg=load_config()
             mode=current_access_mode()
-            print(f"Access profile: {mode}\n{MODES[mode]}")
+            print(f"Access profile: {mode}\\n{MODES[mode]}")
             print("Allowed tools: "+(", ".join(cfg["access"].get("allowed_tools",[])) or "none"))
             return 0
         if args.command=="model":
             if not args.provider:
                 cfg=load_config()["provider"]
-                print(f"Provider: {cfg.get('name') or 'none'}\nModel: {cfg.get('model') or 'not configured'}\nBase URL: {cfg.get('base_url') or 'default'}")
+                print(f"Provider: {cfg.get('name') or 'none'}\\nModel: {cfg.get('model') or 'not configured'}\\nBase URL: {cfg.get('base_url') or 'default'}")
                 return 0
             if not args.name: print("--name is required.",file=sys.stderr); return 2
             settings=validate_provider(args.provider,args.name,args.base_url)
@@ -175,9 +179,7 @@ def main(argv=None):
         if args.command=="terminal":
             require_running()
             cfg=load_config()
-            mode=cfg.get("access",{}).get("mode","standard")
-            allowed=cfg.get("access",{}).get("allowed_tools",[])
-            if mode!="full" and not (mode=="custom" and "terminal" in allowed):
+            if not tool_is_allowed(cfg, "terminal"):
                 print("Terminal access is disabled. Use Full System access or allow it explicitly in Custom access.",file=sys.stderr)
                 return 2
             command=args.shell_command
