@@ -154,3 +154,41 @@ def test_github_skill_install_rejects_non_github_url():
     from notx.skills import install_github_skill
     with pytest.raises(ValueError, match="GitHub"):
         install_github_skill("https://example.com/owner/repo", approved=True)
+
+import pytest
+
+
+def test_detect_environment_reports_package_manager(monkeypatch):
+    from notx import environment
+    monkeypatch.setattr(environment.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(environment.platform, "release", lambda: "test")
+    monkeypatch.setattr(environment.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(environment.shutil, "which", lambda name: "/usr/bin/" + name if name == "apt-get" else None)
+    info = environment.detect_environment()
+    assert info["package_manager"] == "apt"
+    assert info["system"] == "Linux"
+
+
+def test_install_dependency_rejects_unknown_tool():
+    from notx.environment import install_dependency
+    with pytest.raises(ValueError, match="Unsupported"):
+        install_dependency("random-command")
+
+
+def test_install_dependency_skips_existing_tool(monkeypatch):
+    from notx import environment
+    monkeypatch.setattr(environment, "detect_environment", lambda: {
+        "package_manager": "apt", "available": {"git": True}
+    })
+    result = environment.install_dependency("git")
+    assert result["already_available"]
+
+
+def test_install_dependency_requires_admin_without_invoking_sudo(monkeypatch):
+    from notx import environment
+    monkeypatch.setattr(environment, "detect_environment", lambda: {
+        "package_manager": "apt", "available": {"git": False}
+    })
+    monkeypatch.setattr(environment.os, "geteuid", lambda: 1000)
+    with pytest.raises(RuntimeError, match="will not invoke sudo"):
+        environment.install_dependency("git")
