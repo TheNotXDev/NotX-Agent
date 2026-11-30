@@ -63,6 +63,7 @@ def run_command_capture(
     confirmed: bool = False,
     timeout: int = 60,
     max_output_bytes: int = 200_000,
+    cwd: str | os.PathLike | None = None,
 ) -> dict:
     """Run an explicitly approved argv command, monitor stop/timeout, and bound returned output."""
     import threading
@@ -79,6 +80,7 @@ def run_command_capture(
     require_running()
     process = subprocess.Popen(
         command,
+        cwd=cwd,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
