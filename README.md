@@ -108,7 +108,10 @@ The model command securely prompts for the API key using hidden input. API keys 
 | `notx model --provider NAME --name MODEL` | Configure a provider |
 | `notx chat` | Start interactive AI chat |
 | `notx memory add TEXT` | Save a local note |
-| `notx memory list` | List saved notes |\n| `notx memory search TEXT` | Search saved notes |\n| `notx memory delete NUMBER` | Delete one note after confirmation |\n| `notx memory clear` | Clear all notes after confirmation |
+| `notx memory list` | List saved notes |
+| `notx memory search TEXT` | Search saved notes |
+| `notx memory delete NUMBER` | Delete one note after confirmation |
+| `notx memory clear` | Clear all notes after confirmation |
 | `notx tools` | List registered tools |
 | `notx terminal -- COMMAND` | Run one command after confirmation (Full System or explicitly allowed in Custom) |
 | `notx gateway` | Start the authenticated local API |
