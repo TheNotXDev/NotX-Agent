@@ -7,6 +7,8 @@ import urllib.request
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+MAX_PROVIDER_RESPONSE_BYTES = 2_000_000
+
 BUILTIN_PROVIDERS = ("openai", "anthropic", "xai", "custom", "local")
 DEFAULT_BASE_URLS = {
     "openai": "https://api.openai.com/v1",
@@ -35,7 +37,7 @@ def validate_provider(name: str, model: str, base_url: str = "") -> ProviderSett
         raise ValueError("Custom providers require an API base URL.")
     if url:
         parsed = urlsplit(url)
-        if parsed.scheme not in ("https", "http") or not parsed.hostname:
+        if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.query or parsed.fragment:
             raise ValueError("Provider base URL must be a valid HTTP(S) URL.")
         if parsed.username or parsed.password:
             raise ValueError("Do not put credentials in the provider URL.")
@@ -59,7 +61,10 @@ def _post_json(url: str, payload: dict, headers: dict[str, str], timeout: int) -
     opener = urllib.request.build_opener(_NoRedirect)
     try:
         with opener.open(request, timeout=timeout) as response:
-            result = json.loads(response.read().decode("utf-8"))
+            raw = response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)
+            if len(raw) > MAX_PROVIDER_RESPONSE_BYTES:
+                raise RuntimeError("Provider response exceeded the 2 MB safety limit.")
+            result = json.loads(raw.decode("utf-8"))
     except urllib.error.HTTPError as exc:
         if 300 <= exc.code < 400:
             raise RuntimeError("Provider redirected the request; configure the final API endpoint URL.") from None
@@ -69,6 +74,8 @@ def _post_json(url: str, payload: dict, headers: dict[str, str], timeout: int) -
         if isinstance(reason, str) and reason:
             raise RuntimeError(f"Could not reach AI provider: {reason}") from None
         raise RuntimeError("Could not reach AI provider. Check network and endpoint settings.") from None
+    except RuntimeError:
+        raise
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise RuntimeError("Provider returned an invalid JSON response.") from None
     if not isinstance(result, dict):
@@ -92,6 +99,8 @@ def _base_url(settings: dict, name: str) -> str:
 
 
 def chat_completion(config: dict, messages: list[dict[str, str]], timeout: int = 90) -> str:
+    if timeout <= 0:
+        raise ValueError("Provider timeout must be positive.")
     settings = config.get("provider", {})
     name = str(settings.get("name", "none")).lower()
     model = str(settings.get("model", "")).strip()
