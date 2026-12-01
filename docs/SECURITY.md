@@ -11,12 +11,12 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - The API gateway binds to loopback and requires a bearer token for chat requests.
 - Gateway request bodies and message counts are bounded, a total body-read deadline is enforced, concurrent client handlers are capped, and local storage errors return safe generic responses.
 - Terminal commands are passed as argument arrays, not through a shell, and require confirmation. They are disabled in Standard mode; Custom mode requires an explicit per-tool grant, while Full System mode enables the terminal command interface.
-- The emergency stop marker blocks new chat/API requests and the terminal runner monitors it to terminate an active command process group.
+- The persistent emergency STOP marker blocks new chat/API requests. The supervised terminal runner and shared managed-process runner monitor active child processes; on POSIX they start a new process session, send SIGTERM to the process group, then SIGKILL remaining group members after a grace period. On Windows they request tree termination with `taskkill /T /F`, with direct-child fallback.
 - Autonomous workspace tools are restricted to the configured workspace, enforce file-size limits, refuse overwrites, and never execute file contents.
 - Manual terminal commands use argv arrays without a shell, require terminal access and confirmation, and have a 300-second default timeout. Model-requested terminal commands use argv arrays without a shell, require terminal access, have a 60-second default timeout and bounded captured output, and always require high-risk approval.
 - ADB mobile interactions are limited to approved tap, restricted text, and allowlisted key events. The device must be authorized by Android; NotX does not bypass the OS sandbox. These interactions always require high-risk approval.
 - Manual and model-requested terminal execution reject non-finite or invalid timeouts; captured tool output is size-bounded.
-- Dependency installation validates its timeout and discards package-manager output instead of buffering unbounded logs in memory.
+- Dependency installation validates its timeout and runs package-manager commands through the shared STOP-aware process supervisor without buffering package-manager output.
 - Model tool calls are handled only by the bounded agent loop. Tool names, argument shapes, access grants, approval risk, emergency-stop state, and output limits are checked before execution.
 - SOUL.md is identity guidance only and cannot grant permissions or override the emergency stop.
 - Routine-action approval defaults to Always Ask. Always Approval skips routine low/medium-risk prompts only; high/critical actions always require an exact Approve response.
@@ -30,7 +30,7 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - The autonomous tool set is limited to workspace operations, explicitly approved argv-based terminal commands, environment/skill management, and limited ADB interactions; browser automation and broad computer/application control are not implemented.
 - The terminal runtime is an interactive foreground session, not a managed daemon/service yet.
 - Discord requires the operator to enable Message Content Intent in the Discord Developer Portal. Its bot token is stored in the private local config unless supplied through NOTX_DISCORD_TOKEN.
-- The stop marker blocks new NotX requests and the supervised terminal runner monitors active command process groups. It does not currently interrupt an in-progress package installation, Git skill clone, or ADB subprocess.
+- The shared managed-process runner is used for package installation, Git skill cloning, ADB device discovery and commands, and model-requested terminal subprocesses. A STOP detected while the direct child is running triggers process-tree termination and a non-success result (exit code 130); each caller raises an error rather than reporting the interrupted operation as successful. The manual terminal runner returns exit code 130 on STOP. POSIX descendants that ignore SIGTERM are escalated to SIGKILL. Windows tree termination relies on `taskkill /T /F`; no real Windows-runner verification is currently available, and the fallback may only terminate the direct child if `taskkill` is unavailable or fails. These guarantees apply while the supervised direct child remains active; this is not an OS-wide guarantee against detached or escaped descendants.
 - The API is local-only. TLS, remote authentication, rate limiting, and deployment hardening are not implemented.
 - Do not commit API keys, tokens, passwords, or private configuration.
 
