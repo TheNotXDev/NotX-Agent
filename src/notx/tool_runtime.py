@@ -163,7 +163,7 @@ def available_tools(config: dict | None = None) -> list[dict]:
         names = set(allowed) if isinstance(allowed, list) and all(isinstance(item, str) for item in allowed) else set()
         return [
             schema for schema in TOOL_SCHEMAS
-            if (("terminal" if schema["function"]["name"] == "run_terminal_command" else schema["function"]["name"]) in names)
+            if (("terminal" if schema["function"]["name"] == "run_terminal_command" else "mobile" if schema["function"]["name"] in ("list_android_devices", "android_device_info", "android_tap") else schema["function"]["name"]) in names)
         ]
     # Standard is intentionally read-only; inspection never changes the host.
     return [schema for schema in TOOL_SCHEMAS if schema["function"]["name"] in ("list_directory", "read_text_file", "inspect_environment", "list_installed_skills")]
