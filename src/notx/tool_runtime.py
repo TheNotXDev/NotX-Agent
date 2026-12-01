@@ -10,6 +10,10 @@ from .approvals import request_approval
 from .config import load_config
 from .safety import require_running
 
+
+def mobile_result(value: str) -> str:
+    return json.dumps({"result": value}, ensure_ascii=False)
+
 MAX_READ_BYTES = 200_000
 MAX_WRITE_CHARS = 100_000
 MAX_DIRECTORY_ENTRIES = 100
@@ -45,6 +49,71 @@ TOOL_SCHEMAS = [
             "name": "run_terminal_command",
             "description": "Run an argv command in the NotX workspace. Never use shell syntax. Requires terminal permission and explicit high-risk approval.",
             "parameters": {"type": "object", "properties": {"command": {"type": "array", "items": {"type": "string"}, "minItems": 1}}, "required": ["command"], "additionalProperties": False},
+        },
+    },
+
+    {
+        "type": "function",
+        "function": {
+            "name": "inspect_environment",
+            "description": "Inspect the current operating system, package manager, and availability of supported tools. Does not install or change anything.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "install_dependency",
+            "description": "Install one supported dependency (git, python, adb, curl, ffmpeg) using the detected package manager after operator approval.",
+            "parameters": {"type": "object", "properties": {"tool": {"type": "string", "enum": ["git", "python", "adb", "curl", "ffmpeg"]}}, "required": ["tool"], "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_installed_skills",
+            "description": "List installed local SKILL.md instruction packs. Skills are instructions and are never executed as code.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_installed_skill",
+            "description": "Read the SKILL.md content of one installed skill by its name.",
+            "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"], "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "install_github_skill",
+            "description": "Download one SKILL.md instruction pack from a public GitHub repository after operator approval. Repository code is not executed.",
+            "parameters": {"type": "object", "properties": {"repository_url": {"type": "string"}, "subdirectory": {"type": "string"}}, "required": ["repository_url"], "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_android_devices",
+            "description": "List Android devices already authorized through ADB. Requires the mobile permission.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "android_device_info",
+            "description": "Read basic model and Android version details from an authorized ADB device.",
+            "parameters": {"type": "object", "properties": {"serial": {"type": "string"}}, "required": ["serial"], "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "android_tap",
+            "description": "Tap coordinates on an authorized Android device. This is a high-risk action and always requires explicit approval.",
+            "parameters": {"type": "object", "properties": {"serial": {"type": "string"}, "x": {"type": "integer", "minimum": 0}, "y": {"type": "integer", "minimum": 0}}, "required": ["serial", "x", "y"], "additionalProperties": False},
         },
     },
 ]
@@ -91,13 +160,13 @@ def available_tools(config: dict | None = None) -> list[dict]:
     if mode == "full":
         return TOOL_SCHEMAS[:]
     if mode == "custom":
-        names = set(allowed) if isinstance(allowed, list) else set()
+        names = set(allowed) if isinstance(allowed, list) and all(isinstance(item, str) for item in allowed) else set()
         return [
             schema for schema in TOOL_SCHEMAS
             if (("terminal" if schema["function"]["name"] == "run_terminal_command" else schema["function"]["name"]) in names)
         ]
-    # Standard is intentionally read-only.
-    return [schema for schema in TOOL_SCHEMAS if schema["function"]["name"] in ("list_directory", "read_text_file")]
+    # Standard is intentionally read-only; inspection never changes the host.
+    return [schema for schema in TOOL_SCHEMAS if schema["function"]["name"] in ("list_directory", "read_text_file", "inspect_environment", "list_installed_skills")]
 
 
 def execute_tool(name: str, arguments: dict[str, Any]) -> str:
@@ -172,4 +241,49 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
                 pass
             raise
         return json.dumps({"created": str(path.relative_to(workspace_root()))})
+    
+    if name == "inspect_environment":
+        if arguments:
+            raise ValueError("inspect_environment takes no arguments.")
+        from .environment import detect_environment
+        return json.dumps(detect_environment(), ensure_ascii=False)
+    if name == "install_dependency":
+        if set(arguments) != {"tool"}:
+            raise ValueError("install_dependency requires only the tool argument.")
+        from .environment import install_dependency
+        return json.dumps(install_dependency(arguments["tool"]), ensure_ascii=False)
+    if name == "list_installed_skills":
+        if arguments:
+            raise ValueError("list_installed_skills takes no arguments.")
+        from .skills import list_skills
+        return json.dumps(list_skills(), ensure_ascii=False)
+    if name == "read_installed_skill":
+        if set(arguments) != {"name"} or not isinstance(arguments["name"], str):
+            raise ValueError("read_installed_skill requires a skill name.")
+        from .skills import SKILLS_DIR, inspect_skill
+        return inspect_skill(SKILLS_DIR / arguments["name"])["content"][:MAX_READ_BYTES]
+    if name == "install_github_skill":
+        if set(arguments) - {"repository_url", "subdirectory"} or not isinstance(arguments.get("repository_url"), str) or not isinstance(arguments.get("subdirectory", ""), str):
+            raise ValueError("install_github_skill requires a repository_url and optional subdirectory.")
+        if not request_approval("Download and install SKILL.md from " + arguments["repository_url"] + " (repository code is not executed)", "medium", config=config):
+            return json.dumps({"cancelled": True, "reason": "Approval not granted."})
+        from .skills import install_github_skill
+        target = install_github_skill(arguments["repository_url"], subdirectory=arguments.get("subdirectory", ""), approved=True)
+        return json.dumps({"installed": str(target)}, ensure_ascii=False)
+    if name == "list_android_devices":
+        if arguments:
+            raise ValueError("list_android_devices takes no arguments.")
+        from .mobile import list_devices
+        return json.dumps(list_devices(), ensure_ascii=False)
+    if name == "android_device_info":
+        if set(arguments) != {"serial"} or not isinstance(arguments["serial"], str):
+            raise ValueError("android_device_info requires a device serial.")
+        from .mobile import device_info
+        return json.dumps(device_info(arguments["serial"]), ensure_ascii=False)
+    if name == "android_tap":
+        if set(arguments) != {"serial", "x", "y"} or not isinstance(arguments["serial"], str):
+            raise ValueError("android_tap requires serial, x, and y.")
+        from .mobile import tap
+        return mobile_result(tap(arguments["serial"], arguments["x"], arguments["y"]))
+
     raise ValueError(f"Unknown tool: {name}")
