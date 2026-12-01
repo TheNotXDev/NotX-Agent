@@ -610,6 +610,41 @@ def test_tool_runtime_schemas_are_registered_and_used():
     assert all(get_tool(item["function"]["name"]) is not None for item in standard)
 
 
+
+def test_access_profiles_use_only_registered_provider_schemas():
+    from notx.tool_runtime import available_tools
+    from notx.tools import get_tool, list_schemas
+
+    registry = list_schemas()
+    registry_by_name = {item["function"]["name"]: item for item in registry}
+    profiles = [
+        {"access": {"mode": "standard"}},
+        {"access": {"mode": "custom", "allowed_tools": ["terminal", "mobile", "write_text_file"]}},
+        {"access": {"mode": "full"}},
+    ]
+    for config in profiles:
+        for schema in available_tools(config):
+            name = schema["function"]["name"]
+            assert name in registry_by_name
+            assert schema == registry_by_name[name]
+            assert get_tool(name) is not None
+
+
+def test_registry_confirmation_metadata_matches_high_risk_tool_set():
+    from notx.tool_runtime import TOOL_SCHEMAS
+    from notx.tools import get_tool
+
+    confirmation_required = {
+        "run_terminal_command", "write_text_file", "install_dependency",
+        "install_github_skill", "android_tap",
+    }
+    for schema in TOOL_SCHEMAS:
+        name = schema["function"]["name"]
+        tool = get_tool(name)
+        assert tool is not None
+        assert tool.requires_confirmation is (name in confirmation_required)
+
+
 def test_managed_process_returns_timeout_and_bounded_output(monkeypatch):
     import sys
     from notx import safety
