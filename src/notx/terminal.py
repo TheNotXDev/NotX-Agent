@@ -11,7 +11,7 @@ from .config import load_config
 from .safety import is_stopped, require_running
 
 
-def run_command(command: list[str], *, confirmed: bool = False) -> int:
+def run_command(command: list[str], *, confirmed: bool = False, timeout: float = 300) -> int:
     require_running()
     if not confirmed:
         raise PermissionError("Terminal commands require explicit operator confirmation.")
@@ -19,20 +19,27 @@ def run_command(command: list[str], *, confirmed: bool = False) -> int:
         not isinstance(part, str) for part in command
     ):
         raise ValueError("Command must be a list with a non-empty executable and string arguments.")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+        raise ValueError("Command timeout must be a positive number of seconds.")
     if not tool_is_allowed(load_config(), "terminal"):
         raise PermissionError("Terminal access is not authorized by the current access profile.")
     if is_stopped():
         raise RuntimeError("NotX is stopped; terminal execution is blocked.")
-    process = subprocess.Popen(command, start_new_session=False)
+    process = subprocess.Popen(command, start_new_session=(os.name == "posix"))
+    started = time.monotonic()
     try:
         while process.poll() is None:
             if is_stopped():
-                _terminate(process, process_group=False)
+                _terminate(process, process_group=(os.name == "posix"))
                 return 130
+            if time.monotonic() - started >= timeout:
+                _terminate(process, process_group=(os.name == "posix"))
+                print(f"Command timed out after {timeout:g} seconds.", file=__import__("sys").stderr)
+                return 124
             time.sleep(0.2)
         return int(process.returncode or 0)
     except KeyboardInterrupt:
-        _terminate(process, process_group=False)
+        _terminate(process, process_group=(os.name == "posix"))
         raise
 
 
