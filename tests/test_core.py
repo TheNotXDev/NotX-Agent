@@ -687,3 +687,37 @@ def test_provider_verification_uses_saved_configuration(monkeypatch):
     assert result["provider"] == "openai"
     assert captured["timeout"] == 20
     assert captured["messages"][0]["role"] == "user"
+
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="Windows process-tree termination only")
+def test_windows_managed_stop_terminates_descendant_process(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    import sys
+    from notx import safety
+
+    marker = tmp_path / "child.pid"
+    child_code = "import time; time.sleep(30)"
+    parent_code = (
+        "import subprocess,sys,time; "
+        "child=subprocess.Popen([sys.executable, '-c', sys.argv[1]]); "
+        "open(sys.argv[2], 'w').write(str(child.pid)); "
+        "time.sleep(30)"
+    )
+
+    def stopped():
+        return marker.exists()
+
+    monkeypatch.setattr(safety, "is_stopped", stopped)
+    result = safety.run_managed_process(
+        [sys.executable, "-c", parent_code, child_code, str(marker)],
+        timeout=15,
+    )
+    assert result["stopped"] is True
+    child_pid = marker.read_text(encoding="utf-8")
+    listing = subprocess.run(
+        ["tasklist", "/FI", f"PID eq {child_pid}"],
+        capture_output=True, text=True, check=False,
+    )
+    assert child_pid not in listing.stdout
