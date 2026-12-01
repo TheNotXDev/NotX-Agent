@@ -440,7 +440,7 @@ def test_github_skill_install_rejects_symlink_escape(tmp_path, monkeypatch):
 def test_approval_prompt_escapes_terminal_control_sequences():
     prompts = []
     approved = request_approval(
-        "Run command \\x1b[2J\\nFake approval",
+        "Run command \x1b[2J\nFake approval",
         "high",
         config={},
         ask=lambda prompt: prompts.append(prompt) or "Cancel",
