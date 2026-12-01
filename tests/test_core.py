@@ -584,3 +584,12 @@ def test_terminal_capture_requires_positive_integer_output_limit(monkeypatch):
     for limit in (0, -1, True, 1.5, "100"):
         with pytest.raises(ValueError, match="output limit"):
             terminal.run_command_capture(command, confirmed=True, max_output_bytes=limit)
+
+
+def test_dependency_installer_rejects_invalid_timeouts(monkeypatch):
+    from notx import environment
+
+    monkeypatch.setattr(environment, "require_running", lambda: None)
+    for timeout in (float("nan"), float("inf"), float("-inf"), True, "60", 0, -1):
+        with pytest.raises(ValueError, match="timeout"):
+            environment.install_dependency("git", timeout=timeout)
