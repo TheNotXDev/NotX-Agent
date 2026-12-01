@@ -162,8 +162,8 @@ def main(argv=None):
                         tools.append(args.allow_tool)
                 update_config(allow_tool)
             if args.revoke_tool:
-                if args.revoke_tool not in ("terminal", "list_directory", "read_text_file", "write_text_file"):
-                    print("Unknown tool. Available tools: terminal, list_directory, read_text_file, write_text_file",file=sys.stderr); return 2
+                if args.revoke_tool not in ("terminal", "mobile", "list_directory", "read_text_file", "write_text_file", "inspect_environment", "install_dependency", "list_installed_skills", "read_installed_skill", "install_github_skill"):
+                    print("Unknown tool. Available tools: terminal, mobile, list_directory, read_text_file, write_text_file, inspect_environment, install_dependency, list_installed_skills, read_installed_skill, install_github_skill",file=sys.stderr); return 2
                 def revoke_tool(current):
                     access = current.setdefault("access", {})
                     if not isinstance(access, dict):
