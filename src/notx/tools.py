@@ -1,4 +1,9 @@
-"""Central registry for the objective runtime's built-in tool schemas."""
+"""Schema registry for objective-runtime built-in tools.
+
+The registry owns provider-facing schemas and descriptive metadata. Tool execution
+remains explicitly dispatched by tool_runtime.execute_tool; this is not a
+handler-driven registry.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -7,6 +12,7 @@ from typing import Any, Callable
 
 @dataclass(frozen=True)
 class Tool:
+    """Provider schema plus descriptive confirmation metadata; not a handler."""
     name: str
     description: str
     requires_confirmation: bool
