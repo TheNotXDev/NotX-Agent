@@ -18,8 +18,6 @@ def test_read_installed_skill_rejects_path_traversal(monkeypatch, tmp_path):
 
 def test_read_installed_skill_rejects_symlink(tmp_path, monkeypatch):
     from notx import tool_runtime
-    from notx.skills import SKILL_NAME
-
     skills_dir = tmp_path / "skills"
     skills_dir.mkdir()
     outside = tmp_path / "outside"
