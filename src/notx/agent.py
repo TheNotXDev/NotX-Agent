@@ -69,7 +69,7 @@ MAX_TOOL_CALLS = 12
 MAX_TOOL_RESULT_CHARS = 200_000
 
 
-def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -> str:
+def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) -> str:
     """Run a bounded model/tool loop using only tools enabled by the access profile."""
     import json
     import time
@@ -174,3 +174,22 @@ def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -
             })
     log_event("objective.limited", component="agent", status="tool_round_limit", call_count=executed, round=MAX_TOOL_ROUNDS)
     raise RuntimeError("The agent reached the maximum tool round limit before completing the objective.")
+
+
+def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -> str:
+    """Run an objective and record failures without leaking request content."""
+    import time
+    from .audit import log_event
+
+    started = time.monotonic()
+    try:
+        return _run_objective(user_text, history)
+    except Exception as exc:
+        log_event(
+            "objective.failed",
+            component="agent",
+            status="error",
+            error_type=type(exc).__name__,
+            duration_ms=int((time.monotonic() - started) * 1000),
+        )
+        raise
