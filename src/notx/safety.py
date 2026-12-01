@@ -78,6 +78,11 @@ def _terminate_process_tree(process: subprocess.Popen) -> None:
                 os.killpg(process.pid, 0)
             except ProcessLookupError:
                 break
+            except PermissionError:
+                # macOS may deny signal-0 probes for a live process group even
+                # when the managed child was successfully signalled. Treat the
+                # group as still present and continue to the bounded SIGKILL.
+                pass
             time.sleep(0.05)
         else:
             try:
