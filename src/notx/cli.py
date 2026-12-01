@@ -29,11 +29,11 @@ def _parser():
     acc=sub.add_parser("acc",help="View or change access profile"); acc.add_argument("mode",nargs="?",choices=tuple(MODES)); acc.add_argument("--allow-tool"); acc.add_argument("--revoke-tool")
     model=sub.add_parser("model",help="View or configure an AI provider")
     model.add_argument("--provider",choices=BUILTIN_PROVIDERS); model.add_argument("--name",help="Model identifier")
-    model.add_argument("--base-url",default="")
+    model.add_argument("--base-url",default=""); model.add_argument("--verify",action="store_true",help="verify the configured provider and model with one small request")
     mem=sub.add_parser("memory",help="Manage local notes"); mem.add_argument("action",nargs="?",choices=("list","add","search","delete","clear"),default="list"); mem.add_argument("text",nargs="*")
     sub.add_parser("tools",help="List registered tools")
     approval=sub.add_parser("approval",help="Configure routine action approval policy"); approval.add_argument("mode",nargs="?",choices=("always-ask","always-approval"))
-    soul=sub.add_parser("soul",help="View the active SOUL.md identity file"); soul.add_argument("action",nargs="?",choices=("show","path"),default="show")
+    soul=sub.add_parser("soul",help="View the active SOUL.md identity file"); soul.add_argument("action",nargs="?",choices=("show","path","edit"),default="show")
     skills=sub.add_parser("skills",help="Manage local SKILL.md instruction packs"); skills.add_argument("action",nargs="?",choices=("list","inspect","install","remove"),default="list"); skills.add_argument("target",nargs="?"); skills.add_argument("--subdir",default="")
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
     sub.add_parser("run",aliases=["start","chat"],help="Run the persistent interactive NotX terminal agent")
@@ -57,6 +57,21 @@ def _setup():
         print("WARNING: Full System enables the terminal command interface. High-risk actions still require explicit approval.")
         if input("Enable Full System mode? [y/N] ").strip().lower() != "y":
             mode = "standard"
+
+    custom_tools = []
+    if mode == "custom":
+        supported_tools = (
+            "terminal", "mobile", "list_directory", "read_text_file",
+            "write_text_file", "inspect_environment", "install_dependency",
+            "list_installed_skills", "read_installed_skill", "install_github_skill",
+        )
+        print("Custom tools:", ", ".join(supported_tools))
+        requested = input("Allow tools (comma-separated; blank means no extra grants): ").strip()
+        custom_tools = sorted({item.strip() for item in requested.split(",") if item.strip()})
+        unknown = sorted(set(custom_tools) - set(supported_tools))
+        if unknown:
+            print("Unknown custom tool(s): " + ", ".join(unknown), file=sys.stderr)
+            return 2
 
     # Collect and validate every requested setting before changing saved state.
     provider_update = None
@@ -88,8 +103,7 @@ def _setup():
     def save_setup(current):
         access = current.setdefault("access", {})
         access["mode"] = mode
-        if mode != "custom":
-            access["allowed_tools"] = []
+        access["allowed_tools"] = custom_tools if mode == "custom" else []
         if provider_update is not None:
             current["provider"] = provider_update
 
@@ -181,7 +195,11 @@ def main(argv=None):
         if args.command=="model":
             if not args.provider:
                 cfg=load_config()["provider"]
-                print(f"Provider: {cfg.get('name') or 'none'}\nModel: {cfg.get('model') or 'not configured'}\nBase URL: {cfg.get('base_url') or 'default'}")
+                if args.verify:
+                    from .providers import verify_provider
+                    print(json.dumps(verify_provider(), indent=2))
+                    return 0
+                print(f"Provider: {cfg.get('name') or 'none'}\\nModel: {cfg.get('model') or 'not configured'}\\nBase URL: {cfg.get('base_url') or 'default'}")
                 return 0
             if not args.name: print("--name is required.",file=sys.stderr); return 2
             settings=validate_provider(args.provider,args.name,args.base_url)
@@ -190,7 +208,11 @@ def main(argv=None):
                 "name": settings.name, "model": settings.model,
                 "base_url": settings.base_url, "api_key": key or "",
             }}))
-            print(f"Saved {settings.name} provider settings for {settings.model}."); return 0
+            print(f"Saved {settings.name} provider settings for {settings.model}.")
+            if args.verify:
+                from .providers import verify_provider
+                print(json.dumps(verify_provider(), indent=2))
+            return 0
         if args.command=="memory":
             if args.action=="add":
                 note=" ".join(args.text).strip()
@@ -232,9 +254,31 @@ def main(argv=None):
             print("High- and critical-risk actions always require explicit approval.")
             return 0
         if args.command=="soul":
-            from .soul import read_soul, soul_path
-            if args.action == "path": print(soul_path())
-            else: print(_display_text(read_soul()) or "No SOUL.md found.")
+            from .soul import read_soul, soul_path, write_local_soul
+            if args.action == "path":
+                print(soul_path())
+            elif args.action == "edit":
+                print("Enter SOUL.md content. A line containing only . finishes editing; Ctrl+C cancels.")
+                lines = []
+                try:
+                    while True:
+                        line = input()
+                        if line == ".":
+                            break
+                        lines.append(line)
+                except (EOFError, KeyboardInterrupt):
+                    print("\\nSOUL edit cancelled; existing content was not changed.")
+                    return 1
+                content = "\\n".join(lines).strip()
+                if not content:
+                    print("SOUL content cannot be empty.", file=sys.stderr)
+                    return 2
+                if input("Save this SOUL.md to the local NotX configuration? [y/N] ").strip().lower() != "y":
+                    print("SOUL edit cancelled; existing content was not changed.")
+                    return 1
+                print("Saved local SOUL.md: " + str(write_local_soul(content)))
+            else:
+                print(_display_text(read_soul()) or "No SOUL.md found.")
             return 0
         if args.command=="skills":
             from .skills import inspect_skill, install_github_skill, install_local_skill, list_skills, remove_skill
