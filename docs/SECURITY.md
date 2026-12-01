@@ -7,7 +7,7 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - Provider HTTP redirects are rejected and provider response bodies are not copied into user-facing errors.
 - Provider URLs reject embedded credentials and non-local plain HTTP endpoints.
 - Config and memory files use owner-only permissions where supported.
-- Config and memory updates use process-safe locks and atomic file replacement.
+- Config and memory updates use process-safe locks and atomic file replacement.\n- Objective and tool lifecycle events are written to a bounded local JSONL log with owner-only permissions where supported. Prompts, tool arguments, command text, tool output, and credentials are excluded from the event schema.
 - The API gateway binds to loopback and requires a bearer token for chat requests.
 - Gateway request bodies and message counts are bounded, a total body-read deadline is enforced, concurrent client handlers are capped, and local storage errors return safe generic responses.
 - Terminal commands are passed as argument arrays, not through a shell, and require confirmation. They are disabled in Standard mode; Custom mode requires an explicit per-tool grant, while Full System mode enables the terminal command interface.
