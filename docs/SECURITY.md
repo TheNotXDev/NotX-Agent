@@ -25,10 +25,10 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 
 ## Limitations
 - The Full System profile is a saved preference, not an OS permission escalation.
-- The autonomous tool set is limited to workspace operations and explicitly approved argv-based terminal commands; browser, mobile, and broad service integrations are not implemented.
+- The autonomous tool set is limited to workspace operations, explicitly approved argv-based terminal commands, environment/skill management, and limited ADB interactions; browser automation and broad computer/application control are not implemented.
 - The terminal runtime is an interactive foreground session, not a managed daemon/service yet.
 - Discord requires the operator to enable Message Content Intent in the Discord Developer Portal. Its bot token is stored in the private local config unless supplied through NOTX_DISCORD_TOKEN.
-- The stop marker blocks NotX requests but does not terminate unrelated child processes.
+- The stop marker blocks new NotX requests and the supervised terminal runner monitors active command process groups. It does not currently interrupt an in-progress package installation, Git skill clone, or ADB subprocess.
 - The API is local-only. TLS, remote authentication, rate limiting, and deployment hardening are not implemented.
 - Do not commit API keys, tokens, passwords, or private configuration.
 
