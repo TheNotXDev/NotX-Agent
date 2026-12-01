@@ -721,3 +721,46 @@ def test_windows_managed_stop_terminates_descendant_process(tmp_path, monkeypatc
         capture_output=True, text=True, check=False,
     )
     assert child_pid not in listing.stdout
+
+
+
+def test_dependency_installer_propagates_emergency_stop(monkeypatch):
+    from notx import environment
+
+    monkeypatch.setattr(environment, "require_running", lambda: None)
+    monkeypatch.setattr(environment, "detect_environment", lambda: {
+        "package_manager": "termux",
+        "available": {"git": False},
+    })
+    monkeypatch.setattr(environment, "request_approval", lambda *args, **kwargs: True)
+    monkeypatch.setattr(environment, "load_config", lambda: {})
+    monkeypatch.setattr(environment, "run_managed_process", lambda *args, **kwargs: {
+        "stopped": True, "timed_out": False, "exit_code": 130,
+    })
+    with pytest.raises(RuntimeError, match="emergency STOP"):
+        environment.install_dependency("git")
+
+
+def test_github_skill_download_propagates_emergency_stop(monkeypatch):
+    from notx import skills
+
+    monkeypatch.setattr(skills, "require_running", lambda: None)
+    monkeypatch.setattr(skills, "run_managed_process", lambda *args, **kwargs: {
+        "stopped": True, "timed_out": False, "exit_code": 130,
+    })
+    with pytest.raises(RuntimeError, match="emergency STOP"):
+        skills.install_github_skill(
+            "https://github.com/example/example-skill",
+            approved=True,
+        )
+
+
+def test_adb_runner_propagates_emergency_stop(monkeypatch):
+    from notx import mobile
+
+    monkeypatch.setattr(mobile, "require_running", lambda: None)
+    monkeypatch.setattr(mobile, "run_managed_process", lambda *args, **kwargs: {
+        "stopped": True, "timed_out": False, "exit_code": 130,
+    })
+    with pytest.raises(RuntimeError, match="emergency STOP"):
+        mobile._run(["adb", "devices"])
