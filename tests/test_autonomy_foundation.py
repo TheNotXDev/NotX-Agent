@@ -132,17 +132,16 @@ def test_terminal_runner_preserves_empty_argument(monkeypatch):
 
 
 def test_github_skill_install_clones_without_executing_repo_code(tmp_path, monkeypatch):
-    from types import SimpleNamespace
     from notx import skills
     monkeypatch.setattr(skills, "SKILLS_DIR", tmp_path / "installed")
 
-    def fake_run(command, **kwargs):
+    def fake_managed_run(command, **kwargs):
         checkout = Path(command[-1])
         checkout.mkdir()
         (checkout / "SKILL.md").write_text("# Remote demo", encoding="utf-8")
-        return SimpleNamespace(returncode=0)
+        return {"exit_code": 0, "stopped": False, "timed_out": False}
 
-    monkeypatch.setattr(skills.subprocess, "run", fake_run)
+    monkeypatch.setattr(skills, "run_managed_process", fake_managed_run)
     installed = skills.install_github_skill(
         "https://github.com/example/demo", approved=True
     )
@@ -203,7 +202,6 @@ def test_approval_natural_language_refusal_cancels():
 
 
 def test_dependency_install_runs_only_after_approval(monkeypatch):
-    from types import SimpleNamespace
     from notx import environment
     states = [
         {"package_manager": "termux", "available": {"git": False}},
@@ -213,7 +211,7 @@ def test_dependency_install_runs_only_after_approval(monkeypatch):
     monkeypatch.setattr(environment, "load_config", lambda: {})
     monkeypatch.setattr(environment, "request_approval", lambda *a, **k: True)
     commands = []
-    monkeypatch.setattr(environment.subprocess, "run", lambda command, **kwargs: commands.append(command) or SimpleNamespace(returncode=0))
+    monkeypatch.setattr(environment, "run_managed_process", lambda command, **kwargs: commands.append(command) or {"exit_code": 0, "stopped": False, "timed_out": False})
     result = environment.install_dependency("git")
     assert result["installed"]
     assert commands == [["pkg", "install", "-y", "git"]]
@@ -418,16 +416,16 @@ def test_github_skill_install_rejects_symlink_escape(tmp_path, monkeypatch):
     outside.mkdir()
     (outside / "SKILL.md").write_text("# outside", encoding="utf-8")
 
-    def fake_run(command, **kwargs):
+    def fake_managed_run(command, **kwargs):
         checkout = Path(command[-1])
         checkout.mkdir()
         try:
             (checkout / "escape").symlink_to(outside, target_is_directory=True)
         except OSError:
             pytest.skip("Symlink creation is unavailable on this Windows runner.")
-        return SimpleNamespace(returncode=0)
+        return {"exit_code": 0, "stopped": False, "timed_out": False}
 
-    monkeypatch.setattr(skills.subprocess, "run", fake_run)
+    monkeypatch.setattr(skills, "run_managed_process", fake_managed_run)
     with pytest.raises(ValueError, match="symbolic links"):
         skills.install_github_skill(
             "https://github.com/example/demo",
