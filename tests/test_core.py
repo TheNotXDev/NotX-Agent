@@ -559,3 +559,28 @@ def test_terminal_runner_enforces_timeout(monkeypatch):
         timeout=0.1,
     )
     assert result == 124
+
+
+def test_terminal_rejects_non_finite_or_invalid_timeouts(monkeypatch):
+    import math
+    import sys
+    from notx import terminal
+
+    monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    command = [sys.executable, "-c", "print('ok')"]
+    for timeout in (float("nan"), float("inf"), float("-inf"), True, "5", 0, -1):
+        with pytest.raises(ValueError, match="timeout"):
+            terminal.run_command(command, confirmed=True, timeout=timeout)
+        with pytest.raises(ValueError, match="timeout"):
+            terminal.run_command_capture(command, confirmed=True, timeout=timeout)
+
+
+def test_terminal_capture_requires_positive_integer_output_limit(monkeypatch):
+    import sys
+    from notx import terminal
+
+    monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    command = [sys.executable, "-c", "print('ok')"]
+    for limit in (0, -1, True, 1.5, "100"):
+        with pytest.raises(ValueError, match="output limit"):
+            terminal.run_command_capture(command, confirmed=True, max_output_bytes=limit)
