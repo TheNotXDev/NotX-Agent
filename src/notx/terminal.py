@@ -10,7 +10,7 @@ import time
 
 from .access import tool_is_allowed
 from .config import load_config
-from .safety import is_stopped, require_running
+from .safety import _terminate_process_tree, is_stopped, require_running
 
 
 def run_command(command: list[str], *, confirmed: bool = False, timeout: float = 300) -> int:
@@ -46,25 +46,8 @@ def run_command(command: list[str], *, confirmed: bool = False, timeout: float =
 
 
 def _terminate(process: subprocess.Popen, *, process_group: bool = True) -> None:
-    try:
-        if process_group and os.name == "posix":
-            os.killpg(process.pid, signal.SIGTERM)
-        else:
-            process.terminate()
-    except ProcessLookupError:
-        return
-    try:
-        process.wait(timeout=3)
-    except subprocess.TimeoutExpired:
-        try:
-            if os.name == "posix":
-                os.killpg(process.pid, signal.SIGKILL)
-            else:
-                process.kill()
-        except ProcessLookupError:
-            pass
-        process.wait()
-
+    """Terminate the command process tree on POSIX and Windows."""
+    _terminate_process_tree(process)
 
 def run_command_capture(
     command: list[str],
