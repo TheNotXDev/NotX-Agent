@@ -276,3 +276,22 @@ def chat_completion_turn(
     if content is not None and not isinstance(content, str):
         raise RuntimeError("Provider returned an unsupported assistant content format.")
     return {"content": (content or "").strip(), "tool_calls": calls}
+
+
+
+def verify_provider(config: dict | None = None) -> dict[str, str]:
+    """Make one small, explicit connectivity/model check using saved settings."""
+    if config is None:
+        from .config import load_config
+        config = load_config()
+    settings = config.get("provider", {}) if isinstance(config, dict) else {}
+    name = str(settings.get("name", "none")).lower()
+    model = str(settings.get("model", "")).strip()
+    if name == "none" or not model:
+        raise RuntimeError("No AI provider is configured. Configure one with: notx model --provider PROVIDER --name MODEL")
+    reply = chat_completion(
+        config,
+        [{"role": "user", "content": "Reply with exactly: NotX provider connection verified."}],
+        timeout=20,
+    )
+    return {"provider": name, "model": model, "response": reply[:500], "status": "verified"}
