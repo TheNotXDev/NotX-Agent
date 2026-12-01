@@ -1,6 +1,8 @@
 """Regression tests for objective-loop environment, skill, mobile, and recovery tools."""
 import json
 
+import pytest
+
 
 def _tool_names(config):
     from notx.tool_runtime import available_tools
