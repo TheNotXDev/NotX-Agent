@@ -643,3 +643,47 @@ def test_managed_process_honors_emergency_stop(monkeypatch):
     )
     assert result["stopped"] is True
     assert result["exit_code"] == 130
+
+
+
+def test_custom_setup_collects_and_persists_explicit_tool_grants(tmp_path, monkeypatch):
+    from notx import cli
+    from notx.config import load_config
+    monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(cli, "CONFIG_FILE", tmp_path / "config.json")
+    answers = iter(["custom", "read_text_file, terminal", "n"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(answers))
+    assert cli._setup() == 0
+    config = load_config()
+    assert config["access"]["mode"] == "custom"
+    assert config["access"]["allowed_tools"] == ["read_text_file", "terminal"]
+
+
+def test_soul_cli_edit_saves_local_override(tmp_path, monkeypatch):
+    from notx import cli, soul
+    monkeypatch.setattr(soul, "CONFIG_DIR", tmp_path)
+    answers = iter(["Identity guidance", "Stay concise", ".", "y"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(answers))
+    assert cli.main(["soul", "edit"]) == 0
+    assert (tmp_path / "SOUL.md").read_text(encoding="utf-8") == "Identity guidance\\nStay concise\\n"
+
+
+def test_provider_verification_uses_saved_configuration(monkeypatch):
+    from notx import providers
+
+    captured = {}
+
+    def fake_completion(config, messages, timeout):
+        captured["config"] = config
+        captured["messages"] = messages
+        captured["timeout"] = timeout
+        return "NotX provider connection verified."
+
+    monkeypatch.setattr(providers, "chat_completion", fake_completion)
+    config = {"provider": {"name": "openai", "model": "test-model"}}
+    result = providers.verify_provider(config)
+    assert result["status"] == "verified"
+    assert result["provider"] == "openai"
+    assert captured["timeout"] == 20
+    assert captured["messages"][0]["role"] == "user"
