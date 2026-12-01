@@ -247,7 +247,7 @@ The repository includes [.env.example](.env.example) as a list of optional confi
 | `notx model` | Show provider settings |
 | `notx model --provider NAME --name MODEL` | Configure a provider |
 | `notx acc` | Show the access profile and allowed tools |
-| `notx acc standard|custom|full` | Change the access profile |
+| `notx acc MODE` (MODE: `standard`, `custom`, or `full`) | Change the access profile |
 | `notx memory add TEXT` | Save a local note |
 | `notx memory list` | List local notes |
 | `notx memory search TEXT` | Search local notes |
@@ -287,7 +287,7 @@ python -m compileall -q src
 pytest -q
 ```
 
-The GitHub Actions workflow in [\.github/workflows/tests.yml](.github/workflows/tests.yml) is configured to run compilation and pytest on Ubuntu with Python 3.11, 3.12, 3.13, and 3.14. This README describes the configured workflow; check the Actions tab for the latest run results.
+The GitHub Actions workflow in [.github/workflows/tests.yml](.github/workflows/tests.yml) is configured to run compilation and pytest on Ubuntu with Python 3.11, 3.12, 3.13, and 3.14. This README describes the configured workflow; check the Actions tab for the latest run results.
 
 ## Project documentation
 
