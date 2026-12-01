@@ -183,6 +183,7 @@ def test_install_dependency_skips_existing_tool(monkeypatch):
     assert result["already_available"]
 
 
+@pytest.mark.skipif(not hasattr(__import__("os"), "geteuid"), reason="Unix effective-UID check only")
 def test_install_dependency_requires_admin_without_invoking_sudo(monkeypatch):
     from notx import environment
     monkeypatch.setattr(environment, "detect_environment", lambda: {
