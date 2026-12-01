@@ -199,7 +199,7 @@ def main(argv=None):
                     from .providers import verify_provider
                     print(json.dumps(verify_provider(), indent=2))
                     return 0
-                print(f"Provider: {cfg.get('name') or 'none'}\\nModel: {cfg.get('model') or 'not configured'}\\nBase URL: {cfg.get('base_url') or 'default'}")
+                print(f"Provider: {cfg.get('name') or 'none'}\nModel: {cfg.get('model') or 'not configured'}\nBase URL: {cfg.get('base_url') or 'default'}")
                 return 0
             if not args.name: print("--name is required.",file=sys.stderr); return 2
             settings=validate_provider(args.provider,args.name,args.base_url)
@@ -267,9 +267,9 @@ def main(argv=None):
                             break
                         lines.append(line)
                 except (EOFError, KeyboardInterrupt):
-                    print("\\nSOUL edit cancelled; existing content was not changed.")
+                    print("\nSOUL edit cancelled; existing content was not changed.")
                     return 1
-                content = "\\n".join(lines).strip()
+                content = "\n".join(lines).strip()
                 if not content:
                     print("SOUL content cannot be empty.", file=sys.stderr)
                     return 2
