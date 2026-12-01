@@ -1,6 +1,7 @@
 """Host environment inspection and allowlisted dependency installation."""
 from __future__ import annotations
 
+import math
 import os
 import platform
 import shutil
@@ -52,6 +53,8 @@ def detect_environment() -> dict:
 def install_dependency(name: str, *, timeout: int = 600) -> dict:
     """Install one allowlisted package, after approval and without shell/sudo."""
     require_running()
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("Installation timeout must be a finite positive number of seconds.")
     if name not in TOOLS:
         raise ValueError("Unsupported dependency. Choose: " + ", ".join(TOOLS))
     info = detect_environment()
@@ -90,8 +93,8 @@ def install_dependency(name: str, *, timeout: int = 600) -> dict:
         result = subprocess.run(
             command,
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             text=True,
             timeout=timeout,
             check=False,
