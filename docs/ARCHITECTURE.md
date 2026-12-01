@@ -35,13 +35,13 @@
 | `mobile.py` | Restricted ADB device inspection and interaction |
 | `terminal.py` | Confirmed terminal execution with stop monitoring |
 | `tools.py` | Explicit tool registry foundation |
-| `doctor.py` | Local environment diagnostics |
+| `doctor.py` | Local environment diagnostics |\n| `audit.py` | Best-effort, privacy-conscious JSONL event logging |
 
 ## Data locations
 
 - Configuration: `~/.notx/config.json`
 - Memory: `~/.notx/memory.json`
-- Emergency stop: `~/.notx/STOP`
+- Emergency stop: `~/.notx/STOP`\n- Event log: `~/.notx/logs/events.jsonl` (rotates to one bounded backup)
 
 Set `NOTX_HOME` before starting NotX to use a different data directory. Keep this directory private and backed up securely.
 
