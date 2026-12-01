@@ -149,7 +149,7 @@ def main(argv=None):
             if args.allow_tool:
                 if current_access_mode()!="custom":
                     print("Switch to Custom access first: notx acc custom",file=sys.stderr); return 2
-                if args.allow_tool not in ("terminal", "mobile", "list_directory", "read_text_file", "write_text_file"):
+                if args.allow_tool not in ("terminal", "mobile", "list_directory", "read_text_file", "write_text_file", "inspect_environment", "install_dependency", "list_installed_skills", "read_installed_skill", "install_github_skill"):
                     print("Unknown tool. Available tools: terminal, mobile, list_directory, read_text_file, write_text_file",file=sys.stderr); return 2
                 def allow_tool(current):
                     access = current.setdefault("access", {})
