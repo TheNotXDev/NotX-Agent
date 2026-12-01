@@ -32,9 +32,8 @@
 | `gateway.py` | Authenticated localhost HTTP API with total body-read deadline and bounded concurrency |
 | `discord_bot.py` | Optional allowlisted Discord chat interface |
 | `telegram_bot.py` | Optional allowlisted Telegram chat interface |
-| `mobile.py` | Restricted ADB device inspection and interaction |
 | `terminal.py` | Confirmed terminal execution with stop monitoring |
-| `tools.py` | Explicit tool registry foundation |
+| `tools.py` | Provider-facing tool schema and metadata registry |
 | `doctor.py` | Local environment diagnostics |\n| `audit.py` | Best-effort, privacy-conscious JSONL event logging |
 
 ## Data locations
