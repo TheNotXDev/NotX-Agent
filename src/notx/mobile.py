@@ -3,12 +3,11 @@ from __future__ import annotations
 
 import re
 import shutil
-import subprocess
 
 from .access import tool_is_allowed
 from .approvals import request_approval
 from .config import load_config
-from .safety import require_running
+from .safety import require_running, run_managed_process
 
 SERIAL_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 SAFE_TEXT_RE = re.compile(r"^[A-Za-z0-9._@+ -]{1,200}$")
@@ -38,24 +37,21 @@ def _authorized() -> dict:
 def list_devices() -> list[dict[str, str]]:
     _authorized()
     try:
-        result = subprocess.run(
-            [_adb_path(), "devices"],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, timeout=15, check=False,
-        )
-    except subprocess.TimeoutExpired:
-        raise RuntimeError("ADB device discovery timed out.") from None
+        result = run_managed_process([_adb_path(), "devices"], timeout=15, capture_output=True, max_output_bytes=20_000)
     except OSError:
         raise RuntimeError("ADB could not be started. Check the installation and PATH.") from None
-    if result.returncode:
+    if result["stopped"]:
+        raise RuntimeError("ADB device discovery was terminated by the NotX emergency STOP.")
+    if result["timed_out"]:
+        raise RuntimeError("ADB device discovery timed out.")
+    if result["exit_code"]:
         raise RuntimeError("ADB could not list devices.")
     devices = []
-    for line in result.stdout.splitlines()[1:]:
+    for line in result["output"].splitlines()[1:]:
         parts = line.strip().split()
         if len(parts) >= 2:
             devices.append({"serial": parts[0], "state": parts[1]})
     return devices
-
 
 def _device(serial: str) -> str:
     if not isinstance(serial, str) or not SERIAL_RE.fullmatch(serial):
@@ -70,18 +66,16 @@ def _device(serial: str) -> str:
 def _run(command: list[str], timeout: int = 20) -> str:
     require_running()
     try:
-        result = subprocess.run(
-            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, text=True, timeout=timeout, check=False,
-        )
-    except subprocess.TimeoutExpired:
-        raise RuntimeError("ADB command timed out.") from None
+        result = run_managed_process(command, timeout=timeout, capture_output=True, max_output_bytes=20_000)
     except OSError:
         raise RuntimeError("ADB could not be started. Check the installation and PATH.") from None
-    if result.returncode:
+    if result["stopped"]:
+        raise RuntimeError("ADB command was terminated by the NotX emergency STOP.")
+    if result["timed_out"]:
+        raise RuntimeError("ADB command timed out.")
+    if result["exit_code"]:
         raise RuntimeError("ADB command failed. Check device connection and Android debugging permissions.")
-    return result.stdout[:20_000]
-
+    return result["output"]
 
 def device_info(serial: str) -> dict[str, str]:
     _authorized()
