@@ -222,12 +222,12 @@ def test_gateway_forwards_previous_chat_history(monkeypatch):
     monkeypatch.setattr(gateway, "load_config", lambda: {"gateway": {"api_token": "test-token"}})
     monkeypatch.setattr(gateway, "require_running", lambda: None)
 
-    def fake_respond(text, history):
+    def fake_objective(text, history):
         captured["text"] = text
         captured["history"] = history
         return "reply"
 
-    monkeypatch.setattr(gateway, "respond", fake_respond)
+    monkeypatch.setattr(gateway, "run_objective", fake_objective)
     server = ThreadingHTTPServer(("127.0.0.1", 0), gateway.Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -593,3 +593,53 @@ def test_dependency_installer_rejects_invalid_timeouts(monkeypatch):
     for timeout in (float("nan"), float("inf"), float("-inf"), True, "60", 0, -1):
         with pytest.raises(ValueError, match="timeout"):
             environment.install_dependency("git", timeout=timeout)
+
+
+
+def test_tool_runtime_schemas_are_registered_and_used():
+    from notx.tool_runtime import TOOL_SCHEMAS, available_tools
+    from notx.tools import get_tool, list_schemas
+
+    registered = list_schemas()
+    assert [item["function"]["name"] for item in registered] == [
+        item["function"]["name"] for item in TOOL_SCHEMAS
+    ]
+    for schema in TOOL_SCHEMAS:
+        assert get_tool(schema["function"]["name"]) is not None
+    standard = available_tools({"access": {"mode": "standard"}})
+    assert all(get_tool(item["function"]["name"]) is not None for item in standard)
+
+
+def test_managed_process_returns_timeout_and_bounded_output(monkeypatch):
+    import sys
+    from notx import safety
+
+    monkeypatch.setattr(safety, "is_stopped", lambda: False)
+    result = safety.run_managed_process(
+        [sys.executable, "-c", "print('x' * 1000)"],
+        timeout=5,
+        capture_output=True,
+        max_output_bytes=32,
+    )
+    assert result["exit_code"] == 0
+    assert result["truncated"] is True
+    assert len(result["output"].encode("utf-8")) == 32
+
+
+def test_managed_process_honors_emergency_stop(monkeypatch):
+    import sys
+    from notx import safety
+
+    checks = {"count": 0}
+
+    def stop_after_start():
+        checks["count"] += 1
+        return checks["count"] >= 2
+
+    monkeypatch.setattr(safety, "is_stopped", stop_after_start)
+    result = safety.run_managed_process(
+        [sys.executable, "-c", "import time; time.sleep(10)"],
+        timeout=15,
+    )
+    assert result["stopped"] is True
+    assert result["exit_code"] == 130
