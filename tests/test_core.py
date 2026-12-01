@@ -867,3 +867,44 @@ def test_adb_runner_propagates_emergency_stop(monkeypatch):
     })
     with pytest.raises(RuntimeError, match="emergency STOP"):
         mobile._run(["adb", "devices"])
+
+
+def test_chat_response_is_not_returned_if_stop_activates_during_provider_call(monkeypatch):
+    from notx import agent
+
+    checks = {"count": 0}
+
+    def require_running():
+        checks["count"] += 1
+        if checks["count"] >= 3:
+            raise RuntimeError("NotX is stopped")
+
+    monkeypatch.setattr(agent, "require_running", require_running)
+    monkeypatch.setattr(agent, "load_config", lambda: {"memory": {"enabled": False}})
+    monkeypatch.setattr(agent, "list_notes", lambda limit: [])
+    monkeypatch.setattr(agent, "read_soul", lambda: "")
+    monkeypatch.setattr(agent, "chat_completion", lambda *args, **kwargs: "provider reply")
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        agent.respond("hello")
+
+
+def test_objective_text_only_response_is_not_success_after_stop(monkeypatch):
+    from notx import agent, tool_runtime
+
+    checks = {"count": 0}
+
+    def require_running():
+        checks["count"] += 1
+        if checks["count"] >= 3:
+            raise RuntimeError("NotX is stopped")
+
+    monkeypatch.setattr(agent, "require_running", require_running)
+    monkeypatch.setattr(agent, "load_config", lambda: {"memory": {"enabled": False}, "access": {"mode": "standard"}})
+    monkeypatch.setattr(agent, "list_notes", lambda limit: [])
+    monkeypatch.setattr(agent, "read_soul", lambda: "")
+    monkeypatch.setattr(tool_runtime, "available_tools", lambda config: [])
+    monkeypatch.setattr(agent, "chat_completion", lambda *args, **kwargs: "provider reply")
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        agent.run_objective("hello")
