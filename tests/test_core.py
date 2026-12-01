@@ -876,7 +876,7 @@ def test_chat_response_is_not_returned_if_stop_activates_during_provider_call(mo
 
     def require_running():
         checks["count"] += 1
-        if checks["count"] >= 3:
+        if checks["count"] >= 2:
             raise RuntimeError("NotX is stopped")
 
     monkeypatch.setattr(agent, "require_running", require_running)
