@@ -72,6 +72,9 @@ MAX_TOOL_RESULT_CHARS = 200_000
 def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -> str:
     """Run a bounded model/tool loop using only tools enabled by the access profile."""
     import json
+    import time
+    from .audit import log_event
+
     require_running()
     if not isinstance(user_text, str) or not user_text.strip():
         raise ValueError("Message cannot be empty.")
@@ -80,6 +83,8 @@ def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -
     from .tool_runtime import available_tools, execute_tool
     from .providers import chat_completion_turn
 
+    started = time.monotonic()
+    log_event("objective.started", component="agent", status="running")
     config = load_config()
     notes = list_notes(limit=12) if config.get("memory", {}).get("enabled", True) else []
     context = "\n".join("- " + note["text"][:2_000] for note in notes)
@@ -111,9 +116,11 @@ def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -
     tools = available_tools(config)
     if not tools:
         require_running()
-        return chat_completion(config, messages)
+        answer = chat_completion(config, messages)
+        log_event("objective.completed", component="agent", status="text_only", duration_ms=int((time.monotonic() - started) * 1000), call_count=0)
+        return answer
     executed = 0
-    for _ in range(MAX_TOOL_ROUNDS):
+    for round_number in range(1, MAX_TOOL_ROUNDS + 1):
         require_running()
         turn = chat_completion_turn(config, messages, tools)
         calls = turn.get("tool_calls", [])
@@ -121,6 +128,7 @@ def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -
             answer = turn.get("content", "")
             if not answer:
                 raise RuntimeError("The provider returned neither text nor a tool call.")
+            log_event("objective.completed", component="agent", status="completed", duration_ms=int((time.monotonic() - started) * 1000), call_count=executed, round=round_number)
             return answer
         assistant_calls = []
         for call in calls:
@@ -143,11 +151,14 @@ def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -
             require_running()
             executed += 1
             if executed > MAX_TOOL_CALLS:
+                log_event("objective.limited", component="agent", status="tool_call_limit", call_count=executed)
                 raise RuntimeError("The agent reached the maximum tool-call limit for this request.")
+            tool_name = str(call.get("name", ""))
             try:
-                result = execute_tool(call.get("name", ""), call.get("arguments"))
+                result = execute_tool(tool_name, call.get("arguments"))
                 if not isinstance(result, str):
                     raise TypeError("Tool returned a non-text result.")
+                log_event("tool.completed", component="tool_runtime", tool_name=tool_name, status="success", round=round_number)
             except Exception as exc:
                 # Convert tool failures into model-visible feedback so the agent can
                 # recover safely instead of abandoning the entire objective loop.
@@ -155,9 +166,11 @@ def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -
                     {"error": f"{type(exc).__name__}: {exc}"},
                     ensure_ascii=False,
                 )
+                log_event("tool.failed", component="tool_runtime", tool_name=tool_name, status="error", error_type=type(exc).__name__, round=round_number)
             messages.append({
                 "role": "tool",
                 "tool_call_id": str(call.get("id", "")),
                 "content": result[:MAX_TOOL_RESULT_CHARS],
             })
+    log_event("objective.limited", component="agent", status="tool_round_limit", call_count=executed, round=MAX_TOOL_ROUNDS)
     raise RuntimeError("The agent reached the maximum tool round limit before completing the objective.")
