@@ -60,8 +60,9 @@ def respond(user_text: str, history: list[dict[str, str]] | None = None) -> str:
         total_chars -= len(removed["content"])
     messages.extend(valid_history)
     messages.append({"role": "user", "content": user_text})
+    answer = chat_completion(config, messages)
     require_running()
-    return chat_completion(config, messages)
+    return answer
 
 
 MAX_TOOL_ROUNDS = 6
@@ -117,12 +118,14 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
     if not tools:
         require_running()
         answer = chat_completion(config, messages)
+        require_running()
         log_event("objective.completed", component="agent", status="text_only", duration_ms=int((time.monotonic() - started) * 1000), call_count=0)
         return answer
     executed = 0
     for round_number in range(1, MAX_TOOL_ROUNDS + 1):
         require_running()
         turn = chat_completion_turn(config, messages, tools)
+        require_running()
         calls = turn.get("tool_calls", [])
         if not calls:
             answer = turn.get("content", "")
