@@ -908,3 +908,24 @@ def test_objective_text_only_response_is_not_success_after_stop(monkeypatch):
 
     with pytest.raises(RuntimeError, match="stopped"):
         agent.run_objective("hello")
+
+
+def test_objective_tool_turn_is_not_accepted_after_stop(monkeypatch):
+    from notx import agent, providers, tool_runtime
+
+    checks = {"count": 0}
+
+    def require_running():
+        checks["count"] += 1
+        if checks["count"] >= 3:
+            raise RuntimeError("NotX is stopped")
+
+    monkeypatch.setattr(agent, "require_running", require_running)
+    monkeypatch.setattr(agent, "load_config", lambda: {"memory": {"enabled": False}, "access": {"mode": "full"}})
+    monkeypatch.setattr(agent, "list_notes", lambda limit: [])
+    monkeypatch.setattr(agent, "read_soul", lambda: "")
+    monkeypatch.setattr(tool_runtime, "available_tools", lambda config: [{"type": "function", "function": {"name": "read_text_file"}}])
+    monkeypatch.setattr(providers, "chat_completion_turn", lambda *args, **kwargs: {"content": "completed", "tool_calls": []})
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        agent.run_objective("hello")
