@@ -117,6 +117,7 @@ def test_custom_access_can_allow_terminal_with_confirmation(monkeypatch):
     monkeypatch.setattr("notx.access.load_config", lambda: cfg)
     monkeypatch.setattr(cli, "require_running", lambda: None)
     monkeypatch.setattr("builtins.input", lambda _: "n")
+    monkeypatch.setattr("notx.approvals._readline_timeout", lambda _: "n")
     assert cli.main(["terminal", "--", "echo", "hello"]) == 1
 
 
