@@ -34,13 +34,15 @@
 | `telegram_bot.py` | Optional allowlisted Telegram chat interface |
 | `terminal.py` | Confirmed terminal execution with stop monitoring |
 | `tools.py` | Provider-facing tool schema and metadata registry |
-| `doctor.py` | Local environment diagnostics |\n| `audit.py` | Best-effort, privacy-conscious JSONL event logging |
+| `doctor.py` | Local environment diagnostics |
+| `audit.py` | Best-effort, privacy-conscious JSONL event logging |
 
 ## Data locations
 
 - Configuration: `~/.notx/config.json`
 - Memory: `~/.notx/memory.json`
-- Emergency stop: `~/.notx/STOP`\n- Event log: `~/.notx/logs/events.jsonl` (rotates to one bounded backup)
+- Emergency stop: `~/.notx/STOP`
+- Event log: `~/.notx/logs/events.jsonl` (rotates to one bounded backup)
 
 Set `NOTX_HOME` before starting NotX to use a different data directory. Keep this directory private and backed up securely.
 
