@@ -118,8 +118,9 @@ TOOL_SCHEMAS = [
     },
 ]
 
-# Register provider-facing schemas once. Permission filtering and execution
-# consult this registry so advertised and executable tools cannot drift.
+# Register provider-facing schemas once. All access profiles filter this registry.
+# Execution remains explicitly dispatched in execute_tool(); this is not a
+# handler-driven registry. Approval checks remain in the individual handlers.
 from .tools import get_tool, list_schemas, register_schema
 
 for _schema in TOOL_SCHEMAS:
@@ -180,7 +181,8 @@ def available_tools(config: dict | None = None) -> list[dict]:
             if (("terminal" if schema["function"]["name"] == "run_terminal_command" else "mobile" if schema["function"]["name"] in ("list_android_devices", "android_device_info", "android_tap") else schema["function"]["name"]) in names)
         ]
     # Standard is intentionally read-only; inspection never changes the host.
-    return [schema for schema in TOOL_SCHEMAS if schema["function"]["name"] in ("list_directory", "read_text_file", "inspect_environment", "list_installed_skills")]
+    read_only = {"list_directory", "read_text_file", "inspect_environment", "list_installed_skills"}
+    return [schema for schema in list_schemas() if schema["function"]["name"] in read_only]
 
 
 def execute_tool(name: str, arguments: dict[str, Any]) -> str:
