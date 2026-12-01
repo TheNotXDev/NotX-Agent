@@ -544,3 +544,18 @@ def test_custom_access_can_revoke_mobile_permission(monkeypatch):
     monkeypatch.setattr(cli, "update_config", lambda mutator: mutator(config))
     assert cli.main(["acc", "--revoke-tool", "mobile"]) == 0
     assert config["access"]["allowed_tools"] == ["terminal"]
+
+
+
+def test_terminal_runner_enforces_timeout(monkeypatch):
+    import sys
+    from notx import terminal
+    monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(terminal, "is_stopped", lambda: False)
+    monkeypatch.setattr(terminal, "require_running", lambda: None)
+    result = terminal.run_command(
+        [sys.executable, "-c", "import time; time.sleep(2)"],
+        confirmed=True,
+        timeout=0.1,
+    )
+    assert result == 124
