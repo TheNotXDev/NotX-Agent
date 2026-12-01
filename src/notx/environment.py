@@ -9,7 +9,7 @@ import subprocess
 
 from .approvals import request_approval
 from .config import load_config
-from .safety import require_running
+from .safety import require_running, run_managed_process
 
 TOOLS = ("git", "python", "adb", "curl", "ffmpeg")
 PACKAGE_NAMES = {
@@ -89,21 +89,14 @@ def install_dependency(name: str, *, timeout: int = 600) -> dict:
     ):
         return {"installed": False, "cancelled": True, "tool": name, "detail": "Operator cancelled or approval timed out."}
     require_running()
-    try:
-        result = subprocess.run(
-            command,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        raise RuntimeError(f"Installation of {name} timed out after {timeout} seconds.") from None
-    if result.returncode:
+    result = run_managed_process(command, timeout=timeout)
+    if result["stopped"]:
+        raise RuntimeError("Installation was terminated by the NotX emergency STOP.")
+    if result["timed_out"]:
+        raise RuntimeError(f"Installation of {name} timed out after {timeout} seconds.")
+    if result["exit_code"]:
         # Avoid dumping arbitrary package-manager output into chat; callers can inspect the local terminal.
-        raise RuntimeError(f"Package manager failed to install {name} (exit code {result.returncode}).")
+        raise RuntimeError(f"Package manager failed to install {name} (exit code {result["exit_code"]}).")
     refreshed = detect_environment()
     if not refreshed["available"].get(name):
         raise RuntimeError(f"Package manager completed, but {name} is still not detectable on PATH.")
