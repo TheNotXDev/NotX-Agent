@@ -1,6 +1,7 @@
 """Persistent emergency stop state controlled by the operator."""
 from __future__ import annotations
 
+import math
 import os
 import signal
 import subprocess
@@ -107,9 +108,9 @@ def run_managed_process(
     max_output_bytes: int = 200_000,
 ) -> dict:
     """Run an argv subprocess with STOP/timeout monitoring and bounded capture."""
-    if not isinstance(command, list) or not command or any(not isinstance(part, str) for part in command):
+    if not isinstance(command, list) or not command or not isinstance(command[0], str) or not command[0] or any(not isinstance(part, str) for part in command):
         raise ValueError("A non-empty argv command is required.")
-    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or timeout <= 0:
+    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("Process timeout must be a positive number of seconds.")
     if not isinstance(max_output_bytes, int) or isinstance(max_output_bytes, bool) or max_output_bytes <= 0:
         raise ValueError("Process output limit must be a positive integer.")
