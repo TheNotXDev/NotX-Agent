@@ -152,7 +152,7 @@ def install_github_skill(
         try:
             resolved_source.relative_to(checkout.resolve())
         except ValueError:
-            raise ValueError("Skill subdirectory cannot escape the cloned repository.") from None
+            raise ValueError("Skill subdirectory cannot escape the cloned repository; symbolic links are not allowed.") from None
         cursor = checkout
         for part in Path(subdirectory).parts:
             cursor = cursor / part
