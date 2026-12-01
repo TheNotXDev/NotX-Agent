@@ -72,6 +72,6 @@ def list_tools() -> list[dict[str, object]]:
 def list_schemas() -> list[dict[str, Any]]:
     return [
         tool.schema
-        for tool in sorted(_REGISTRY.values(), key=lambda item: item.name)
+        for tool in _REGISTRY.values()
         if tool.schema is not None
     ]
