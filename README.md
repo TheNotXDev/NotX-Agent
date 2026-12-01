@@ -306,7 +306,7 @@ To exit the interactive chat, type `/exit`.
 - Keep Termux open while using the foreground NotX session.
 - Android may stop background processes because of battery optimization or memory pressure. A foreground terminal session is not a 24/7 service manager.
 - Do not run NotX as root. The Full System profile does not bypass Android's app sandbox or grant device-control permissions.
-- Android device automation, ADB workflows, and unrestricted phone control are not implemented in this build.
+- Limited ADB foundations are available for authorized-device discovery, basic device information, and explicitly approved taps, restricted text entry, and allowlisted key events when ADB is configured. Full app workflows, screenshots, accessibility inspection, and unrestricted phone automation are not implemented.
 - Test platform-specific behavior on the actual Android device; passing Linux CI tests does not prove Termux compatibility.
 
 ---
