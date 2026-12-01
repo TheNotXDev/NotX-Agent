@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+import sys
 import time
 
 from .access import tool_is_allowed
@@ -34,7 +35,7 @@ def run_command(command: list[str], *, confirmed: bool = False, timeout: float =
                 return 130
             if time.monotonic() - started >= timeout:
                 _terminate(process, process_group=(os.name == "posix"))
-                print(f"Command timed out after {timeout:g} seconds.", file=__import__("sys").stderr)
+                print(f"Command timed out after {timeout:g} seconds.", file=sys.stderr)
                 return 124
             time.sleep(0.2)
         return int(process.returncode or 0)
