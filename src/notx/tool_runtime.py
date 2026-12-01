@@ -118,6 +118,20 @@ TOOL_SCHEMAS = [
     },
 ]
 
+# Register provider-facing schemas once. Permission filtering and execution
+# consult this registry so advertised and executable tools cannot drift.
+from .tools import get_tool, list_schemas, register_schema
+
+for _schema in TOOL_SCHEMAS:
+    _name = _schema["function"]["name"]
+    register_schema(
+        _schema,
+        requires_confirmation=_name in {
+            "run_terminal_command", "write_text_file", "install_dependency",
+            "install_github_skill", "android_tap",
+        },
+    )
+
 
 def workspace_root(config: dict | None = None) -> Path:
     config = config or load_config()
@@ -158,11 +172,11 @@ def available_tools(config: dict | None = None) -> list[dict]:
     mode = config.get("access", {}).get("mode", "standard")
     allowed = config.get("access", {}).get("allowed_tools", [])
     if mode == "full":
-        return TOOL_SCHEMAS[:]
+        return list_schemas()
     if mode == "custom":
         names = set(allowed) if isinstance(allowed, list) and all(isinstance(item, str) for item in allowed) else set()
         return [
-            schema for schema in TOOL_SCHEMAS
+            schema for schema in list_schemas()
             if (("terminal" if schema["function"]["name"] == "run_terminal_command" else "mobile" if schema["function"]["name"] in ("list_android_devices", "android_device_info", "android_tap") else schema["function"]["name"]) in names)
         ]
     # Standard is intentionally read-only; inspection never changes the host.
@@ -174,7 +188,7 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
     if not isinstance(arguments, dict):
         raise ValueError("Tool arguments must be a JSON object.")
     config = load_config()
-    if name not in {item["function"]["name"] for item in available_tools(config)}:
+    if get_tool(name) is None or name not in {item["function"]["name"] for item in available_tools(config)}:
         raise PermissionError(f"Tool is not enabled by the current access profile: {name}")
     if name == "list_directory":
         if set(arguments) - {"path"}:
