@@ -260,8 +260,14 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
     if name == "read_installed_skill":
         if set(arguments) != {"name"} or not isinstance(arguments["name"], str):
             raise ValueError("read_installed_skill requires a skill name.")
-        from .skills import SKILLS_DIR, inspect_skill
-        return inspect_skill(SKILLS_DIR / arguments["name"])["content"][:MAX_READ_BYTES]
+        from .skills import SKILLS_DIR, SKILL_NAME, inspect_skill
+        skill_name = arguments["name"]
+        if not SKILL_NAME.fullmatch(skill_name):
+            raise ValueError("Invalid installed skill name.")
+        skill_path = SKILLS_DIR / skill_name
+        if skill_path.is_symlink():
+            raise PermissionError("Symbolic-link skills are not accepted.")
+        return inspect_skill(skill_path)["content"][:MAX_READ_BYTES]
     if name == "install_github_skill":
         if set(arguments) - {"repository_url", "subdirectory"} or not isinstance(arguments.get("repository_url"), str) or not isinstance(arguments.get("subdirectory", ""), str):
             raise ValueError("install_github_skill requires a repository_url and optional subdirectory.")
