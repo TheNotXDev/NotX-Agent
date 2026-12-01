@@ -29,11 +29,11 @@ The current build provides:
 - A permission-gated ADB mobile-control foundation.
 - An editable `SOUL.md` identity profile.
 - A local `SKILL.md` discovery and installation foundation.
-- A bounded autonomous workspace tool loop for listing, reading, and creating files.
-- Configurable routine-action approval mode, with explicit approval always required for high-risk actions.
+- A bounded objective tool loop with workspace file operations, environment inspection, allowlisted dependency installation, local/GitHub skill installation, and permission-gated ADB device discovery/info/tap actions.
+- Configurable routine-action approval mode, with explicit approval always required for high-risk actions. Always Approval never disables high-risk confirmation.
 - Automated tests and a GitHub Actions test workflow.
 
-NotX is still an evolving project. Its current terminal agent can use a bounded tool loop for workspace files and explicitly approved terminal commands. It also includes restricted ADB actions and allowlisted Discord/Telegram chat interfaces. Browser automation, unrestricted device automation, and remote approval workflows are not implemented. Those capabilities must not be assumed to exist just because they are part of the longer-term direction.
+NotX is still an evolving project. Its current terminal agent can use a bounded tool loop for workspace files, environment inspection, allowlisted dependency installation, SKILL.md management, and permission-gated ADB actions. Host installs and skill downloads require approval in the default mode; terminal commands and Android interaction always require explicit high-risk approval. Discord and Telegram are allowlisted chat-only interfaces. Browser automation, unrestricted device automation, and remote approval workflows are not implemented. Those capabilities must not be assumed to exist just because they are part of the longer-term direction.
 
 ## Contents
 
