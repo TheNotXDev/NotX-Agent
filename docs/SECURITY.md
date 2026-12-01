@@ -13,7 +13,7 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - Terminal commands are passed as argument arrays, not through a shell, and require confirmation. They are disabled in Standard mode; Custom mode requires an explicit per-tool grant, while Full System mode enables the terminal command interface.
 - The emergency stop marker blocks new chat/API requests and the terminal runner monitors it to terminate an active command process group.
 - Autonomous workspace tools are restricted to the configured workspace, enforce file-size limits, refuse overwrites, and never execute file contents.
-- Model-requested terminal commands use argv arrays without a shell, require terminal access, have a timeout and bounded captured output, and always require high-risk approval.
+- Manual terminal commands use argv arrays without a shell, require terminal access and confirmation, and have a 300-second default timeout. Model-requested terminal commands use argv arrays without a shell, require terminal access, have a 60-second default timeout and bounded captured output, and always require high-risk approval.
 - ADB mobile interactions are limited to approved tap, restricted text, and allowlisted key events. The device must be authorized by Android; NotX does not bypass the OS sandbox. These interactions always require high-risk approval.
 - Model tool calls are handled only by the bounded agent loop. Tool names, argument shapes, access grants, approval risk, emergency-stop state, and output limits are checked before execution.
 - SOUL.md is identity guidance only and cannot grant permissions or override the emergency stop.
