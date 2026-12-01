@@ -131,3 +131,29 @@ def test_audit_log_is_structured_and_does_not_record_unapproved_fields(tmp_path,
     assert "token" not in record
     assert "command" not in record
     assert "secret-token" not in audit.LOG_FILE.read_text(encoding="utf-8")
+
+
+def test_objective_failure_is_recorded_without_request_content(monkeypatch):
+    from notx import agent
+
+    events = []
+    monkeypatch.setattr(agent, "_run_objective", lambda text, history=None: (_ for _ in ()).throw(RuntimeError("private request text")))
+    monkeypatch.setattr("notx.audit.log_event", lambda event, **fields: events.append((event, fields)))
+    try:
+        agent.run_objective("private request text")
+    except RuntimeError as exc:
+        assert str(exc) == "private request text"
+    else:
+        raise AssertionError("Objective failure must be re-raised")
+    assert events == [("objective.failed", {
+        "component": "agent",
+        "status": "error",
+        "error_type": "RuntimeError",
+    })] or (
+        len(events) == 1
+        and events[0][0] == "objective.failed"
+        and events[0][1]["component"] == "agent"
+        and events[0][1]["status"] == "error"
+        and events[0][1]["error_type"] == "RuntimeError"
+        and "private request text" not in repr(events[0])
+    )
