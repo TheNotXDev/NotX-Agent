@@ -533,3 +533,14 @@ def test_gateway_returns_safe_error_on_local_storage_failure(monkeypatch):
     monkeypatch.setattr(gateway, "load_config", lambda: (_ for _ in ()).throw(PermissionError("secret path detail")))
     handler.do_POST()
     assert responses == [(503, {"error": "local_storage_unavailable"})]
+
+
+
+def test_custom_access_can_revoke_mobile_permission(monkeypatch):
+    from notx import cli
+    config = {"access": {"mode": "custom", "allowed_tools": ["mobile", "terminal"]}}
+    monkeypatch.setattr(cli, "load_config", lambda: config)
+    monkeypatch.setattr(cli, "current_access_mode", lambda: "custom")
+    monkeypatch.setattr(cli, "update_config", lambda mutator: mutator(config))
+    assert cli.main(["acc", "--revoke-tool", "mobile"]) == 0
+    assert config["access"]["allowed_tools"] == ["terminal"]
