@@ -70,6 +70,15 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
         return None
     return sys.stdin.readline().rstrip("\r\n")
 
+def _safe_action_text(action: str) -> str:
+    """Escape terminal control characters in untrusted action descriptions."""
+    return "".join(
+        char if ord(char) >= 32 and not 127 <= ord(char) <= 159
+        else f"\\x{ord(char):02x}"
+        for char in action
+    )
+
+
 def request_approval(
     action: str,
     risk: str,
@@ -96,9 +105,10 @@ def request_approval(
     if not requires_approval(config, risk):
         return True
     high_risk = risk in ("high", "critical")
+    safe_action = _safe_action_text(action)
     prompt = (
-        f"High-risk action: {action}. Type Approve or Cancel: "
-        if high_risk else f"Approve action: {action} [y/N]: "
+        f"High-risk action: {safe_action}. Type Approve or Cancel: "
+        if high_risk else f"Approve action: {safe_action} [y/N]: "
     )
     for attempt in range(retries + 1):
         if attempt:
