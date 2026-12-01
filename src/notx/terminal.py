@@ -1,6 +1,7 @@
 """Confirmed terminal command execution with access checks and stop monitoring."""
 from __future__ import annotations
 
+import math
 import os
 import signal
 import subprocess
@@ -20,8 +21,8 @@ def run_command(command: list[str], *, confirmed: bool = False, timeout: float =
         not isinstance(part, str) for part in command
     ):
         raise ValueError("Command must be a list with a non-empty executable and string arguments.")
-    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
-        raise ValueError("Command timeout must be a positive number of seconds.")
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("Command timeout must be a finite positive number of seconds.")
     if not tool_is_allowed(load_config(), "terminal"):
         raise PermissionError("Terminal access is not authorized by the current access profile.")
     if is_stopped():
@@ -81,8 +82,15 @@ def run_command_capture(
         raise PermissionError("Terminal commands require explicit operator confirmation.")
     if not isinstance(command, list) or not command or not isinstance(command[0], str) or not command[0] or any(not isinstance(part, str) for part in command):
         raise ValueError("Command must contain a non-empty executable and string arguments.")
-    if timeout <= 0 or max_output_bytes <= 0:
-        raise ValueError("Command timeout and output limit must be positive.")
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or not math.isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise ValueError("Command timeout must be a finite positive number of seconds.")
+    if isinstance(max_output_bytes, bool) or not isinstance(max_output_bytes, int) or max_output_bytes <= 0:
+        raise ValueError("Command output limit must be a positive integer number of bytes.")
     if not tool_is_allowed(load_config(), "terminal"):
         raise PermissionError("Terminal access is not authorized by the current access profile.")
     require_running()
