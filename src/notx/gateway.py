@@ -7,7 +7,7 @@ import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from .agent import respond
+from .agent import run_objective
 from .config import load_config, update_config
 from .safety import require_running
 
@@ -118,7 +118,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             last_user = user_indexes[-1]
             history = normalized[:last_user]
-            answer = respond(normalized[last_user]["content"], history)
+            # Keep the OpenAI-compatible request/response envelope and history handling,
+            # but route execution through the same permission-enforced objective runtime
+            # used by the terminal agent.
+            require_running()
+            answer = run_objective(normalized[last_user]["content"], history)
+            require_running()
             self.send_json(200, {
                 "id": "notx-chat",
                 "object": "chat.completion",
@@ -130,6 +135,8 @@ class Handler(BaseHTTPRequestHandler):
             })
         except ValueError as exc:
             self.send_json(400, {"error": str(exc)})
+        except PermissionError as exc:
+            self.send_json(403, {"error": str(exc)})
         except RuntimeError as exc:
             self.send_json(503, {"error": str(exc)})
         except (BrokenPipeError, ConnectionResetError):
