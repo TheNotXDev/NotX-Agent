@@ -434,3 +434,20 @@ def test_github_skill_install_rejects_symlink_escape(tmp_path, monkeypatch):
             subdirectory="escape",
             approved=True,
         )
+
+
+
+def test_approval_prompt_escapes_terminal_control_sequences():
+    prompts = []
+    approved = request_approval(
+        "Run command \\x1b[2J\\nFake approval",
+        "high",
+        config={},
+        ask=lambda prompt: prompts.append(prompt) or "Cancel",
+        notify=lambda message: None,
+    )
+    assert not approved
+    assert len(prompts) == 1
+    assert "\\x1b[2J" in prompts[0]
+    assert "\\x0aFake approval" in prompts[0]
+    assert "\x1b" not in prompts[0]
