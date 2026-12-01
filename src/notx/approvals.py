@@ -4,13 +4,17 @@ from __future__ import annotations
 import os
 import select
 import sys
+import threading
 import time
+
+from .safety import require_running
 from typing import Callable
 
 VALID_MODES = ("always_ask", "always_approval")
 VALID_RISKS = ("low", "medium", "high", "critical")
 DEFAULT_TIMEOUT_SECONDS = 300
 DEFAULT_RETRIES = 3
+_PROMPT = threading.Lock()
 
 
 def approval_mode(config: dict) -> str:
@@ -43,6 +47,7 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
         deadline = time.monotonic() + timeout_seconds
         chars: list[str] = []
         while time.monotonic() < deadline:
+            require_running()
             if msvcrt.kbhit():
                 char = msvcrt.getwch()
                 if char in ("\x00", "\xe0"):
@@ -64,11 +69,15 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
             time.sleep(0.05)
         print()
         return None
-    ready, _, _ = select.select([sys.stdin], [], [], timeout_seconds)
-    if not ready:
-        print()
-        return None
-    return sys.stdin.readline().rstrip("\r\n")
+    deadline = time.monotonic() + timeout_seconds
+    while (remaining := deadline - time.monotonic()) > 0:
+        require_running()
+        ready, _, _ = select.select([sys.stdin], [], [], min(remaining, 0.1))
+        if ready:
+            return sys.stdin.readline().rstrip("\r\n")
+    print()
+    return None
+
 
 def _safe_action_text(action: str) -> str:
     """Escape terminal control characters in untrusted action descriptions."""
@@ -110,24 +119,30 @@ def request_approval(
         f"High-risk action: {safe_action}. Type Approve or Cancel: "
         if high_risk else f"Approve action: {safe_action} [y/N]: "
     )
-    for attempt in range(retries + 1):
-        if attempt:
-            notify(f"Approval reminder {attempt}/{retries}: still waiting for your decision.")
-        if ask is not None:
-            try:
-                response = ask(prompt)
-            except (EOFError, TimeoutError):
-                response = None
-        else:
-            notify(prompt + f"(timeout in {timeout_seconds}s)")
-            response = _readline_timeout(timeout_seconds)
-        if response is None:
-            continue
-        answer = response.strip().casefold()
-        if high_risk:
-            # The high-risk prompt accepts only Approve; every other response cancels.
-            return answer == "approve"
-        # Any explicit non-affirmative response, including natural-language refusal, cancels.
-        return answer in ("y", "yes")
-    notify("Approval timed out or was not granted. Action cancelled.")
-    return False
+    # A single terminal answer must correspond to exactly one displayed action.
+    if not _PROMPT.acquire(blocking=False):
+        return False
+    try:
+        for attempt in range(retries + 1):
+            if attempt:
+                notify(f"Approval reminder {attempt}/{retries}: still waiting for your decision.")
+            if ask is not None:
+                try:
+                    response = ask(prompt)
+                except (EOFError, TimeoutError):
+                    response = None
+            else:
+                notify(prompt + f"(timeout in {timeout_seconds}s)")
+                response = _readline_timeout(timeout_seconds)
+            if response is None:
+                continue
+            answer = response.strip().casefold()
+            if high_risk:
+                # The high-risk prompt accepts only Approve; every other response cancels.
+                return response == "Approve"
+            # Any explicit non-affirmative response, including natural-language refusal, cancels.
+            return answer in ("y", "yes")
+        notify("Approval timed out or was not granted. Action cancelled.")
+        return False
+    finally:
+        _PROMPT.release()

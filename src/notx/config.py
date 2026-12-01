@@ -46,6 +46,8 @@ def load_config() -> dict[str, Any]:
     for section in ("access", "provider", "memory", "safety", "gateway", "discord", "telegram", "approval"):
         if not isinstance(merged.get(section), dict):
             raise RuntimeError("NotX config section '" + section + "' must be a JSON object.")
+    if not isinstance(merged["memory"].get("enabled"), bool):
+        raise RuntimeError("NotX memory.enabled must be a boolean.")
     approval_mode = merged["approval"].get("mode", "always_ask")
     if approval_mode not in ("always_ask", "always_approval"):
         raise RuntimeError("NotX approval.mode must be always_ask or always_approval.")

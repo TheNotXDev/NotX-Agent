@@ -21,7 +21,8 @@ def soul_path() -> Path:
 def read_soul() -> str:
     path = soul_path()
     try:
-        content = path.read_text(encoding="utf-8")
+        with path.open(encoding="utf-8") as stream:
+            content = stream.read(MAX_SOUL_CHARS + 1)
     except FileNotFoundError:
         return ""
     except OSError as exc:
@@ -40,5 +41,6 @@ def write_local_soul(content: str) -> Path:
     from .storage import atomic_write_text
     target = CONFIG_DIR / "SOUL.md"
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(target, content.rstrip() + "\n")
+    normalized = content.rstrip()
+    atomic_write_text(target, normalized + ("\n" if len(normalized) < MAX_SOUL_CHARS else ""))
     return target

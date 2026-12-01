@@ -5,11 +5,10 @@ import math
 import os
 import platform
 import shutil
-import subprocess
 
 from .approvals import request_approval
 from .config import load_config
-from .safety import require_running, run_managed_process
+from .safety import supervised, EmergencyStop, require_running, run_managed_process
 
 TOOLS = ("git", "python", "adb", "curl", "ffmpeg")
 PACKAGE_NAMES = {
@@ -50,7 +49,8 @@ def detect_environment() -> dict:
     }
 
 
-def install_dependency(name: str, *, timeout: int = 600) -> dict:
+@supervised
+def install_dependency(name: str, *, timeout: int = 600, check_grant=None) -> dict:
     """Install one allowlisted package, after approval and without shell/sudo."""
     require_running()
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
@@ -89,9 +89,11 @@ def install_dependency(name: str, *, timeout: int = 600) -> dict:
     ):
         return {"installed": False, "cancelled": True, "tool": name, "detail": "Operator cancelled or approval timed out."}
     require_running()
+    if check_grant is not None:
+        check_grant()
     result = run_managed_process(command, timeout=timeout)
     if result["stopped"]:
-        raise RuntimeError("Installation was terminated by the NotX emergency STOP.")
+        raise EmergencyStop("Installation was terminated by the NotX emergency STOP.")
     if result["timed_out"]:
         raise RuntimeError(f"Installation of {name} timed out after {timeout} seconds.")
     if result["exit_code"]:

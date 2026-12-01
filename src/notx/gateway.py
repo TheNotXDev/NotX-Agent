@@ -7,6 +7,7 @@ import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from .access import ToolDenied
 from .agent import run_objective
 from .config import load_config, update_config
 from .safety import require_running
@@ -76,15 +77,16 @@ class Handler(BaseHTTPRequestHandler):
                 return
             token = cfg.get("gateway", {}).get("api_token", "")
             supplied = self.headers.get("Authorization", "")
-            if not isinstance(token, str) or not token or not secrets.compare_digest(supplied, "Bearer " + token):
+            if not isinstance(token, str) or not token or not token.isascii() or not supplied.isascii() or not secrets.compare_digest(supplied, "Bearer " + token):
                 self.send_json(401, {"error": "unauthorized"})
                 return
             require_running()
             raw_size = self.headers.get("Content-Length")
-            if raw_size is None or not raw_size.isdigit():
+            if len(self.headers.get_all("Content-Length", [])) != 1 or self.headers.get("Transfer-Encoding") is not None or not raw_size.isascii() or not raw_size.isdecimal():
                 self.send_json(400, {"error": "invalid_content_length"})
                 return
-            size = int(raw_size)
+            significant = raw_size.lstrip("0")
+            size = int(significant or "0") if len(significant) <= len(str(MAX_BODY_BYTES)) else MAX_BODY_BYTES + 1
             if size < 1:
                 self.send_json(400, {"error": "invalid_body_size"})
                 return
@@ -97,7 +99,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 data = json.loads(raw_body.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
+            except (ValueError, RecursionError):
                 self.send_json(400, {"error": "invalid_json"})
                 return
             if not isinstance(data, dict):
@@ -139,21 +141,18 @@ class Handler(BaseHTTPRequestHandler):
                     "finish_reason": "stop",
                 }],
             })
-        except ValueError as exc:
-            self.send_json(400, {"error": str(exc)})
-        except PermissionError as exc:
-            self.send_json(403, {"error": str(exc)})
-        except RuntimeError as exc:
-            self.send_json(503, {"error": str(exc)})
+        except ValueError:
+            self.send_json(400, {"error": "invalid_request"})
+        except ToolDenied:
+            self.send_json(403, {"error": "permission_denied"})
+        except RuntimeError:
+            self.send_json(503, {"error": "objective_unavailable"})
         except (BrokenPipeError, ConnectionResetError):
             return
         except TimeoutError:
             self.send_json(408, {"error": "request_read_timeout"})
         except OSError:
             self.send_json(503, {"error": "local_storage_unavailable"})
-
-    def log_message(self, fmt, *args):
-        print("[NotX API] " + fmt % args)
 
 
 class BoundedThreadingHTTPServer(ThreadingHTTPServer):

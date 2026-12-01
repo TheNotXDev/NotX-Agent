@@ -7,13 +7,12 @@ from __future__ import annotations
 
 import re
 import shutil
-import subprocess
 import tempfile
 from urllib.parse import urlsplit
 from pathlib import Path
 
 from .config import CONFIG_DIR
-from .safety import require_running, run_managed_process
+from .safety import supervised, EmergencyStop, require_running, run_managed_process
 
 SKILLS_DIR = CONFIG_DIR / "skills"
 MAX_SKILL_FILE_BYTES = 256_000
@@ -97,6 +96,7 @@ def remove_skill(name: str, *, approved: bool = False) -> None:
 
 
 
+@supervised
 def install_github_skill(
     repository_url: str,
     *,
@@ -137,7 +137,7 @@ def install_github_skill(
             timeout=120,
         )
         if result["stopped"]:
-            raise RuntimeError("GitHub skill download was terminated by the NotX emergency STOP.")
+            raise EmergencyStop("GitHub skill download was terminated by the NotX emergency STOP.")
         if result["timed_out"]:
             raise RuntimeError("GitHub skill download timed out after 120 seconds.")
         if result["exit_code"]:

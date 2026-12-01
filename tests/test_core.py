@@ -189,7 +189,7 @@ def test_provider_redirect_is_rejected_and_body_is_hidden(monkeypatch):
 
     monkeypatch.setattr(providers.urllib.request, "build_opener", lambda *args: FakeOpener())
     with pytest.raises(RuntimeError, match="redirected") as exc:
-        providers._post_json(
+        providers._send_http(
             "https://provider.example/v1/chat/completions",
             {"model": "test"},
             {"Authorization": "Bearer secret"},
@@ -341,7 +341,7 @@ def test_provider_response_size_is_bounded(monkeypatch):
 
     monkeypatch.setattr(providers.urllib.request, "build_opener", lambda *args: FakeOpener())
     with pytest.raises(RuntimeError, match="2 MB"):
-        providers._post_json("https://example.com/v1", {}, {}, 5)
+        providers._send_http("https://example.com/v1", {}, {}, 5)
 
 
 def test_terminal_runner_rejects_malformed_allowlist(monkeypatch):

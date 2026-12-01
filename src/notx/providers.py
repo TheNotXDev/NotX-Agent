@@ -36,10 +36,13 @@ def validate_provider(name: str, model: str, base_url: str = "") -> ProviderSett
     if normalized == "custom" and not url:
         raise ValueError("Custom providers require an API base URL.")
     if url:
+        if not url.isascii() or any(ord(c) <= 32 or ord(c) == 127 for c in url):
+            raise ValueError("Provider URL contains unsupported characters.")
         parsed = urlsplit(url)
         if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.query or parsed.fragment or "?" in url or "#" in url:
             raise ValueError("Provider base URL must be a valid HTTP(S) URL.")
-        if parsed.username or parsed.password:
+        _ = parsed.port  # Validate numeric port and range before saving settings.
+        if parsed.username is not None or parsed.password is not None:
             raise ValueError("Do not put credentials in the provider URL.")
         if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
             raise ValueError("HTTP is allowed only for localhost providers; use HTTPS otherwise.")
@@ -51,7 +54,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _post_json(url: str, payload: dict, headers: dict[str, str], timeout: int) -> dict:
+def _send_http(url: str, payload: dict, headers: dict[str, str], timeout: int) -> dict:
     request = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
@@ -83,6 +86,50 @@ def _post_json(url: str, payload: dict, headers: dict[str, str], timeout: int) -
     return result
 
 
+def _post_json(url: str, payload: dict, headers: dict[str, str], timeout: int) -> dict:
+    """Keep blocking DNS, TLS and response reads cancellable on every platform."""
+    import math
+    import subprocess
+    import sys
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from .safety import require_running
+
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("Provider timeout must be finite and positive.")
+    request = json.dumps([url, payload, headers, timeout]).encode()
+    require_running()
+    deadline = time.monotonic() + timeout
+    # Credentials and request content travel only over a private pipe. The
+    # isolated worker returns JSON, never executable IPC.
+    with subprocess.Popen(
+        [sys.executable, "-I", __file__], stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    ) as worker, ThreadPoolExecutor(max_workers=1) as io:
+        exchange = io.submit(worker.communicate, request)
+        try:
+            while not exchange.done():
+                require_running()
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise RuntimeError("Provider request timed out.")
+                try:
+                    exchange.result(timeout=min(0.1, remaining))
+                except TimeoutError:
+                    continue
+            raw, _ = exchange.result()
+            require_running()
+        finally:
+            if worker.poll() is None:
+                worker.kill()
+        if worker.returncode:
+            raise RuntimeError("Provider request could not be completed.")
+        reply = json.loads(raw)
+        if "error" in reply:
+            raise RuntimeError(reply["error"])
+        return reply["result"]
+
+
 def _base_url(settings: dict, name: str) -> str:
     base = str(settings.get("base_url", "")).strip().rstrip("/")
     base = base or DEFAULT_BASE_URLS.get(name, "")
@@ -91,7 +138,7 @@ def _base_url(settings: dict, name: str) -> str:
     parsed = urlsplit(base)
     if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.query or parsed.fragment or "?" in base or "#" in base:
         raise RuntimeError("Provider base URL must be a valid HTTP(S) URL.")
-    if parsed.username or parsed.password:
+    if parsed.username is not None or parsed.password is not None:
         raise RuntimeError("Do not put credentials in the provider URL.")
     if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
         raise RuntimeError("HTTP is allowed only for localhost providers; use HTTPS otherwise.")
@@ -129,6 +176,8 @@ def chat_completion(config: dict, messages: list[dict[str, str]], timeout: int =
             {"x-api-key": key, "anthropic-version": "2023-06-01"},
             timeout,
         )
+        if not isinstance(result.get("content"), list):
+            raise RuntimeError("Provider returned invalid content.")
         text = "\n".join(
             str(part.get("text", ""))
             for part in result.get("content", [])
@@ -232,7 +281,9 @@ def chat_completion_turn(
         )
         text_parts = []
         calls = []
-        for block in result.get("content", []):
+        if not isinstance(result.get("content"), list):
+            raise RuntimeError("Provider returned invalid content.")
+        for block in result["content"]:
             if not isinstance(block, dict):
                 continue
             if block.get("type") == "text":
@@ -260,8 +311,15 @@ def chat_completion_turn(
         message = result["choices"][0]["message"]
     except (KeyError, IndexError, TypeError):
         raise RuntimeError("Provider response did not contain an assistant message.") from None
+    if not isinstance(message, dict):
+        raise RuntimeError("Provider returned an invalid assistant message.")
     calls = []
-    for call in message.get("tool_calls", []) or []:
+    raw_calls = message.get("tool_calls")
+    if raw_calls is not None and not isinstance(raw_calls, list):
+        raise RuntimeError("Provider returned malformed tool calls.")
+    for call in raw_calls or []:
+        if not isinstance(call, dict) or not isinstance(call.get("function"), dict):
+            raise RuntimeError("Provider returned a malformed tool call.")
         function = call.get("function", {})
         try:
             arguments = json.loads(function.get("arguments", "{}"))
@@ -289,9 +347,19 @@ def verify_provider(config: dict | None = None) -> dict[str, str]:
     model = str(settings.get("model", "")).strip()
     if name == "none" or not model:
         raise RuntimeError("No AI provider is configured. Configure one with: notx model --provider PROVIDER --name MODEL")
-    reply = chat_completion(
+    from .safety import supervised
+    reply = supervised(chat_completion)(
         config,
         [{"role": "user", "content": "Reply with exactly: NotX provider connection verified."}],
         timeout=20,
     )
     return {"provider": name, "model": model, "response": reply[:500], "status": "verified"}
+
+
+if __name__ == "__main__":
+    import sys
+    try:
+        answer = {"result": _send_http(*json.load(sys.stdin.buffer))}
+    except RuntimeError as exc:
+        answer = {"error": str(exc)}
+    print(json.dumps(answer, ensure_ascii=True))
