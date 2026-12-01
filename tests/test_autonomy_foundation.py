@@ -233,7 +233,7 @@ def test_dependency_install_cancelled_without_package_manager(monkeypatch):
 def test_available_tools_standard_is_read_only():
     from notx.tool_runtime import available_tools
     names = {item["function"]["name"] for item in available_tools({"access": {"mode": "standard"}})}
-    assert names == {"list_directory", "read_text_file"}
+    assert names == {"list_directory", "read_text_file", "inspect_environment", "list_installed_skills"}
 
 
 def test_available_tools_custom_respects_allowlist():
