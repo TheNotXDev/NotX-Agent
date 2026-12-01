@@ -67,7 +67,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": "not_found"})
             return
         try:
-            cfg = load_config()
+            try:
+                cfg = load_config()
+            except OSError:
+                # PermissionError is an OSError too; storage access failures must
+                # not leak local filesystem details as an HTTP authorization error.
+                self.send_json(503, {"error": "local_storage_unavailable"})
+                return
             token = cfg.get("gateway", {}).get("api_token", "")
             supplied = self.headers.get("Authorization", "")
             if not isinstance(token, str) or not token or not secrets.compare_digest(supplied, "Bearer " + token):
