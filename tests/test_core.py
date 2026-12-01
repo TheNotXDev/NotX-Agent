@@ -666,7 +666,7 @@ def test_soul_cli_edit_saves_local_override(tmp_path, monkeypatch):
     answers = iter(["Identity guidance", "Stay concise", ".", "y"])
     monkeypatch.setattr("builtins.input", lambda *_: next(answers))
     assert cli.main(["soul", "edit"]) == 0
-    assert (tmp_path / "SOUL.md").read_text(encoding="utf-8") == "Identity guidance\\nStay concise\\n"
+    assert (tmp_path / "SOUL.md").read_text(encoding="utf-8") == "Identity guidance\nStay concise\n"
 
 
 def test_provider_verification_uses_saved_configuration(monkeypatch):
