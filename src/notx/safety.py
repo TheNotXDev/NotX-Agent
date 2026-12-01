@@ -66,15 +66,26 @@ def _terminate_process_tree(process: subprocess.Popen) -> None:
         try:
             os.killpg(process.pid, signal.SIGTERM)
         except ProcessLookupError:
+            process.wait()
             return
-        try:
-            process.wait(timeout=2)
-            return
-        except subprocess.TimeoutExpired:
+        # Waiting only for the group leader is insufficient: a descendant may
+        # ignore SIGTERM after its parent exits. Keep checking the process
+        # group, reap the leader when possible, then force-kill survivors.
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            process.poll()
+            try:
+                os.killpg(process.pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.05)
+        else:
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+        process.wait()
+        return
     else:
         # taskkill /T is the Windows process-tree mechanism. Fall back to the
         # direct child if taskkill is unavailable or cannot reach the process.
