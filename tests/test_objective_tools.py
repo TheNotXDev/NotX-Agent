@@ -1,4 +1,4 @@
-"""Regression tests for objective-loop environment, skill, and mobile tools."""
+"""Regression tests for objective-loop environment, skill, mobile, and recovery tools."""
 import json
 
 
@@ -77,3 +77,32 @@ def test_dependency_install_tool_requires_access_permission(monkeypatch):
 def test_mobile_tool_names_are_not_exposed_without_mobile_permission():
     names = _tool_names({"access": {"mode": "custom", "allowed_tools": ["terminal"]}})
     assert not ({"list_android_devices", "android_device_info", "android_tap"} & names)
+
+
+def test_objective_loop_returns_unexpected_tool_errors_to_the_model(monkeypatch):
+    from notx import agent, providers, tool_runtime
+
+    monkeypatch.setattr(agent, "require_running", lambda: None)
+    monkeypatch.setattr(agent, "load_config", lambda: {"memory": {"enabled": False}, "access": {"mode": "standard"}})
+    monkeypatch.setattr(agent, "list_notes", lambda limit=12: [])
+    monkeypatch.setattr(agent, "read_soul", lambda: "")
+    monkeypatch.setattr(tool_runtime, "available_tools", lambda config: [{"type": "function", "function": {"name": "test_tool"}}])
+    monkeypatch.setattr(tool_runtime, "execute_tool", lambda name, arguments: (_ for _ in ()).throw(TypeError("bad tool arguments")))
+
+    observed = []
+    turns = iter([
+        {"content": "", "tool_calls": [{"id": "call-1", "name": "test_tool", "arguments": {}}]},
+        {"content": "The tool failed; no action was completed.", "tool_calls": []},
+    ])
+
+    def fake_turn(config, messages, tools):
+        observed.append(list(messages))
+        return next(turns)
+
+    monkeypatch.setattr(providers, "chat_completion_turn", fake_turn)
+    answer = agent.run_objective("Inspect this safely.")
+    assert answer == "The tool failed; no action was completed."
+    tool_messages = [item for item in observed[-1] if item.get("role") == "tool"]
+    assert tool_messages
+    assert "TypeError: bad tool arguments" in tool_messages[-1]["content"]
+    assert "break the work into" in observed[0][0]["content"]
