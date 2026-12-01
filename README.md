@@ -1,5 +1,7 @@
 # NotX Agent
 
+![NotX Agent — You Set the Goal. I’ll Find My Path.](assets/notx-readme-banner.webp)
+
 <p align="center">
   <strong>You Set the Goal. I'll Find My Path.</strong>
 </p>
