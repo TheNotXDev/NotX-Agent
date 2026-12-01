@@ -106,3 +106,28 @@ def test_objective_loop_returns_unexpected_tool_errors_to_the_model(monkeypatch)
     assert tool_messages
     assert "TypeError: bad tool arguments" in tool_messages[-1]["content"]
     assert "break the work into" in observed[0][0]["content"]
+
+
+
+def test_audit_log_is_structured_and_does_not_record_unapproved_fields(tmp_path, monkeypatch):
+    from notx import audit
+
+    monkeypatch.setattr(audit, "LOG_DIR", tmp_path / "logs")
+    monkeypatch.setattr(audit, "LOG_FILE", tmp_path / "logs" / "events.jsonl")
+    audit.log_event(
+        "tool.failed",
+        component="tool_runtime",
+        tool_name="read_text_file",
+        status="error",
+        error_type="PermissionError",
+        prompt="private user prompt",
+        token="secret-token",
+        command="private command",
+    )
+    record = json.loads(audit.LOG_FILE.read_text(encoding="utf-8"))
+    assert record["event"] == "tool.failed"
+    assert record["tool_name"] == "read_text_file"
+    assert "prompt" not in record
+    assert "token" not in record
+    assert "command" not in record
+    assert "secret-token" not in audit.LOG_FILE.read_text(encoding="utf-8")
