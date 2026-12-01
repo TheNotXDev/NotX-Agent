@@ -4,11 +4,11 @@
 
 1. The `notx` command enters through `notx.cli`.
 2. Local preferences and provider credentials are loaded from `~/.notx/config.json` (or `NOTX_HOME`).
-3. The interactive terminal agent calls `agent.run_objective`, which can use the bounded tool loop; the gateway and chat-only messaging adapters call `agent.respond`.
-4. The agent checks the persistent emergency-stop marker, adds the system instruction and recent operator-saved notes, then routes the request to the selected provider adapter.
-5. Provider adapters call the provider API and return text to the CLI.
+3. The interactive terminal agent and authenticated gateway call `agent.run_objective`, which can use the bounded tool loop; the Discord and Telegram chat-only adapters call `agent.respond`.
+4. Both agent entry points check the persistent emergency-stop marker and assemble system, SOUL, and memory context. The objective entry point additionally enforces access-profile tool schemas, approval checks, bounded execution, and result handling.
+5. Provider adapters call the selected provider and normalize text/tool-call responses; the objective loop dispatches only enabled tools and returns a final response.
 6. `notx run` starts a persistent foreground terminal chat session; `notx start` and `notx chat` are aliases.
-7. The optional HTTP gateway exposes the same chat entry point on localhost with a bearer token and forwards bounded user/assistant conversation history.
+7. The optional HTTP gateway exposes objective execution on localhost with a bearer token and forwards bounded user/assistant conversation history.
 8. The optional Discord and Telegram adapters forward allowlisted messages to the shared response core. They keep bounded per-user histories and do not execute local tools or terminal commands.
 
 ## Main modules
@@ -28,7 +28,7 @@
 | `environment.py` | Host detection and allowlisted package installation |
 | `mobile.py` | Restricted ADB device inspection and interaction |
 | `memory.py` | Local operator-saved notes, search, and confirmed deletion |
-| `safety.py` | Persistent emergency stop |
+| `safety.py` | Persistent emergency stop and STOP-aware subprocess supervision |
 | `gateway.py` | Authenticated localhost HTTP API with total body-read deadline and bounded concurrency |
 | `discord_bot.py` | Optional allowlisted Discord chat interface |
 | `telegram_bot.py` | Optional allowlisted Telegram chat interface |
