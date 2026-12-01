@@ -96,7 +96,7 @@ def install_dependency(name: str, *, timeout: int = 600) -> dict:
         raise RuntimeError(f"Installation of {name} timed out after {timeout} seconds.")
     if result["exit_code"]:
         # Avoid dumping arbitrary package-manager output into chat; callers can inspect the local terminal.
-        raise RuntimeError(f"Package manager failed to install {name} (exit code {result["exit_code"]}).")
+        raise RuntimeError(f"Package manager failed to install {name} (exit code {result['exit_code']}).")
     refreshed = detect_environment()
     if not refreshed["available"].get(name):
         raise RuntimeError(f"Package manager completed, but {name} is still not detectable on PATH.")
