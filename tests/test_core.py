@@ -759,6 +759,74 @@ def test_windows_managed_stop_terminates_descendant_process(tmp_path, monkeypatc
 
 
 
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX process-group behavior only")
+def test_managed_stop_kills_descendant_that_ignores_sigterm(tmp_path, monkeypatch):
+    import os
+    import sys
+    import time
+    from notx import safety
+
+    pid_file = tmp_path / "child.pid"
+    child_code = "import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)"
+    parent_code = (
+        "import subprocess,sys,time; "
+        "child=subprocess.Popen([sys.executable, '-c', sys.argv[1]]); "
+        "open(sys.argv[2], 'w').write(str(child.pid)); time.sleep(30)"
+    )
+    monkeypatch.setattr(safety, "is_stopped", lambda: pid_file.exists())
+    result = safety.run_managed_process(
+        [sys.executable, "-c", parent_code, child_code, str(pid_file)],
+        timeout=15,
+    )
+    assert result["stopped"] is True
+    assert result["exit_code"] == 130
+    child_pid = int(pid_file.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        try:
+            os.kill(child_pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail("Descendant process survived emergency STOP")
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX process-group behavior only")
+def test_terminal_stop_kills_descendant_that_ignores_sigterm(tmp_path, monkeypatch):
+    import os
+    import sys
+    import time
+    from notx import terminal
+
+    pid_file = tmp_path / "terminal-child.pid"
+    child_code = "import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)"
+    parent_code = (
+        "import subprocess,sys,time; "
+        "child=subprocess.Popen([sys.executable, '-c', sys.argv[1]]); "
+        "open(sys.argv[2], 'w').write(str(child.pid)); time.sleep(30)"
+    )
+    monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(terminal, "is_stopped", lambda: pid_file.exists())
+    monkeypatch.setattr(terminal, "require_running", lambda: None)
+    assert terminal.run_command(
+        [sys.executable, "-c", parent_code, child_code, str(pid_file)],
+        confirmed=True,
+        timeout=15,
+    ) == 130
+    child_pid = int(pid_file.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        try:
+            os.kill(child_pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail("Terminal descendant survived emergency STOP")
+
+
 def test_dependency_installer_propagates_emergency_stop(monkeypatch):
     from notx import environment
 
