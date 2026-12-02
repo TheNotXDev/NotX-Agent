@@ -84,6 +84,19 @@ def install_local_skill(source: str | Path, *, approved: bool = False) -> Path:
     return target
 
 
+def remove_skill(name: str, *, approved: bool = False) -> None:
+    require_running()
+    if SKILLS_DIR.is_symlink():
+        raise ValueError("Skills directory cannot be a symbolic link.")
+    if not approved:
+        raise PermissionError("Skill removal requires explicit operator approval.")
+    if not isinstance(name, str) or not SKILL_NAME.fullmatch(name):
+        raise ValueError("Invalid skill name.")
+    target = SKILLS_DIR / name
+    if target.is_symlink() or not target.is_dir():
+        raise FileNotFoundError(f"Installed skill not found: {name}")
+    shutil.rmtree(target)
+
 
 def install_github_skill(
     repository_url: str,
