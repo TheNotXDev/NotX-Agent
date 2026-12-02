@@ -230,7 +230,9 @@ def run_managed_process(
         if pipe is not None:
             pipe.close()
     exit_code = int(process.wait())
-    stopped = stopped or is_stopped()
+    if not stopped and is_stopped():
+        stopped = True
+        _terminate_process_tree(process)
     truncated = len(output) > max_output_bytes
     return {
         "exit_code": 130 if stopped else 124 if timed_out else exit_code,

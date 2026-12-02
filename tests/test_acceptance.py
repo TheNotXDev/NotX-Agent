@@ -45,7 +45,13 @@ def test_pending_provider_is_bounded_and_socket_closed(private, stop):
             if stop:
                 assert cli.main(["stop"]) == 0
             self.connection.settimeout(6)
-            if self.rfile.read(1) == b"":
+            try:
+                closed = self.rfile.read(1) == b""
+            except (ConnectionResetError, ConnectionAbortedError):
+                # Windows may signal a terminated peer as an aborted/reset
+                # connection rather than a clean EOF. A timeout is not a close.
+                closed = True
+            if closed:
                 disconnected.set()
 
     with serving(Pending) as server:
@@ -489,3 +495,102 @@ def test_audit_rolls_back_partial_record_on_error(audit_file, monkeypatch, caplo
     audit.log_event("objective.failed")
     assert audit_file.read_bytes() == original
     assert "audit write failed" in caplog.text and "sensitive error" not in caplog.text
+
+
+def test_header_deadline_does_not_limit_provider_response(private, monkeypatch):
+    import time
+    from urllib.request import Request, urlopen
+    from notx import gateway
+    monkeypatch.setattr(gateway, "CLIENT_IO_TIMEOUT_SECONDS", 0.3)
+    monkeypatch.setattr(gateway, "load_config", lambda: {"gateway": {"api_token": "fixture"}})
+    def delayed(*args, **kwargs):
+        time.sleep(0.6)
+        return "ok"
+    monkeypatch.setattr(gateway, "run_objective", delayed)
+    with gateway.BoundedThreadingHTTPServer(("127.0.0.1", 0), gateway.Handler) as server:
+        worker = threading.Thread(target=server.handle_request)
+        worker.start()
+        try:
+            req = Request(f"http://127.0.0.1:{server.server_port}/v1/chat/completions",
+                          data=b'{"messages":[{"role":"user","content":"hi"}]}',
+                          headers={"Authorization": "Bearer fixture"})
+            with urlopen(req, timeout=4) as response:
+                assert json.load(response)["choices"][0]["message"]["content"] == "ok"
+        finally:
+            worker.join(4)
+def test_gateway_closes_slow_trickled_headers(monkeypatch):
+    import socket
+    import threading
+    import time
+    from http.server import ThreadingHTTPServer
+    from notx import gateway
+
+    monkeypatch.setattr(gateway, "CLIENT_IO_TIMEOUT_SECONDS", 0.4)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), gateway.Handler)
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    try:
+        with socket.create_connection(("127.0.0.1", server.server_port), timeout=2) as sock:
+            sock.sendall(b"GET /health HTTP/1.1\r\nHost:")
+            try:
+                for _ in range(5):
+                    time.sleep(.1)
+                    sock.sendall(b"x")
+                sock.sendall(b"\r\n\r\n")
+                response = sock.recv(4096)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                response = b""
+            assert response == b"", "gateway responded instead of closing the overdue connection"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+def test_adb_discovery_parses_complete_device_table(private, monkeypatch):
+    from notx import mobile
+    monkeypatch.setattr(mobile, "_authorized", lambda: {})
+    monkeypatch.setattr(mobile, "_adb_path", lambda: "adb")
+    result = {"stopped": False, "timed_out": False, "exit_code": 0, "truncated": False,
+              "output": "* daemon not running\n* daemon started\nList of devices attached\n"}
+    monkeypatch.setattr(mobile, "run_managed_process", lambda *a, **kw: result)
+    assert mobile.list_devices() == []
+    result["output"] += "abc123\tdevice\n"
+    assert mobile.list_devices() == [{"serial": "abc123", "state": "device"}]
+    result["truncated"] = True
+    with pytest.raises(RuntimeError, match="incomplete"):
+        mobile.list_devices()
+    result.update(output="unexpected output", truncated=False)
+    with pytest.raises(RuntimeError, match="table"):
+        mobile.list_devices()
+
+
+def test_late_stop_cleans_up_after_leader_exit(private, monkeypatch):
+    class Finished:
+        stdout = None
+        def poll(self): return 0
+        def wait(self): return 0
+    child = Finished()
+    checks = iter([False, False, True])
+    cleanup = []
+    monkeypatch.setattr(safety, "is_stopped", lambda: next(checks))
+    monkeypatch.setattr(safety.subprocess, "Popen", lambda *a, **kw: child)
+    monkeypatch.setattr(safety, "_terminate_process_tree", cleanup.append)
+    assert safety.run_managed_process(["unused"], timeout=5)["exit_code"] == 130
+    assert cleanup == [child]
+
+
+def test_stop_at_final_round_boundary_is_reported_as_stop(private, monkeypatch):
+    monkeypatch.setattr(agent, "MAX_TOOL_ROUNDS", 1)
+    monkeypatch.setattr(providers, "chat_completion_turn", lambda *a: {
+        "tool_calls": [{"name": "list_directory", "id": "one", "arguments": {}}]})
+    monkeypatch.setattr(tool_runtime, "execute_tool", lambda *a: "ok")
+    events = []
+    def record(name, **kwargs):
+        events.append(name)
+        if name == "tool.completed":
+            safety.emergency_stop()
+    monkeypatch.setattr(audit, "log_event", record)
+    with pytest.raises(safety.EmergencyStop):
+        agent.run_objective("list")
+    assert "objective.limited" not in events

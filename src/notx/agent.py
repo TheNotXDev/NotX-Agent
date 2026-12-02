@@ -187,6 +187,7 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
                 "tool_call_id": str(call.get("id", "")),
                 "content": result[:MAX_TOOL_RESULT_CHARS],
             })
+    require_running()
     log_event("objective.limited", component="agent", status="tool_round_limit", call_count=executed, round=MAX_TOOL_ROUNDS)
     raise RuntimeError("The agent reached the maximum tool round limit before completing the objective.")
 

@@ -46,10 +46,17 @@ def list_devices() -> list[dict[str, str]]:
         raise RuntimeError("ADB device discovery timed out.")
     if result["exit_code"]:
         raise RuntimeError("ADB could not list devices.")
+    if result["truncated"]:
+        raise RuntimeError("ADB device list was truncated; discovery is incomplete.")
+    lines = [line.strip() for line in result["output"].splitlines()]
+    try:
+        start = lines.index("List of devices attached") + 1
+    except ValueError:
+        raise RuntimeError("ADB did not return a device table.") from None
     devices = []
-    for line in result["output"].splitlines()[1:]:
+    for line in lines[start:]:
         parts = line.strip().split()
-        if len(parts) >= 2:
+        if len(parts) >= 2 and SERIAL_RE.fullmatch(parts[0]) and not line.startswith("adb:"):
             devices.append({"serial": parts[0], "state": parts[1]})
     return devices
 

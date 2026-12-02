@@ -47,8 +47,30 @@ class Handler(BaseHTTPRequestHandler):
         self.request.settimeout(CLIENT_IO_TIMEOUT_SECONDS)
         super().setup()
 
+    def handle_one_request(self):
+        # Bound request-line and header parsing even if bytes arrive continuously.
+        self._headers_timer = threading.Timer(CLIENT_IO_TIMEOUT_SECONDS, self._end_header_read)
+        self._headers_timer.daemon = True
+        self._headers_timer.start()
+        try:
+            super().handle_one_request()
+        finally:
+            self._headers_timer.cancel()
+
+    def _end_header_read(self):
+        try:
+            self.request.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def parse_request(self):
+        try:
+            return super().parse_request()
+        finally:
+            self._headers_timer.cancel()
+
     def send_json(self, status: int, payload: dict) -> None:
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
