@@ -2,7 +2,7 @@
 
 # NotX V1 acceptance matrix
 
-Implementation/test evidence recorded by the audit branch at `c758433717e4487c79f813c3198e8a37f0a979ec`. Current documentation head: `b70579ff63d0df90ce09a6f45bf2bb8260a3c68c`; subsequent commits in this sequence change documentation only. This is a staged V1 candidate, not a release. PASS below applies only to the scope explicitly described. CI is not physical-device evidence.
+Implementation/test evidence recorded by the audit branch at `c758433717e4487c79f813c3198e8a37f0a979ec`. The documentation has since received research and evidence updates. The exact PR head `dccc4a2fb99bb54de178db0d8eff99f2f3460a2a` passed GitHub Actions run `46961984034` (9/9 jobs: package, Ubuntu, Windows and macOS CI matrix). This is a staged V1 candidate, not a release. PASS below applies only to the scope explicitly described. CI is not equivalent to native operator acceptance or Android/Termux device evidence.
 
 | ID | Acceptance criterion | Result | Evidence or missing requirement |
 |---|---|---|---|
@@ -24,7 +24,7 @@ Both live recovery trials failed: Qwen stopped after the induced missing-file er
 
 <!-- /coderabbit-ai-generated:v1 --> Model-supplied prose remains distinct from observed steps. |
 | V1-12 | Android ARM64 Termux on actual hardware | BLOCKED | No physical Android ARM64 device attached. |
-| V1-13 | Native Windows, Linux and macOS install/runtime | BLOCKED | Actual Linux x86_64 runtime passed. No Windows/macOS operator target. Older CI on PR #11 tested a different commit. |
+| V1-13 | Native Windows, Linux and macOS install/runtime | BLOCKED | Actual Linux x86_64 runtime passed. Exact PR #12 head passed Windows and macOS CI jobs (Python 3.11 and 3.14) plus Ubuntu CI. Native interactive/operator acceptance on Windows and macOS is still not performed; CI does not prove all host-specific behavior. |
 | V1-14 | Voice and Discord absent from active V1 | PASS | No voice implementation or dependencies present; Discord and Telegram CLI routes and install extras were removed. Legacy source and config are preserved. Fresh wheel CLI check ran without messaging extras. |
 | V1-15 | Regression tests and docs updated | PASS | Real pytest on Ubuntu: **242 passed, zero failures, 1 Windows-only skip per Python 3.11, 3.12, 3.13, 3.14**; compile and wheel checks passed each. Standalone #10's Linux suite still has one stale probe failure; it is absent in the #11-based candidate. |
 | V1-16 | Terminal UI and branding | NOT TESTED | Plain guided menus and tagline exist. Dashboard and gradient remain NOT STARTED until the core acceptance gate. |
