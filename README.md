@@ -1,5 +1,7 @@
 # NOTX
 
+![NotX Agent](assets/notx-readme-banner.svg)
+
 <p align="center">
   <strong>I don't just process commands.</strong><br>
   <strong>I understand objectives.</strong><br>
@@ -876,7 +878,7 @@ python -m compileall -q src
 pytest -q
 ```
 
-The GitHub Actions workflow is configured to run compilation and tests on Windows and Linux with Python 3.11, 3.12, 3.13, and 3.14. Termux is not covered by that matrix and must be tested on a real Android installation.
+The [GitHub Actions workflow](.github/workflows/tests.yml) builds the wheel and runs tests on Ubuntu with Python 3.11–3.14, and on Windows and Intel macOS with Python 3.11 and 3.14. Termux is not covered by that matrix and must be tested on a real Android installation.
 
 ## Roadmap
 
