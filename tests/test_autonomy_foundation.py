@@ -204,6 +204,7 @@ def test_approval_natural_language_refusal_cancels():
 
 def test_dependency_install_runs_only_after_approval(monkeypatch):
     from notx import environment
+    import shutil
     states = [
         {"package_manager": "termux", "available": {"git": False}},
         {"package_manager": "termux", "available": {"git": True}},
@@ -212,10 +213,17 @@ def test_dependency_install_runs_only_after_approval(monkeypatch):
     monkeypatch.setattr(environment, "load_config", lambda: {})
     monkeypatch.setattr(environment, "request_approval", lambda *a, **k: True)
     commands = []
-    monkeypatch.setattr(environment, "run_managed_process", lambda command, **kwargs: commands.append(command) or {"exit_code": 0, "stopped": False, "timed_out": False})
+    def fake_managed_process(command, **kwargs):
+        commands.append(command)
+        if command[:3] == ["pkg", "install", "-y"]:
+            return {"exit_code": 0, "stopped": False, "timed_out": False, "output": ""}
+        return {"exit_code": 0, "stopped": False, "timed_out": False, "output": "git version 2.0"}
+    monkeypatch.setattr(environment, "run_managed_process", fake_managed_process)
+    monkeypatch.setattr(environment.shutil, "which", lambda name: shutil.which(name))
     result = environment.install_dependency("git")
     assert result["installed"]
-    assert commands == [["pkg", "install", "-y", "git"]]
+    assert commands[0] == ["pkg", "install", "-y", "git"]
+    assert commands[1][1:] == ["--version"]
 
 
 def test_dependency_install_cancelled_without_package_manager(monkeypatch):
