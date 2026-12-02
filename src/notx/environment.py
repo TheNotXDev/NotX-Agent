@@ -76,23 +76,35 @@ def detect_environment() -> dict:
 
 
 def verify_dependency(name: str) -> dict:
-    """Verify an allowlisted runtime executable by invoking its version command."""
+    """Verify an allowlisted executable with a bounded, Emergency-STOP-aware probe."""
     if name not in TOOLS:
         raise ValueError("Unsupported dependency. Choose: " + ", ".join(TOOLS))
+    require_running()
     info = detect_environment()
-    executable = info["executables"].get(name)
+    executables = info.get("executables", {})
+    executable = executables.get(name) if isinstance(executables, dict) else None
+    if not executable:
+        candidates = ("python", "python3", "py") if name == "python" else (name,)
+        executable = next((shutil.which(item) for item in candidates if shutil.which(item)), None)
     if not executable:
         return {"verified": False, "tool": name, "detail": "Executable not found on PATH."}
     try:
-        result = subprocess.run(
+        result = run_managed_process(
             [executable, *VERSION_ARGS[name]],
-            capture_output=True, text=True, timeout=10, check=False,
+            timeout=10,
+            capture_output=True,
+            max_output_bytes=4096,
         )
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         return {"verified": False, "tool": name, "detail": f"Version probe failed: {type(exc).__name__}."}
-    output = (result.stdout or result.stderr or "").strip().splitlines()
-    if result.returncode != 0 or not output:
-        return {"verified": False, "tool": name, "exit_code": result.returncode, "detail": "Version probe did not return a usable version."}
+    if result.get("stopped"):
+        return {"verified": False, "tool": name, "detail": "Version probe was interrupted by Emergency STOP."}
+    if result.get("timed_out"):
+        return {"verified": False, "tool": name, "detail": "Version probe timed out after 10 seconds."}
+    require_running()
+    output = str(result.get("output", "")).strip().splitlines()
+    if result.get("exit_code") != 0 or not output:
+        return {"verified": False, "tool": name, "exit_code": result.get("exit_code"), "detail": "Version probe did not return a usable version."}
     return {"verified": True, "tool": name, "path": executable, "version": output[0][:300]}
 
 
