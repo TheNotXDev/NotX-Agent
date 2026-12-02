@@ -230,3 +230,16 @@ def test_suggest_and_trusted_scope_do_not_expand_access(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert cli.main(["policy", "ask"]) == 0
     assert isinstance(tool_runtime.execute_tool("read_text_file", {"path": "sample"}), tool_runtime.DeniedToolResult)
+
+
+def test_created_file_is_verified_before_dispatch_reports_success(tmp_path, monkeypatch):
+    import os
+    from notx import tool_runtime
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(tool_runtime, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(tool_runtime, "request_approval", lambda *a, **kw: True)
+    monkeypatch.setattr(tool_runtime.os, "fsync", lambda fd: os.ftruncate(fd, 0))
+    with pytest.raises(OSError, match="read-back verification"):
+        tool_runtime.execute_tool("write_text_file", {"path": "new", "content": "expected"})
+    assert not (tmp_path / "new").exists()

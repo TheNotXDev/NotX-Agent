@@ -255,6 +255,7 @@ def _run_terminal_command(arguments, config):
     ):
         return DeniedToolResult(json.dumps({"cancelled": True, "reason": "High-risk approval not granted."}))
     require_running()
+    _require_current_grant("run_terminal_command")
     from .terminal import run_command_capture
     result = run_command_capture(arguments["command"], confirmed=True, cwd=workspace_root(config))
     if result["stopped"]:
@@ -284,17 +285,23 @@ def _write_text_file(arguments, config):
         raise ToolDenied("Workspace path changed during approval.")
     # O_EXCL prevents a race from overwriting a file created after the path check.
     try:
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        content = arguments["content"].encode("utf-8")
+        descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
     except FileExistsError:
         raise FileExistsError(f"Refusing to overwrite existing file: {arguments['path']}") from None
+    identity = os.fstat(descriptor)
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
-            stream.write(arguments["content"])
+        with os.fdopen(descriptor, "w+b") as stream:
+            stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
+            stream.seek(0)
+            if stream.read(len(content) + 1) != content or not os.path.samestat(identity, path.lstat()):
+                raise OSError("Created file did not pass read-back verification.")
     except Exception:
         try:
-            path.unlink()
+            if os.path.samestat(identity, path.lstat()):
+                path.unlink()
         except OSError:
             pass
         raise
