@@ -61,6 +61,8 @@ def detect_environment() -> dict:
         "release": platform.release(),
         "machine": platform.machine(),
         "python_version": platform.python_version(),
+        "python_supported": sys.version_info >= (3, 11),
+        "architecture_supported": platform.machine().lower() in ("x86_64", "amd64", "aarch64", "arm64"),
         "termux": termux,
         "package_manager": manager,
         "available": available,
