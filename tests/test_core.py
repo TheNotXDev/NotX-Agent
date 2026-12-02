@@ -945,24 +945,28 @@ def test_environment_reports_compatibility_storage_and_optional_components():
 
 
 def test_runtime_dependency_verification_uses_version_probe(monkeypatch):
-    from types import SimpleNamespace
     from notx import environment
 
     monkeypatch.setattr(environment, "detect_environment", lambda: {
         "executables": {"git": "/usr/bin/git"}
     })
     seen = {}
-    def fake_run(command, **kwargs):
+    def fake_managed_process(command, **kwargs):
         seen["command"] = command
         seen["timeout"] = kwargs["timeout"]
-        return SimpleNamespace(returncode=0, stdout="git version 2.0", stderr="")
-    monkeypatch.setattr(environment.subprocess, "run", fake_run)
+        seen["capture_output"] = kwargs["capture_output"]
+        return {
+            "exit_code": 0, "output": "git version 2.0",
+            "stopped": False, "timed_out": False,
+        }
+    monkeypatch.setattr(environment, "run_managed_process", fake_managed_process)
 
     result = environment.verify_dependency("git")
     assert result["verified"] is True
     assert result["version"] == "git version 2.0"
     assert seen["command"] == ["/usr/bin/git", "--version"]
     assert seen["timeout"] == 10
+    assert seen["capture_output"] is True
 
 
 def test_runtime_dependency_verification_rejects_missing_and_unknown_tools(monkeypatch):
@@ -989,7 +993,6 @@ def test_dependency_verification_does_not_trust_availability_without_path(monkey
     def unexpected(*args, **kwargs):
         pytest.fail("A missing path must not trigger a probe or package installation.")
 
-    monkeypatch.setattr(environment.subprocess, "run", unexpected)
     monkeypatch.setattr(environment, "run_managed_process", unexpected)
     assert not environment.verify_dependency("git")["verified"]
     with pytest.raises(RuntimeError, match="failed its version check"):
