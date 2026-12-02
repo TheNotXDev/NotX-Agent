@@ -544,3 +544,52 @@ def test_gateway_closes_slow_trickled_headers(monkeypatch):
         server.shutdown()
         server.server_close()
         thread.join()
+
+
+def test_adb_discovery_parses_complete_device_table(private, monkeypatch):
+    from notx import mobile
+    monkeypatch.setattr(mobile, "_authorized", lambda: {})
+    monkeypatch.setattr(mobile, "_adb_path", lambda: "adb")
+    result = {"stopped": False, "timed_out": False, "exit_code": 0, "truncated": False,
+              "output": "* daemon not running\n* daemon started\nList of devices attached\n"}
+    monkeypatch.setattr(mobile, "run_managed_process", lambda *a, **kw: result)
+    assert mobile.list_devices() == []
+    result["output"] += "abc123\tdevice\n"
+    assert mobile.list_devices() == [{"serial": "abc123", "state": "device"}]
+    result["truncated"] = True
+    with pytest.raises(RuntimeError, match="incomplete"):
+        mobile.list_devices()
+    result.update(output="unexpected output", truncated=False)
+    with pytest.raises(RuntimeError, match="table"):
+        mobile.list_devices()
+
+
+def test_late_stop_cleans_up_after_leader_exit(private, monkeypatch):
+    class Finished:
+        stdout = None
+        def poll(self): return 0
+        def wait(self): return 0
+    child = Finished()
+    checks = iter([False, False, True])
+    cleanup = []
+    monkeypatch.setattr(safety, "is_stopped", lambda: next(checks))
+    monkeypatch.setattr(safety.subprocess, "Popen", lambda *a, **kw: child)
+    monkeypatch.setattr(safety, "_terminate_process_tree", cleanup.append)
+    assert safety.run_managed_process(["unused"], timeout=5)["exit_code"] == 130
+    assert cleanup == [child]
+
+
+def test_stop_at_final_round_boundary_is_reported_as_stop(private, monkeypatch):
+    monkeypatch.setattr(agent, "MAX_TOOL_ROUNDS", 1)
+    monkeypatch.setattr(providers, "chat_completion_turn", lambda *a: {
+        "tool_calls": [{"name": "list_directory", "id": "one", "arguments": {}}]})
+    monkeypatch.setattr(tool_runtime, "execute_tool", lambda *a: "ok")
+    events = []
+    def record(name, **kwargs):
+        events.append(name)
+        if name == "tool.completed":
+            safety.emergency_stop()
+    monkeypatch.setattr(audit, "log_event", record)
+    with pytest.raises(safety.EmergencyStop):
+        agent.run_objective("list")
+    assert "objective.limited" not in events

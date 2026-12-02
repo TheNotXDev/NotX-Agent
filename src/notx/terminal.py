@@ -96,6 +96,7 @@ def run_command(command: list[str], *, confirmed: bool = False, timeout: float =
                 time.sleep(0.2)
             code = int(process.returncode or 0)
             if is_stopped():
+                _terminate(process, tty_fd if handed_over else None)
                 return 130
             return 128 - code if code < 0 and os.name == "posix" else code
         except BaseException:

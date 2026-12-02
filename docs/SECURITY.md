@@ -31,7 +31,13 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - The autonomous tool set is limited to workspace operations, explicitly approved argv-based terminal commands, environment/skill management, and limited ADB interactions; browser automation and broad computer/application control are not implemented.
 - The terminal runtime is an interactive foreground session, not a managed daemon/service yet.
 - Discord requires the operator to enable Message Content Intent in the Discord Developer Portal. Its bot token is stored in the private local config unless supplied through NOTX_DISCORD_TOKEN.
-- The shared managed-process runner is used for package installation, Git skill cloning, ADB device discovery and commands, and model-requested terminal subprocesses. A STOP detected while the direct child is running triggers process-tree termination and a non-success result (exit code 130); each caller raises an error rather than reporting the interrupted operation as successful. The manual terminal runner returns exit code 130 on STOP. POSIX descendants that ignore SIGTERM are escalated to SIGKILL. Windows tree termination relies on `taskkill /T /F`; the descendant-termination regression test passed on GitHub-hosted Windows runners with Python 3.11 and 3.14. If `taskkill` is unavailable or fails, the fallback may only terminate the direct child. These checks do not guarantee behavior under every Windows policy or for detached/escaped descendants. These guarantees apply while the supervised direct child remains active; this is not an OS-wide guarantee against detached or escaped descendants.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:8446322c5df9eab34f1dbf230fdb835673b05bb95a5bbf5255519d2c60ba6ec6 -->
+
+- The package, Git, ADB and model-requested terminal paths use the managed subprocess runner. A STOP result carries exit code 130 and the stopped flag; the tool dispatcher treats it as an interruption. The manual terminal also returns 130. On POSIX, managed groups that ignore SIGTERM are escalated to SIGKILL. Windows uses taskkill /T /F and can fall back to terminating only the direct child. Detached processes are outside this guarantee. Native Windows CI for the earlier PR heads does not verify the latest audit branch.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - The API is local-only. TLS, remote authentication, rate limiting, and deployment hardening are not implemented.
 - Do not commit API keys, tokens, passwords, or private configuration.
 

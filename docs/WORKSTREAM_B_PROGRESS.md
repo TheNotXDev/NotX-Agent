@@ -4,7 +4,13 @@
 
 # Workstream B requirement tracker
 
-Evidence snapshot: 2026-12-02 UTC. Implementation and local checks below refer to `9748d3013266563111aedfc1c29ef5c2a272fe60` on `coderabbit/comprehensive-codebase-fixes/a2ccda37`. A subsequent documentation-only commit may update this tracker. No platform has received Project Owner acceptance here.
+Evidence snapshot: 2026-12-02 UTC. Implementation and local checks below refer to `9748d3013266563111aedfc1c29ef5c2a272fe60` on `coderabbit/comprehensive-codebase-fixes/a2ccda37`. <!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:66981f614f0abb53b64e76d7752acc42be9b06409112844cb0140d14ecfa0185 -->
+
+A follow-up on this branch also addresses the manual PR #6 review, including final STOP cleanup, ADB discovery, and test validity. See the acceptance report for the final tested revision.
+
+<!-- /coderabbit-ai-generated:v1 --> No platform has received Project Owner acceptance here.
 
 - **IMPLEMENTED**: code exists; tests and limits are identified below.
 - **CI-TESTED**: a GitHub job completed on the cited SHA. **Stacked** means PR #11 included PR #10.
@@ -35,7 +41,13 @@ Evidence snapshot: 2026-12-02 UTC. Implementation and local checks below refer t
 
 | PR | Published head | Published evidence |
 |---|---|---|
-| [#6](https://github.com/TheNotXDev/NotX-Agent/pull/6) | `8b62ef804623f46e1ce89fd21a24e9ceb9943523` | [9/9 jobs](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46855118765). Manual full review requested. |
+| [#6](https://github.com/TheNotXDev/NotX-Agent/pull/6) | `8b62ef804623f46e1ce89fd21a24e9ceb9943523` | [9/9 jobs](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46855118765). <!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ff223fc8297c80a89dba637d8d0821974d8df4121e84f03834b1984a285920fc -->
+
+Manual [full review finished](https://github.com/TheNotXDev/NotX-Agent/pull/6#pullrequestreview-6153709546): 4 major, 12 minor findings plus 3 test suggestions. The audit branch addresses them; the original PR head and review threads remain distinct.
+
+<!-- /coderabbit-ai-generated:v1 --> |
 | [#10](https://github.com/TheNotXDev/NotX-Agent/pull/10) | `19c3e4cb3075279a9e92771b2fd5bf55a987c777` | Standalone dispatch denied (HTTP 403); no run on this head. GitHub reports a base conflict. Included in #11 by Git ancestry. |
 | [#11](https://github.com/TheNotXDev/NotX-Agent/pull/11) | `441be4c29c13522d45d81dd9db46c8dce90f2377` | [9/9 jobs](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46892924748). Base is exactly the #10 head above. |
 
