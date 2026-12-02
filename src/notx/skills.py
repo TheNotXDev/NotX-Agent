@@ -82,9 +82,9 @@ def _pin_windows_directory(path: Path):
     close = kernel.CloseHandle
     close.argtypes = (wintypes.HANDLE,)
     close.restype = wintypes.BOOL
-    # FILE_READ_ATTRIBUTES; share read only; OPEN_EXISTING;
+    # FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES (metadata-only handles do not enforce sharing); share read only; OPEN_EXISTING;
     # BACKUP_SEMANTICS | OPEN_REPARSE_POINT (open the link, not its target).
-    handle = open_dir(str(path), 0x80, 1, None, 3, 0x02200000, None)
+    handle = open_dir(str(path), 0x81, 1, None, 3, 0x02200000, None)
     if handle == wintypes.HANDLE(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
