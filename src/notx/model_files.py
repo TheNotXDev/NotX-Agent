@@ -37,6 +37,62 @@ def _filename(digest):
     return digest + ".gguf"
 
 
+@contextmanager
+def _windows_candidate(target):
+    """Exclusively create; Windows deletes the file on close until committed."""
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    create = kernel.CreateFileW
+    create.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                       wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+    create.restype = wintypes.HANDLE
+    dispose = kernel.SetFileInformationByHandle
+    dispose.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD)
+    dispose.restype = wintypes.BOOL
+    close = kernel.CloseHandle
+    close.argtypes = (wintypes.HANDLE,)
+    close.restype = wintypes.BOOL
+    # GENERIC_WRITE | DELETE, no shared access, CREATE_NEW. The pinned parent
+    # cannot be renamed; no rename of the child into that directory is needed.
+    handle = create(str(target), 0x40010000, 0, None, 1, 0x80, None)
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+
+    def set_delete(value):
+        flag = ctypes.c_ubyte(value)
+        if not dispose(handle, 4, ctypes.byref(flag), ctypes.sizeof(flag)):  # FileDispositionInfo
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    try:
+        set_delete(True)
+        fd = msvcrt.open_osfhandle(handle, os.O_BINARY | os.O_WRONLY)
+    except BaseException:
+        close(handle)
+        raise
+    with os.fdopen(fd, "wb") as out:
+        yield out
+        set_delete(False)
+
+
+@contextmanager
+def _candidate(path, options, filename):
+    if os.name == "nt":
+        with _windows_candidate(path(filename)) as out:
+            yield out
+        return
+    tmp = path(".import-" + secrets.token_hex(16))
+    fd = os.open(tmp, os.O_EXCL | os.O_CREAT | os.O_WRONLY, 0o600, **options)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            yield out
+        os.link(tmp, path(filename), src_dir_fd=options["dir_fd"], dst_dir_fd=options["dir_fd"])
+    finally:
+        os.unlink(tmp, **options)
+
+
 @supervised
 def import_model(source: Path, digest: str, license_reference: str):
     filename = _filename(digest)
@@ -59,32 +115,19 @@ def import_model(source: Path, digest: str, license_reference: str):
         if header[:4] != b"GGUF" or int.from_bytes(header[4:8], "little") not in (2, 3):
             raise ValueError("Only GGUF versions 2 and 3 are supported.")
         src.seek(0)
-        tmp = path(".import-" + secrets.token_hex(16))
-        fd = os.open(tmp, os.O_EXCL | os.O_CREAT | os.O_WRONLY | getattr(os, "O_BINARY", 0), 0o600, **options)
-        try:
+        with _candidate(path, options, filename) as out:
             checksum = hashlib.sha256()
-            with os.fdopen(fd, "wb") as out:
-                while data := src.read(1024 * 1024):
-                    require_running()
-                    if out.tell() + len(data) > info.st_size:
-                        raise ValueError("Model changed during import.")
-                    checksum.update(data)
-                    out.write(data)
-                out.flush()
-                os.fsync(out.fileno())
+            while data := src.read(1024 * 1024):
+                require_running()
+                if out.tell() + len(data) > info.st_size:
+                    raise ValueError("Model changed during import.")
+                checksum.update(data)
+                out.write(data)
             if checksum.hexdigest() != digest:
                 raise ValueError("Model SHA-256 mismatch.")
+            out.flush()
+            os.fsync(out.fileno())
             require_running()
-            if os.name == "nt":
-                # Windows rename refuses an existing destination. Unlike CreateHardLinkW
-                # this moves the verified file without creating a second link.
-                os.rename(tmp, path(filename))
-                tmp = None
-            else:
-                os.link(tmp, path(filename), src_dir_fd=options["dir_fd"], dst_dir_fd=options["dir_fd"])
-        finally:
-            if tmp is not None:
-                os.unlink(tmp, **options)
     return {"path": str(config.CONFIG_DIR / "models" / filename), "sha256": digest, "bytes": info.st_size}
 
 

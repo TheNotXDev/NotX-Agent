@@ -33,3 +33,15 @@ def test_import_is_verified_private_copy_and_removal_is_explicit(tmp_path, monke
     approve = True
     model_files.remove_model(digest)
     assert not target.exists() and source.read_bytes() == raw
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="Windows exclusive publication")
+def test_windows_unverified_copy_is_unreadable_and_discarded(tmp_path):
+    target = tmp_path / "candidate.gguf"
+    with pytest.raises(ValueError, match="interrupted"):
+        with model_files._windows_candidate(target) as out:
+            out.write(b"partial")
+            with pytest.raises(PermissionError):
+                target.read_bytes()
+            raise ValueError("interrupted")
+    assert not target.exists()
