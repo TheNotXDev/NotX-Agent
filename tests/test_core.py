@@ -994,3 +994,21 @@ def test_dependency_verification_does_not_trust_availability_without_path(monkey
     assert not environment.verify_dependency("git")["verified"]
     with pytest.raises(RuntimeError, match="failed its version check"):
         environment.install_dependency("git")
+
+@pytest.mark.parametrize("probe_ok,expected_exit", [(True, 0), (False, 1)])
+def test_env_verify_exit_code_reflects_dependency_probe(monkeypatch, capsys, probe_ok, expected_exit):
+    from notx import cli, environment
+
+    monkeypatch.setattr(environment, "detect_environment", lambda: {
+        "available": {"git": True},
+        "python_supported": True,
+        "architecture_supported": True,
+        "storage": {"sufficient_for_core": True},
+    })
+    monkeypatch.setattr(environment, "verify_dependency", lambda name: {
+        "tool": name, "verified": probe_ok,
+    })
+
+    assert cli.main(["env", "--verify"]) == expected_exit
+    output = json.loads(capsys.readouterr().out)
+    assert output["verification"]["git"]["verified"] is probe_ok
