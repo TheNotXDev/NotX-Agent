@@ -18,6 +18,7 @@ telegram = ["python-telegram-bot>=21,<23"]
 
 [project.scripts]
 notx = "notx.cli:main"
+notx-conversations = "notx.conversation_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
