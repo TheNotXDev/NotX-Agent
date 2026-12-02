@@ -48,7 +48,7 @@ def _terminate(process: subprocess.Popen, *, process_group: bool = True) -> None
         process.wait(timeout=3)
     except subprocess.TimeoutExpired:
         try:
-            if os.name == "posix":
+            if process_group and os.name == "posix":
                 os.killpg(process.pid, signal.SIGKILL)
             else:
                 process.kill()
@@ -90,13 +90,11 @@ def run_command_capture(
 
     def drain_output():
         assert process.stdout is not None
-        while True:
-            chunk = process.stdout.read(8192)
-            if not chunk:
-                break
-            remaining = max_output_bytes + 1 - len(captured)
-            if remaining > 0:
-                captured.extend(chunk[:remaining])
+        with process.stdout as stdout:
+            while chunk := stdout.read1(8192):
+                remaining = max_output_bytes + 1 - len(captured)
+                if remaining > 0:
+                    captured.extend(chunk[:remaining])
 
     reader = threading.Thread(target=drain_output, daemon=True)
     reader.start()
@@ -119,10 +117,17 @@ def run_command_capture(
         raise
     code = int(process.wait())
     reader.join(timeout=3)
-    if process.stdout is not None:
-        process.stdout.close()
-    truncated = len(captured) > max_output_bytes
-    text = bytes(captured[:max_output_bytes]).decode("utf-8", errors="replace")
+    if reader.is_alive() and os.name == "posix":
+        # The leader may be gone while descendants still hold the pipe open.
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        reader.join(timeout=3)
+    # The reader owns stdout: closing it here could wait on its read lock.
+    snapshot = bytes(captured)
+    truncated = len(snapshot) > max_output_bytes
+    text = snapshot[:max_output_bytes].decode("utf-8", errors="replace")
     return {
         "exit_code": 130 if stop_triggered else code,
         "output": text,

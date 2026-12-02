@@ -46,6 +46,10 @@ def validate_provider(name: str, model: str, base_url: str = "") -> ProviderSett
     return ProviderSettings(normalized, model.strip(), url)
 
 
+class _ProviderHTTPError(RuntimeError):
+    """A provider HTTP failure with a sanitized message."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -68,7 +72,7 @@ def _post_json(url: str, payload: dict, headers: dict[str, str], timeout: int) -
     except urllib.error.HTTPError as exc:
         if 300 <= exc.code < 400:
             raise RuntimeError("Provider redirected the request; configure the final API endpoint URL.") from None
-        raise RuntimeError(f"Provider returned HTTP {exc.code}. Check the provider URL, model, and credentials.") from None
+        raise _ProviderHTTPError(f"Provider returned HTTP {exc.code}. Check the provider URL, model, and credentials.") from None
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         reason = getattr(exc, "reason", None)
         if isinstance(reason, str) and reason:
@@ -250,12 +254,15 @@ def chat_completion_turn(
     if name in ("openai", "xai", "custom") and not key:
         raise RuntimeError("Provider API key is missing.")
     headers = {"Authorization": f"Bearer {key}"} if key else {}
-    result = _post_json(
-        base + "/chat/completions",
-        {"model": model, "messages": messages, "tools": tools, "tool_choice": "auto"},
-        headers,
-        timeout,
-    )
+    try:
+        result = _post_json(
+            base + "/chat/completions",
+            {"model": model, "messages": messages, "tools": tools, "tool_choice": "auto"},
+            headers,
+            timeout,
+        )
+    except _ProviderHTTPError as exc:
+        raise RuntimeError(f"Provider request with tool calling failed: {exc}") from exc
     try:
         message = result["choices"][0]["message"]
     except (KeyError, IndexError, TypeError):

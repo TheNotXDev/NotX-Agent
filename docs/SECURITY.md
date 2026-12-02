@@ -25,7 +25,7 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 
 ## Limitations
 - The Full System profile is a saved preference, not an OS permission escalation.
-- The autonomous tool set is limited to workspace operations and explicitly approved argv-based terminal commands; browser, mobile, and broad service integrations are not implemented.
+- The objective tool loop supports workspace, environment, and skill tools, plus explicitly approved argv-based terminal commands. With mobile access granted, it can discover authorized ADB devices, read device information, and request explicitly approved taps. Browser control, full Android workflows, and broad service integrations remain deferred.
 - The terminal runtime is an interactive foreground session, not a managed daemon/service yet.
 - Discord requires the operator to enable Message Content Intent in the Discord Developer Portal. Its bot token is stored in the private local config unless supplied through NOTX_DISCORD_TOKEN.
 - The stop marker blocks NotX requests but does not terminate unrelated child processes.

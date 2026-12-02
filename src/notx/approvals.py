@@ -5,6 +5,7 @@ import os
 import select
 import sys
 import time
+import unicodedata
 from typing import Callable
 
 VALID_MODES = ("always_ask", "always_approval")
@@ -38,9 +39,11 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
     """Read one terminal line with a timeout on Windows, POSIX, and Termux."""
     if timeout_seconds <= 0:
         raise ValueError("Approval timeout must be positive.")
+    if not sys.stdin.isatty():
+        return None
+    deadline = time.monotonic() + timeout_seconds
     if os.name == "nt":
         import msvcrt
-        deadline = time.monotonic() + timeout_seconds
         chars: list[str] = []
         while time.monotonic() < deadline:
             if msvcrt.kbhit():
@@ -64,11 +67,22 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
             time.sleep(0.05)
         print()
         return None
-    ready, _, _ = select.select([sys.stdin], [], [], timeout_seconds)
-    if not ready:
-        print()
-        return None
-    return sys.stdin.readline().rstrip("\r\n")
+    fd = sys.stdin.fileno()
+    line = bytearray()
+    while (remaining := deadline - time.monotonic()) > 0:
+        ready, _, _ = select.select([fd], [], [], remaining)
+        if not ready:
+            break
+        # A readable descriptor only guarantees some input, not a complete line.
+        char = os.read(fd, 1)
+        if not char:
+            return None
+        line.extend(char)
+        if char == b"\n":
+            return line.decode(sys.stdin.encoding or "utf-8", errors=sys.stdin.errors or "replace").rstrip("\r\n")
+    print()
+    return None
+
 
 def request_approval(
     action: str,
@@ -96,6 +110,11 @@ def request_approval(
     if not requires_approval(config, risk):
         return True
     high_risk = risk in ("high", "critical")
+    action = "".join(
+        char.encode("unicode_escape").decode("ascii")
+        if unicodedata.category(char) in ("Cc", "Cf", "Zl", "Zp") else char
+        for char in action
+    )
     prompt = (
         f"High-risk action: {action}. Type Approve or Cancel: "
         if high_risk else f"Approve action: {action} [y/N]: "
@@ -113,10 +132,9 @@ def request_approval(
             response = _readline_timeout(timeout_seconds)
         if response is None:
             continue
-        answer = response.strip().casefold()
         if high_risk:
-            # The high-risk prompt accepts only Approve; every other response cancels.
-            return answer == "approve"
+            return response.strip() == "Approve"
+        answer = response.strip().casefold()
         # Any explicit non-affirmative response, including natural-language refusal, cancels.
         return answer in ("y", "yes")
     notify("Approval timed out or was not granted. Action cancelled.")
