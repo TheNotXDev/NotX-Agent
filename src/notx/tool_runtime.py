@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .approvals import request_approval
+from . import config as local_state
 from .config import load_config
 from .safety import require_running
 
@@ -159,6 +160,8 @@ def _workspace_path(value: str, *, must_exist: bool) -> Path:
         candidate.relative_to(root)
     except ValueError:
         raise PermissionError("Path is outside the configured NotX workspace.") from None
+    if candidate.is_relative_to(local_state.CONFIG_DIR.resolve()):
+        raise PermissionError("NotX private state is outside workspace tool permissions.")
     if must_exist and not candidate.exists():
         raise FileNotFoundError(f"Workspace path not found: {value}")
     if not must_exist and candidate.exists():

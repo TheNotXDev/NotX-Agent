@@ -155,3 +155,20 @@ def test_objective_failure_is_recorded_without_request_content(monkeypatch):
     assert fields["status"] == "error"
     assert fields["error_type"] == "RuntimeError"
     assert "private request text" not in repr(events[0])
+
+
+def test_workspace_tools_keep_notx_state_private(tmp_path, monkeypatch):
+    from notx import config, tool_runtime
+
+    state = tmp_path / ".notx"
+    state.mkdir()
+    (state / "private.txt").write_text("private fixture", encoding="utf-8")
+    (tmp_path / "public.txt").write_text("public fixture", encoding="utf-8")
+    monkeypatch.setattr(config, "CONFIG_DIR", state)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(tool_runtime, "load_config", lambda: {"access": {"mode": "standard"}})
+    with pytest.raises(PermissionError):
+        tool_runtime.execute_tool("read_text_file", {"path": ".notx/private.txt"})
+    with pytest.raises(PermissionError):
+        tool_runtime.execute_tool("list_directory", {"path": ".notx"})
+    assert tool_runtime.execute_tool("read_text_file", {"path": "public.txt"}) == "public fixture"
