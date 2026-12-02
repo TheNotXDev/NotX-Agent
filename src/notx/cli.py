@@ -24,6 +24,13 @@ def _hidden_secret(prompt):
     return value
 
 
+_ACCESS_TOOL_GRANTS = (
+    "terminal", "mobile", "list_directory", "read_text_file", "write_text_file",
+    "inspect_environment", "install_dependency", "list_installed_skills",
+    "read_installed_skill", "install_github_skill",
+)
+
+
 def _display_text(value: str) -> str:
     """Render untrusted text without terminal control-sequence injection."""
     return "".join(
@@ -178,9 +185,7 @@ def main(argv=None):
                   "memory_enabled":cfg["memory"].get("enabled",True),"emergency_stop":is_stopped(),"approval_mode":cfg.get("approval",{}).get("mode","always_ask")}
             print(json.dumps(safe,indent=2)); return 0
         if args.command=="acc":
-            grants = {"terminal", "mobile", "list_directory", "read_text_file", "write_text_file",
-                      "inspect_environment", "install_dependency", "list_installed_skills",
-                      "read_installed_skill", "install_github_skill"}
+            grants = _ACCESS_TOOL_GRANTS
             for tool in (args.allow_tool, args.revoke_tool):
                 if tool is not None and tool not in grants:
                     raise ValueError("Unknown tool. Available tools: " + ", ".join(sorted(grants)))
@@ -396,10 +401,10 @@ def main(argv=None):
                 try:
                     user_ids = sorted({int(value.strip()) for value in users.split(",") if value.strip()})
                     chat_ids = sorted({int(value.strip()) for value in chats.split(",") if value.strip()})
-                    if not user_ids or any(value == 0 for value in user_ids + chat_ids):
+                    if not user_ids or any(value <= 0 for value in user_ids) or any(value == 0 for value in chat_ids):
                         raise ValueError
                 except ValueError:
-                    print("Telegram IDs must be non-zero numeric IDs; at least one user ID is required.", file=sys.stderr)
+                    print("Telegram requires at least one positive user ID; chat IDs must be nonzero integers.", file=sys.stderr)
                     return 2
                 update_config(lambda cfg: cfg.update({"telegram": {
                     "token": token, "allowed_user_ids": user_ids, "allowed_chat_ids": chat_ids,
