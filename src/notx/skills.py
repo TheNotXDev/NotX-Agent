@@ -68,18 +68,54 @@ def _read_skill(path: Path) -> tuple[str, bytes]:
     return name, content
 
 
+@contextmanager
+def _pin_windows_directory(path: Path):
+    """Deny writes and renames of the directory itself during child access."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    open_dir = kernel.CreateFileW
+    open_dir.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                         wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+    open_dir.restype = wintypes.HANDLE
+    close = kernel.CloseHandle
+    close.argtypes = (wintypes.HANDLE,)
+    close.restype = wintypes.BOOL
+    # FILE_READ_ATTRIBUTES; share read only; OPEN_EXISTING;
+    # BACKUP_SEMANTICS | OPEN_REPARSE_POINT (open the link, not its target).
+    handle = open_dir(str(path), 0x80, 1, None, 3, 0x02200000, None)
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        info = path.lstat()
+        if _is_link(info) or not stat.S_ISDIR(info.st_mode):
+            raise ValueError("Skills directory cannot be a symbolic link or reparse point.")
+        yield
+    finally:
+        close(handle)
+
+
 def list_skills() -> list[dict[str, str]]:
-    # Do not follow a redirected skills root: every child would otherwise be
-    # read from an operator-unapproved location outside the configured home.
     if _is_redirected(SKILLS_DIR) or not SKILLS_DIR.exists():
         return []
+    try:
+        if os.name == "posix":
+            with _open_dir(SKILLS_DIR) as fd:
+                names = os.listdir(fd)
+        else:
+            with _pin_windows_directory(SKILLS_DIR):
+                names = os.listdir(SKILLS_DIR)
+    except (FileNotFoundError, NotADirectoryError):
+        return []
     found = []
-    for child in sorted(SKILLS_DIR.iterdir(), key=lambda p: p.name.casefold()):
+    for child in sorted(names, key=str.casefold):
         try:
-            name, _ = _read_skill(child)
-        except (OSError, ValueError, UnicodeError):
+            item = inspect_installed_skill(child)
+        except (OSError, ValueError):
             continue
-        found.append({"name": name, "path": str(child), "manifest": str(child / "SKILL.md")})
+        found.append({"name": item["name"], "path": item["path"],
+                      "manifest": str(SKILLS_DIR / child / "SKILL.md")})
     return found
 
 
@@ -99,6 +135,9 @@ def inspect_installed_skill(name: str) -> dict[str, str]:
     root = SKILLS_DIR.lstat()
     if _is_link(root):
         raise PermissionError("Symbolic-link skills are not accepted.")
+    if os.name == "nt":
+        with _pin_windows_directory(SKILLS_DIR), _pin_windows_directory(path):
+            return inspect_skill(path)
     item = inspect_skill(path)
     current = SKILLS_DIR.lstat()
     if _is_link(current) or not os.path.samestat(root, current):
@@ -148,13 +187,16 @@ def install_local_skill(source: str | Path, *, approved: bool = False) -> Path:
                         os.rmdir(name, dir_fd=root)
                     raise
         return target
-    target.mkdir(mode=0o700)
-    try:
-        with (target / "SKILL.md").open("xb") as stream:
-            stream.write(content)
-    except Exception:
-        shutil.rmtree(target, ignore_errors=True)
-        raise
+    with _pin_windows_directory(SKILLS_DIR):
+        target.mkdir(mode=0o700)
+        with _pin_windows_directory(target):
+            with (target / "SKILL.md").open("xb") as stream:
+                try:
+                    stream.write(content)
+                except OSError:
+                    stream.close()
+                    (target / "SKILL.md").unlink()
+                    raise
     return target
 
 
@@ -172,8 +214,13 @@ def remove_skill(name: str, *, approved: bool = False) -> None:
     if os.name == "posix" and shutil.rmtree.avoids_symlink_attacks:
         with _open_dir(SKILLS_DIR) as root:
             shutil.rmtree(name, dir_fd=root)
+    elif os.name == "nt":
+        with _pin_windows_directory(SKILLS_DIR):
+            if _is_redirected(target):
+                raise FileNotFoundError(f"Installed skill not found: {name}")
+            shutil.rmtree(target)
     else:
-        shutil.rmtree(target)
+        raise RuntimeError("Safe skill removal unavailable on this platform.")
 
 
 

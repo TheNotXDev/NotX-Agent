@@ -41,6 +41,8 @@ def run_diagnostics() -> list[tuple[str, bool, str]]:
         from .soul import soul_path, read_soul
         soul = read_soul()
         checks.append(("SOUL.md", True, f"{soul_path()} ({len(soul)} characters)"))
+    except UnicodeError:
+        checks.append(("SOUL.md", False, "SOUL.md must contain valid UTF-8."))
     except RuntimeError as exc:
         checks.append(("SOUL.md", False, str(exc)))
     try:

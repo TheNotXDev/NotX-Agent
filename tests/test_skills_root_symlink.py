@@ -138,3 +138,33 @@ def test_install_keeps_writes_in_the_opened_root(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="root changed"):
         skills.install_local_skill(source, approved=True)
     assert list(outside.iterdir()) == []
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="Windows directory junction")
+def test_windows_junction_is_never_an_installed_skill(tmp_path, monkeypatch):
+    import subprocess
+
+    root = tmp_path / "skills"
+    outside = tmp_path / "external"
+    outside.mkdir()
+    root.mkdir()
+    manifest = outside / "SKILL.md"
+    manifest.write_text("# Keep")
+    subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(root / "demo"), str(outside)], check=True)
+    monkeypatch.setattr(skills, "SKILLS_DIR", root)
+    assert skills.list_skills() == []
+    with pytest.raises(PermissionError):
+        skills.inspect_installed_skill("demo")
+    with pytest.raises(FileNotFoundError):
+        skills.remove_skill("demo", approved=True)
+    assert manifest.read_text() == "# Keep"
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="Windows sharing semantics")
+def test_windows_skill_directory_cannot_be_renamed_while_in_use(tmp_path):
+    target = tmp_path / "skills"
+    target.mkdir()
+    with skills._pin_windows_directory(target):
+        with pytest.raises(PermissionError):
+            target.rename(tmp_path / "displaced")
+    target.rename(tmp_path / "displaced")

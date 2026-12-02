@@ -6,6 +6,7 @@ import select
 import sys
 import time
 import threading
+import unicodedata
 from typing import Callable
 
 from .safety import require_running
@@ -106,7 +107,7 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
 def _safe_action_text(action: str) -> str:
     """Escape terminal control characters in untrusted action descriptions."""
     return "".join(
-        char if ord(char) >= 32 and not 127 <= ord(char) <= 159
+        (char.encode("unicode_escape").decode("ascii") if unicodedata.category(char) in ("Cf", "Zl", "Zp") else char) if ord(char) >= 32 and not 127 <= ord(char) <= 159
         else f"\\x{ord(char):02x}"
         for char in action
     )

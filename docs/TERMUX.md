@@ -20,17 +20,28 @@ gh repo clone TheNotXDev/NotX-Agent
 cd NotX-Agent
 ```
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:74dc5693550ecc60b69258dcfadec9e98e881ec85bea991645c25784b8d3e643 -->
+
 Install:
 
 ```sh
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 # python -m pip install -e ".[discord]"
 ```
 
-Test:
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:5acef6e62a0da9b485d16f3b71a009043cbb1ea58ebe1451d1ea98ddda3666b5 -->
+
+For a recorded PR acceptance run, use the [device checklist](ACCEPTANCE.md). The commands below are a quick smoke test.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```sh
 python -m compileall -q src

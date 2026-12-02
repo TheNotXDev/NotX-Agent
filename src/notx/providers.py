@@ -49,6 +49,10 @@ def validate_provider(name: str, model: str, base_url: str = "") -> ProviderSett
     return ProviderSettings(normalized, model.strip(), url)
 
 
+class _ProviderHTTPError(RuntimeError):
+    """A provider HTTP failure with a sanitized message."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -72,8 +76,8 @@ def _send_http(url: str, payload: dict, headers: dict[str, str], timeout: int) -
         if 300 <= exc.code < 400:
             raise RuntimeError("Provider redirected the request; configure the final API endpoint URL.") from None
         if exc.code in (402, 429):
-            raise RuntimeError(f"Provider returned HTTP {exc.code}. Check available credit, quota and rate limits. No automatic retry or provider switch.") from None
-        raise RuntimeError(f"Provider returned HTTP {exc.code}. Check the provider URL, model, and credentials.") from None
+            raise _ProviderHTTPError(f"Provider returned HTTP {exc.code}. Check available credit, quota and rate limits. No automatic retry or provider switch.") from None
+        raise _ProviderHTTPError(f"Provider returned HTTP {exc.code}. Check the provider URL, model, and credentials.") from None
     except (urllib.error.URLError, TimeoutError, OSError):
         raise RuntimeError("Could not reach AI provider. Check network and endpoint settings.") from None
     except RuntimeError:
@@ -125,7 +129,7 @@ def _post_json(url: str, payload: dict, headers: dict[str, str], timeout: int) -
             raise RuntimeError("Provider request could not be completed.")
         reply = json.loads(raw)
         if "error" in reply:
-            raise RuntimeError(reply["error"])
+            raise (_ProviderHTTPError if reply.get("http_error") else RuntimeError)(reply["error"])
         return reply["result"]
 
 
@@ -302,12 +306,15 @@ def chat_completion_turn(
     if name not in ("openai", "xai", "custom", "local"):
         raise RuntimeError(f"Provider '{name}' does not support tool calling.")
     headers = {"Authorization": f"Bearer {key}"} if key else {}
-    result = _post_json(
-        base + "/chat/completions",
-        {"model": model, "messages": messages, "tools": tools, "tool_choice": "auto"},
-        headers,
-        timeout,
-    )
+    try:
+        result = _post_json(
+            base + "/chat/completions",
+            {"model": model, "messages": messages, "tools": tools, "tool_choice": "auto"},
+            headers,
+            timeout,
+        )
+    except _ProviderHTTPError as exc:
+        raise RuntimeError(f"Provider request with tool calling failed: {exc}") from exc
     try:
         message = result["choices"][0]["message"]
     except (KeyError, IndexError, TypeError):
@@ -361,5 +368,5 @@ if __name__ == "__main__":
     try:
         answer = {"result": _send_http(*json.load(sys.stdin.buffer))}
     except RuntimeError as exc:
-        answer = {"error": str(exc)}
+        answer = {"error": str(exc), "http_error": isinstance(exc, _ProviderHTTPError)}
     print(json.dumps(answer, ensure_ascii=True))
