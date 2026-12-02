@@ -929,3 +929,46 @@ def test_objective_tool_turn_is_not_accepted_after_stop(monkeypatch):
 
     with pytest.raises(RuntimeError, match="stopped"):
         agent.run_objective("hello")
+
+
+def test_environment_reports_compatibility_storage_and_optional_components():
+    from notx.environment import detect_environment, MIN_FREE_BYTES
+
+    result = detect_environment()
+    assert "python_supported" in result
+    assert "architecture_supported" in result
+    assert result["storage"]["total_bytes"] >= 0
+    assert result["storage"]["free_bytes"] >= 0
+    assert result["core_minimum_free_bytes"] == MIN_FREE_BYTES
+    assert result["optional_components"] == ["adb", "curl", "ffmpeg"]
+    assert result["models_downloaded_automatically"] is False
+
+
+def test_runtime_dependency_verification_uses_version_probe(monkeypatch):
+    from types import SimpleNamespace
+    from notx import environment
+
+    monkeypatch.setattr(environment, "detect_environment", lambda: {
+        "executables": {"git": "/usr/bin/git"}
+    })
+    seen = {}
+    def fake_run(command, **kwargs):
+        seen["command"] = command
+        seen["timeout"] = kwargs["timeout"]
+        return SimpleNamespace(returncode=0, stdout="git version 2.0", stderr="")
+    monkeypatch.setattr(environment.subprocess, "run", fake_run)
+
+    result = environment.verify_dependency("git")
+    assert result["verified"] is True
+    assert result["version"] == "git version 2.0"
+    assert seen["command"] == ["/usr/bin/git", "--version"]
+    assert seen["timeout"] == 10
+
+
+def test_runtime_dependency_verification_rejects_missing_and_unknown_tools(monkeypatch):
+    from notx import environment
+
+    monkeypatch.setattr(environment, "detect_environment", lambda: {"executables": {"adb": None}})
+    assert environment.verify_dependency("adb")["verified"] is False
+    with pytest.raises(ValueError, match="Unsupported dependency"):
+        environment.verify_dependency("unknown")
