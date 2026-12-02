@@ -11,7 +11,7 @@ import os
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
 
@@ -200,8 +200,10 @@ def add_attachment(conversation_id: str, name: str, data: bytes, *, db_path: Pat
     with _database(db_path) as db:
         if not db.execute("SELECT 1 FROM conversations WHERE id=?", (conversation_id,)).fetchone():
             raise ValueError("Conversation not found.")
-        return db.execute("INSERT INTO attachments(conversation_id,name,data) VALUES (?,?,?)",
-                          (conversation_id, name, data)).lastrowid
+        attachment = db.execute("INSERT INTO attachments(conversation_id,name,data) VALUES (?,?,?)",
+                                (conversation_id, name, data)).lastrowid
+        db.execute("UPDATE conversations SET updated_at=? WHERE id=?", (_now(), conversation_id))
+        return attachment
 
 
 def list_attachments(conversation_id: str, *, db_path: Path = DB_PATH) -> list[dict]:
@@ -332,6 +334,21 @@ def get_project_context(project_id: str, *, db_path: Path = DB_PATH) -> dict:
     with _database(db_path) as db:
         return {row["context_key"]: json.loads(row["value_json"])
                 for row in db.execute("SELECT context_key,value_json FROM project_context WHERE project_id=?", (project_id,))}
+
+
+def cleanup_candidates(*, db_path: Path = DB_PATH) -> list[dict]:
+    """Suggest at most 25 inactive conversations only under actual storage pressure."""
+    import shutil
+    from .environment import MIN_FREE_BYTES
+
+    if not db_path.exists() or shutil.disk_usage(db_path.parent).free >= MIN_FREE_BYTES:
+        return []
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    with _database(db_path) as db:
+        return [dict(row) for row in db.execute("""
+            SELECT id,project_id,updated_at FROM conversations
+            WHERE updated_at <= ? ORDER BY updated_at,id LIMIT 25
+        """, (cutoff,))]
 
 
 def storage_status(*, db_path: Path = DB_PATH) -> dict:

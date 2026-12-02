@@ -208,3 +208,19 @@ def test_local_recovery_only_offers_operator_named_alternative(state, monkeypatc
     monkeypatch.setattr(providers, "chat_completion_turn", reply)
     assert agent.run_objective("Read missing.txt then fallback.txt") == (
         "Earlier read failed. Verified read of fallback.txt: real content")
+
+
+def test_cleanup_suggests_only_inactive_conversations_under_pressure(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import shutil
+
+    db = tmp_path / "history"
+    first, active = [conversations.create_conversation(db_path=db) for _ in range(2)]
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE conversations SET updated_at='2000-01-01'")
+    conversations.add_attachment(active, "new", b"bytes", db_path=db)
+    monkeypatch.setattr(shutil, "disk_usage", lambda _: SimpleNamespace(free=2**40))
+    assert not conversations.cleanup_candidates(db_path=db)
+    monkeypatch.setattr(shutil, "disk_usage", lambda _: SimpleNamespace(free=1))
+    assert [row["id"] for row in conversations.cleanup_candidates(db_path=db)] == [first]
+    assert conversations.get_conversation(first, db_path=db)["id"] == first
