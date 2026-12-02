@@ -7,13 +7,13 @@ from __future__ import annotations
 
 import re
 import shutil
-import subprocess
 import tempfile
 from urllib.parse import urlsplit
 from pathlib import Path
+from typing import Callable
 
 from .config import CONFIG_DIR
-from .safety import require_running, run_managed_process
+from .safety import supervised, EmergencyStop, require_running, run_managed_process
 
 SKILLS_DIR = CONFIG_DIR / "skills"
 MAX_SKILL_FILE_BYTES = 256_000
@@ -97,11 +97,13 @@ def remove_skill(name: str, *, approved: bool = False) -> None:
 
 
 
+@supervised
 def install_github_skill(
     repository_url: str,
     *,
     subdirectory: str = "",
     approved: bool = False,
+    check_grant: Callable[[], None] | None = None,
 ) -> Path:
     """Clone a public GitHub repository without running its code; copy one SKILL.md."""
     if not approved:
@@ -137,7 +139,7 @@ def install_github_skill(
             timeout=120,
         )
         if result["stopped"]:
-            raise RuntimeError("GitHub skill download was terminated by the NotX emergency STOP.")
+            raise EmergencyStop("GitHub skill download was terminated by the NotX emergency STOP.")
         if result["timed_out"]:
             raise RuntimeError("GitHub skill download timed out after 120 seconds.")
         if result["exit_code"]:
@@ -154,4 +156,8 @@ def install_github_skill(
             cursor = cursor / part
             if cursor.is_symlink():
                 raise ValueError("Skill subdirectory cannot contain symbolic links.")
-        return install_local_skill(resolved_source, approved=True)
+        if check_grant is not None:
+            check_grant()
+        installed = install_local_skill(resolved_source, approved=True)
+        require_running()
+        return installed

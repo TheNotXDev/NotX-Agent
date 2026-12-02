@@ -145,3 +145,72 @@ def test_search_treats_backslash_and_wildcards_as_literals(tmp_path, query):
     identifier = create_conversation(db_path=path)
     append_message(identifier, "user", f"Find {query} inside this message", db_path=path)
     assert [row["id"] for row in search_conversations(query, db_path=path)] == [identifier]
+
+
+from notx import conversations
+import os
+
+def test_attachment_migration_index_recovery_backup_and_cascade(tmp_path):
+    db = tmp_path / "history"
+    one = conversations.create_conversation("first", "A", db_path=db)
+    two = conversations.create_conversation("second", "B", db_path=db)
+    conversations.append_message(one, "user", "existing", db_path=db)
+    # Restore the exact prior schema layout with existing messages.
+    with sqlite3.connect(db) as conn:
+        conn.execute("DROP TABLE tool_steps")
+        conn.execute("DROP TABLE attachments")
+        conn.execute("UPDATE schema_meta SET version=1")
+    data = bytes(range(256))
+    attachment = conversations.add_attachment(one, "sample.bin", data, db_path=db)
+    assert conversations.get_conversation(one, db_path=db)["messages"][0]["content"] == "existing"
+    assert conversations.list_attachments(one, db_path=db) == [{"id": attachment, "name": "sample.bin", "size_bytes": 256}]
+    assert conversations.list_attachments(two, db_path=db) == []
+    with pytest.raises(ValueError, match="not found"):
+        conversations.read_attachment(two, attachment, db_path=db)
+    backup = conversations.backup_conversations(tmp_path / "copy", db_path=db)
+    assert conversations.delete_conversation(one, db_path=db)
+    assert not conversations.list_attachments(one, db_path=db)
+    assert conversations.read_attachment(one, attachment, db_path=backup) == data
+    if os.name == "posix":
+        assert db.stat().st_mode & 0o077 == backup.stat().st_mode & 0o077 == 0
+    with sqlite3.connect(db) as conn:
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert not conn.execute("SELECT 1 FROM attachments").fetchall()
+    with pytest.raises(ValueError):
+        conversations.add_attachment(two, "../escape", data, db_path=db)
+    with pytest.raises(ValueError):
+        conversations.add_attachment(two, "huge", b"x" * (conversations.MAX_ATTACHMENT_BYTES+1), db_path=db)
+
+
+def test_verified_restore_preserves_attachments_and_does_not_overwrite(tmp_path):
+    original = tmp_path / "original.db"
+    restored = tmp_path / "new-state" / "conversations.sqlite3"
+    cid = conversations.create_conversation(project_id="red", db_path=original)
+    conversations.append_message(cid, "user", "match me", db_path=original)
+    attachment = conversations.add_attachment(cid, "sample", b"saved bytes", db_path=original)
+    backup = conversations.backup_conversations(tmp_path / "backup", db_path=original)
+    assert conversations.restore_conversations(backup, db_path=restored) == restored
+    assert conversations.get_conversation(cid, db_path=restored)["project_id"] == "red"
+    assert conversations.read_attachment(cid, attachment, db_path=restored) == b"saved bytes"
+    with pytest.raises(ValueError, match="existing data was not changed"):
+        conversations.restore_conversations(backup, db_path=restored)
+    assert conversations.search_conversations("match me", db_path=restored)[0]["id"] == cid
+    other = tmp_path / "other.db"
+    with sqlite3.connect(other) as conn:
+        conn.execute("CREATE TABLE sample (id INT)")
+    target = tmp_path / "no-data" / "conversations.sqlite3"
+    with pytest.raises(ValueError, match="not a NotX conversation backup"):
+        conversations.restore_conversations(other, db_path=target)
+    assert not target.exists()
+
+
+def test_restore_rejects_unexpected_trigger_before_publication(tmp_path):
+    original = tmp_path / "original.db"
+    conversations.create_conversation(db_path=original)
+    with sqlite3.connect(original) as db:
+        db.execute("CREATE TRIGGER unexpected AFTER DELETE ON conversations BEGIN SELECT 1; END;")
+    target = tmp_path / "new-state" / "conversations.sqlite3"
+    with pytest.raises(ValueError, match="unsupported executable schema"):
+        conversations.restore_conversations(original, db_path=target)
+    assert not target.exists()
+

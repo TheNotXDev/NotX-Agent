@@ -3,6 +3,10 @@ from __future__ import annotations
 
 from .config import load_config, update_config
 
+class ToolDenied(PermissionError):
+    """The operator or access profile denied this action."""
+
+
 MODES = {
     "standard": "Basic features and explicitly enabled tools.",
     "custom": "Only integrations individually selected and authorized by the operator.",
