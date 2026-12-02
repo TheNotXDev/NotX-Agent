@@ -45,7 +45,13 @@ def test_pending_provider_is_bounded_and_socket_closed(private, stop):
             if stop:
                 assert cli.main(["stop"]) == 0
             self.connection.settimeout(6)
-            if self.rfile.read(1) == b"":
+            try:
+                closed = self.rfile.read(1) == b""
+            except (ConnectionResetError, ConnectionAbortedError):
+                # Windows may signal a terminated peer as an aborted/reset
+                # connection rather than a clean EOF. A timeout is not a close.
+                closed = True
+            if closed:
                 disconnected.set()
 
     with serving(Pending) as server:
@@ -537,9 +543,9 @@ def test_gateway_closes_slow_trickled_headers(monkeypatch):
                     sock.sendall(b"x")
                 sock.sendall(b"\r\n\r\n")
                 response = sock.recv(4096)
-            except (BrokenPipeError, ConnectionResetError):
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 response = b""
-            assert not response.startswith(b"HTTP/1.0 200")
+            assert response == b"", "gateway responded instead of closing the overdue connection"
     finally:
         server.shutdown()
         server.server_close()
