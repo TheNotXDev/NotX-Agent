@@ -38,7 +38,9 @@ def _valid_skill_dir(path: Path) -> tuple[str, Path]:
 
 
 def list_skills() -> list[dict[str, str]]:
-    if not SKILLS_DIR.exists():
+    # Do not follow a redirected skills root: every child would otherwise be
+    # read from an operator-unapproved location outside the configured home.
+    if SKILLS_DIR.is_symlink() or not SKILLS_DIR.exists():
         return []
     found = []
     for child in sorted(SKILLS_DIR.iterdir(), key=lambda p: p.name.casefold()):
@@ -80,20 +82,6 @@ def install_local_skill(source: str | Path, *, approved: bool = False) -> Path:
         shutil.rmtree(target, ignore_errors=True)
         raise
     return target
-
-
-def remove_skill(name: str, *, approved: bool = False) -> None:
-    require_running()
-    if SKILLS_DIR.is_symlink():
-        raise ValueError("Skills directory cannot be a symbolic link.")
-    if not approved:
-        raise PermissionError("Skill removal requires explicit operator approval.")
-    if not isinstance(name, str) or not SKILL_NAME.fullmatch(name):
-        raise ValueError("Invalid skill name.")
-    target = SKILLS_DIR / name
-    if target.is_symlink() or not target.is_dir():
-        raise FileNotFoundError(f"Installed skill not found: {name}")
-    shutil.rmtree(target)
 
 
 
