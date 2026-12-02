@@ -2,14 +2,6 @@
 
 ![NotX Agent — You Set the Goal. I’ll Find My Path.](assets/notx-readme-banner.svg)
 
-<p align="center">
-  <strong>You Set the Goal. I'll Find My Path.</strong>
-</p>
-
-<p align="center">
-  An objective-driven AI agent project with a local command-line interface, configurable model providers, operator-managed notes, and explicit local controls.
-</p>
-
 ---
 
 ## Overview
