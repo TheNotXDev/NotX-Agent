@@ -549,25 +549,30 @@ def test_doctor_reports_invalid_soul_without_crashing(tmp_path, monkeypatch):
 
 
 def test_objective_reports_provider_rejection_of_tool_request(monkeypatch):
-    from urllib.error import HTTPError
-    from notx import agent, providers
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from notx import agent
 
-    monkeypatch.setattr(agent, "require_running", lambda: None)
-    monkeypatch.setattr(agent, "read_soul", lambda: "")
-    monkeypatch.setattr(agent, "load_config", lambda: {
-        "provider": {"name": "local", "model": "example"},
-        "memory": {"enabled": False},
-    })
     requests = []
+    class Reject(BaseHTTPRequestHandler):
+        def do_POST(self):
+            requests.append(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_error(400, "private detail")
 
-    def reject(request, **kwargs):
-        requests.append(request.data)
-        raise HTTPError(request.full_url, 400, "private detail", {}, None)
-
-    from types import SimpleNamespace
-    monkeypatch.setattr(providers.urllib.request, "build_opener", lambda *_: SimpleNamespace(open=reject))
-    with pytest.raises(RuntimeError, match="request with tool calling failed: Provider returned HTTP 400") as error:
-        agent.run_objective("Inspect the workspace")
+    with HTTPServer(("127.0.0.1", 0), Reject) as server:
+        server.timeout = 5
+        thread = threading.Thread(target=server.handle_request)
+        thread.start()
+        monkeypatch.setattr(agent, "read_soul", lambda: "")
+        monkeypatch.setattr(agent, "load_config", lambda: {
+            "provider": {"name": "local", "model": "example", "base_url": f"http://127.0.0.1:{server.server_port}"},
+            "memory": {"enabled": False},
+        })
+        try:
+            with pytest.raises(RuntimeError, match="request with tool calling failed: Provider returned HTTP 400") as error:
+                agent.run_objective("Inspect the workspace")
+        finally:
+            thread.join(6)
     assert "private detail" not in str(error.value)
     assert len(requests) == 1 and b'"tool_choice": "auto"' in requests[0]
 

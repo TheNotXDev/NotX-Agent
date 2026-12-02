@@ -130,7 +130,7 @@ def _post_json(url: str, payload: dict, headers: dict[str, str], timeout: int) -
             raise RuntimeError("Provider request could not be completed.")
         reply = json.loads(raw)
         if "error" in reply:
-            raise RuntimeError(reply["error"])
+            raise (_ProviderHTTPError if reply.get("http_error") else RuntimeError)(reply["error"])
         return reply["result"]
 
 
@@ -368,5 +368,5 @@ if __name__ == "__main__":
     try:
         answer = {"result": _send_http(*json.load(sys.stdin.buffer))}
     except RuntimeError as exc:
-        answer = {"error": str(exc)}
+        answer = {"error": str(exc), "http_error": isinstance(exc, _ProviderHTTPError)}
     print(json.dumps(answer, ensure_ascii=True))
