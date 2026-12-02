@@ -1,3 +1,7 @@
+import sqlite3
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -74,3 +78,70 @@ def test_validation_and_backup(tmp_path: Path):
     backup = backup_conversations(tmp_path / "backup.sqlite3", db_path=db)
     assert backup.exists()
     assert get_conversation(conversation_id, db_path=backup)["messages"][0]["content"] == "backup me"
+
+
+def test_initialization_failure_rolls_back_and_can_retry(tmp_path, monkeypatch):
+    from notx import conversations
+
+    path = tmp_path / "history.sqlite3"
+    connect = conversations._connect
+
+    def fail_during_schema_creation(path):
+        db = connect(path)
+        db.set_authorizer(lambda action, name, *_:
+                          sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_CREATE_TABLE and name == "messages"
+                          else sqlite3.SQLITE_OK)
+        return db
+
+    with monkeypatch.context() as patch:
+        patch.setattr(conversations, "_connect", fail_during_schema_creation)
+        with pytest.raises(sqlite3.DatabaseError, match="not authorized"):
+            create_conversation(db_path=path)
+
+    identifier = create_conversation(db_path=path)
+    append_message(identifier, "user", "recovered", db_path=path)
+    assert storage_status(db_path=path)["integrity"] == "ok"
+    assert get_conversation(identifier, db_path=path)["messages"][0]["content"] == "recovered"
+
+
+def test_concurrent_processes_initialize_and_write_one_database(tmp_path):
+    path = tmp_path / "history.sqlite3"
+    worker = """
+import sys
+from pathlib import Path
+from notx.conversations import append_message, create_conversation
+path = Path(sys.argv[1])
+marker = sys.argv[2]
+key = create_conversation(project_id=marker, db_path=path)
+append_message(key, "user", marker, db_path=path)
+"""
+
+    def write(index):
+        subprocess.run([sys.executable, "-c", worker, str(path), str(index)],
+                       timeout=25, check=True, capture_output=True)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(write, range(8)))
+    assert storage_status(db_path=path) == {
+        "path": str(path), "exists": True, "size_bytes": path.stat().st_size,
+        "integrity": "ok", "conversations": 8, "messages": 8,
+    }
+    for row in list_conversations(db_path=path):
+        messages = get_conversation(row["id"], db_path=path)["messages"]
+        assert [message["content"] for message in messages] == [row["project_id"]]
+
+
+def test_backup_rejects_source_database_as_destination(tmp_path):
+    path = tmp_path / "history.sqlite3"
+    identifier = create_conversation(db_path=path)
+    with pytest.raises(ValueError, match="different file"):
+        backup_conversations(path, db_path=path)
+    assert get_conversation(identifier, db_path=path)["id"] == identifier
+
+
+@pytest.mark.parametrize("query", [r"C:\work", r"\%"])
+def test_search_treats_backslash_and_wildcards_as_literals(tmp_path, query):
+    path = tmp_path / "history.sqlite3"
+    identifier = create_conversation(db_path=path)
+    append_message(identifier, "user", f"Find {query} inside this message", db_path=path)
+    assert [row["id"] for row in search_conversations(query, db_path=path)] == [identifier]

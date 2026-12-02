@@ -974,7 +974,11 @@ def test_runtime_dependency_verification_rejects_missing_and_unknown_tools(monke
         environment.verify_dependency("unknown")
 
 
-@pytest.mark.parametrize("metadata", [{}, {"executables": None}, {"executables": {}}, {"executables": {"git": None}}])
+@pytest.mark.parametrize("metadata", [
+    {}, {"executables": None}, {"executables": {}}, {"executables": []},
+    {"executables": {"git": None}}, {"executables": {"git": ""}},
+    {"executables": {"git": 123}}, {"executables": {"git": "git\0bad"}},
+])
 def test_dependency_verification_does_not_trust_availability_without_path(monkeypatch, metadata):
     from notx import environment
 

@@ -56,15 +56,14 @@ def _database(path: Path = DB_PATH) -> Iterator[sqlite3.Connection]:
 def _migrate(db: sqlite3.Connection) -> None:
     db.execute("CREATE TABLE IF NOT EXISTS schema_meta (version INTEGER NOT NULL)")
     row = db.execute("SELECT version FROM schema_meta LIMIT 1").fetchone()
-    if row is None:
-        db.execute("INSERT INTO schema_meta(version) VALUES (0)")
-        version = 0
-    else:
-        version = int(row["version"])
+    version = 0 if row is None else int(row["version"])
     if version > SCHEMA_VERSION:
         raise RuntimeError("Conversation database was created by a newer NotX version.")
     if version < 1:
+        # executescript() commits pending work before the script. Start the
+        # transaction inside it so the schema and version roll back together.
         db.executescript("""
+            BEGIN IMMEDIATE;
             CREATE TABLE conversations (
                 id TEXT PRIMARY KEY,
                 title TEXT NOT NULL,
@@ -95,8 +94,10 @@ def _migrate(db: sqlite3.Connection) -> None:
                 updated_at TEXT NOT NULL,
                 PRIMARY KEY(project_id, context_key)
             );
+            DELETE FROM schema_meta;
+            INSERT INTO schema_meta(version) VALUES (1);
+            COMMIT;
         """)
-        db.execute("UPDATE schema_meta SET version = 1")
 
 
 def create_conversation(title: str = "New conversation", project_id: str = "", *, db_path: Path = DB_PATH) -> str:
@@ -162,7 +163,7 @@ def search_conversations(query: str, project_id: str | None = None, *, limit: in
         raise ValueError("Search query is required.")
     if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
         raise ValueError("Search limit must be between 1 and 1000.")
-    pattern = "%" + query.strip().replace("%", "\\%").replace("_", "\\_") + "%"
+    pattern = "%" + query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     with _database(db_path) as db:
         sql = """SELECT DISTINCT c.* FROM conversations c
                  JOIN messages m ON m.conversation_id=c.id
@@ -230,6 +231,8 @@ def backup_conversations(destination: Path, *, db_path: Path = DB_PATH) -> Path:
     destination = Path(destination).expanduser()
     destination.parent.mkdir(parents=True, exist_ok=True)
     with _database(db_path) as source:
+        if destination.exists() and destination.samefile(db_path):
+            raise ValueError("Backup destination must be a different file from the conversation database.")
         target = sqlite3.connect(str(destination))
         try:
             source.backup(target)

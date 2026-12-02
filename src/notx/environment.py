@@ -84,7 +84,7 @@ def verify_dependency(name: str) -> dict:
     if not isinstance(paths, dict) or name not in paths:
         return {"verified": False, "tool": name, "detail": "Executable path metadata is unavailable."}
     executable = paths[name]
-    if not isinstance(executable, str) or not executable.strip():
+    if not isinstance(executable, str) or not executable.strip() or "\0" in executable:
         return {"verified": False, "tool": name, "detail": "Executable not found on PATH."}
     try:
         result = subprocess.run(
