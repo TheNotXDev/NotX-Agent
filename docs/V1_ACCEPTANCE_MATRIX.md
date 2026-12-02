@@ -2,7 +2,7 @@
 
 # NotX V1 acceptance matrix
 
-Implementation verified locally at `c758433717e4487c79f813c3198e8a37f0a979ec`, audit branch. For subsequent documentation-only commits, the source, tests, package inputs and CI definition must remain identical. This is a staged V1 candidate, not a release. PASS below applies only to the scope explicitly described. CI is not physical-device evidence.
+Implementation/test evidence recorded by the audit branch at `c758433717e4487c79f813c3198e8a37f0a979ec`. Current documentation head: `b70579ff63d0df90ce09a6f45bf2bb8260a3c68c`; subsequent commits in this sequence change documentation only. This is a staged V1 candidate, not a release. PASS below applies only to the scope explicitly described. CI is not physical-device evidence.
 
 | ID | Acceptance criterion | Result | Evidence or missing requirement |
 |---|---|---|---|
