@@ -23,7 +23,8 @@ def test_chat_persists_messages_and_reopens_existing_conversation(tmp_path: Path
     ]
 
     captured = {}
-    monkeypatch.setattr("builtins.input", lambda _prompt: "/exit")
+    prompts = iter(["continue this chat", "/exit"])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(prompts))
 
     def inspect_history(text, history):
         captured["text"] = text
@@ -33,7 +34,7 @@ def test_chat_persists_messages_and_reopens_existing_conversation(tmp_path: Path
     monkeypatch.setattr(agent, "run_objective", inspect_history)
     assert _chat(conversation_id=conversation_id) == 0
     assert captured == {
-        "text": None,
+        "text": "continue this chat",
         "history": [
             {"role": "user", "content": "hello NotX"},
             {"role": "assistant", "content": "hello operator"},
