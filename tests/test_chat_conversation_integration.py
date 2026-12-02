@@ -55,7 +55,7 @@ def test_chat_persists_messages_and_reopens_existing_conversation(tmp_path: Path
 
 def test_clear_starts_new_conversation_without_deleting_previous(tmp_path: Path, monkeypatch):
     database = tmp_path / "conversations.sqlite3"
-    monkeypatch.setattr(conversations, "DB_PATH", database)
+    _use_test_database(monkeypatch, database)
     prompts = iter(["first message", "/clear", "second message", "/exit"])
     monkeypatch.setattr("builtins.input", lambda _prompt: next(prompts))
     monkeypatch.setattr(agent, "run_objective", lambda text, history: f"reply to {text}")
