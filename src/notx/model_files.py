@@ -75,10 +75,16 @@ def import_model(source: Path, digest: str, license_reference: str):
             if checksum.hexdigest() != digest:
                 raise ValueError("Model SHA-256 mismatch.")
             require_running()
-            kwargs = {"src_dir_fd": options["dir_fd"], "dst_dir_fd": options["dir_fd"]} if options else {}
-            os.link(tmp, path(filename), **kwargs)
+            if os.name == "nt":
+                # Windows rename refuses an existing destination. Unlike CreateHardLinkW
+                # this moves the verified file without creating a second link.
+                os.rename(tmp, path(filename))
+                tmp = None
+            else:
+                os.link(tmp, path(filename), src_dir_fd=options["dir_fd"], dst_dir_fd=options["dir_fd"])
         finally:
-            os.unlink(tmp, **options)
+            if tmp is not None:
+                os.unlink(tmp, **options)
     return {"path": str(config.CONFIG_DIR / "models" / filename), "sha256": digest, "bytes": info.st_size}
 
 
