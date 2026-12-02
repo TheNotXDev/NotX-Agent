@@ -177,11 +177,24 @@ def test_install_dependency_rejects_unknown_tool():
 
 def test_install_dependency_skips_existing_tool(monkeypatch):
     from notx import environment
+
     monkeypatch.setattr(environment, "detect_environment", lambda: {
-        "package_manager": "apt", "available": {"git": True}
+        "package_manager": "apt", "available": {"git": True}, "executables": {"git": "/fixture/git"}
     })
+
+    def probe(command, **kwargs):
+        assert command == ["/fixture/git", "--version"]
+        return {"exit_code": 0, "stopped": False, "timed_out": False, "output": "git version 2.0"}
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Existing dependency should not prompt for or run an installation.")
+
+    monkeypatch.setattr(environment, "run_managed_process", probe)
+    monkeypatch.setattr(environment, "request_approval", unexpected)
     result = environment.install_dependency("git")
-    assert result["already_available"]
+    assert result["already_available"] and result["verified"]
+    assert not result["installed"]
+    assert result["version"] == "git version 2.0"
 
 
 @pytest.mark.skipif(not hasattr(__import__("os"), "geteuid"), reason="Unix effective-UID check only")
@@ -203,31 +216,51 @@ def test_approval_natural_language_refusal_cancels():
     )
 
 
-def test_dependency_install_runs_only_after_approval(monkeypatch):
+@pytest.mark.parametrize("approved,has_executable", [(True, True), (True, False), (False, False)])
+def test_dependency_install_runs_only_after_approval(monkeypatch, approved, has_executable):
     from notx import environment
-    states = [
-        {"package_manager": "termux", "available": {"git": False}},
-        {"package_manager": "termux", "available": {"git": True}},
-    ]
-    monkeypatch.setattr(environment, "detect_environment", lambda: states.pop(0))
-    monkeypatch.setattr(environment, "load_config", lambda: {})
-    monkeypatch.setattr(environment, "request_approval", lambda *a, **k: True)
-    commands = []
-    monkeypatch.setattr(environment, "run_managed_process", lambda command, **kwargs: commands.append(command) or {"exit_code": 0, "stopped": False, "timed_out": False})
-    result = environment.install_dependency("git")
-    assert result["installed"]
-    assert commands == [["pkg", "install", "-y", "git"]]
 
+    events = []
+    def detect():
+        path = "/fixture/git" if "install" in events and has_executable else None
+        return {
+            "package_manager": "termux",
+            "available": {"git": path is not None},
+            "executables": {"git": path},
+        }
 
-def test_dependency_install_cancelled_without_package_manager(monkeypatch):
-    from notx import environment
-    monkeypatch.setattr(environment, "detect_environment", lambda: {
-        "package_manager": "termux", "available": {"git": False}
-    })
+    def approve(*args, **kwargs):
+        events.append("approval")
+        return approved
+
+    def install(command, **kwargs):
+        assert command == ["pkg", "install", "-y", "git"]
+        events.append("install")
+        return {"exit_code": 0, "stopped": False, "timed_out": False}
+
+    def probe(command, **kwargs):
+        assert command == ["/fixture/git", "--version"]
+        events.append("probe")
+        return {"exit_code": 0, "stopped": False, "timed_out": False, "output": "git version 2.0"}
+
+    monkeypatch.setattr(environment, "detect_environment", detect)
     monkeypatch.setattr(environment, "load_config", lambda: {})
-    monkeypatch.setattr(environment, "request_approval", lambda *a, **k: False)
-    result = environment.install_dependency("git")
-    assert result["cancelled"]
+    monkeypatch.setattr(environment, "request_approval", approve)
+    monkeypatch.setattr(environment, "run_managed_process",
+                        lambda command, **kwargs: (install if command[0] == "pkg" else probe)(command, **kwargs))
+
+    if not approved:
+        result = environment.install_dependency("git")
+        assert result["cancelled"] and not result["installed"]
+        assert events == ["approval"]
+    elif not has_executable:
+        with pytest.raises(RuntimeError, match="failed post-install verification"):
+            environment.install_dependency("git")
+        assert events == ["approval", "install"]
+    else:
+        result = environment.install_dependency("git")
+        assert result["installed"] and result["verified"]
+        assert events == ["approval", "install", "probe"]
 
 
 def test_available_tools_standard_is_read_only():
@@ -602,3 +635,23 @@ def test_telegram_cli_validates_user_and_chat_ids(monkeypatch, user, chat, exit_
         assert cfg["telegram"]["allowed_chat_ids"] == [-456]
     else:
         assert cfg == {}
+
+
+def test_verify_dependency_probe_is_emergency_stop_aware(monkeypatch):
+    from notx import environment
+    monkeypatch.setattr(environment, "detect_environment", lambda: {
+        "executables": {"git": "/usr/bin/git"}
+    })
+    calls = []
+    monkeypatch.setattr(environment, "run_managed_process", lambda command, **kwargs:
+        calls.append((command, kwargs)) or {
+            "exit_code": 130, "stopped": True, "timed_out": False, "output": ""
+        })
+    result = environment.verify_dependency("git")
+    assert not result["verified"]
+    assert "Emergency STOP" in result["detail"]
+    assert calls[0][0] == ["/usr/bin/git", "--version"]
+    assert calls[0][1]["timeout"] == 10
+    assert calls[0][1]["capture_output"] is True
+    assert calls[0][1]["max_output_bytes"] == 4096
+

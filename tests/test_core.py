@@ -1008,3 +1008,90 @@ def test_gateway_rejects_request_when_emergency_stop_is_active(monkeypatch, tmp_
 
     handler.do_POST()
     assert responses == [(503, {"error": "NotX is stopped"})]
+
+
+
+def test_environment_reports_compatibility_storage_and_optional_components():
+    from notx.environment import detect_environment, MIN_FREE_BYTES
+
+    result = detect_environment()
+    assert "python_supported" in result
+    assert "architecture_supported" in result
+    assert result["storage"]["total_bytes"] >= 0
+    assert result["storage"]["free_bytes"] >= 0
+    assert result["core_minimum_free_bytes"] == MIN_FREE_BYTES
+    assert result["optional_components"] == ["adb", "curl", "ffmpeg"]
+    assert result["models_downloaded_automatically"] is False
+
+
+def test_runtime_dependency_verification_uses_version_probe(monkeypatch):
+    from notx import environment
+
+    monkeypatch.setattr(environment, "detect_environment", lambda: {
+        "executables": {"git": "/usr/bin/git"}
+    })
+    seen = {}
+    def fake_managed_process(command, **kwargs):
+        seen["command"] = command
+        seen["timeout"] = kwargs["timeout"]
+        seen["capture_output"] = kwargs["capture_output"]
+        return {
+            "exit_code": 0, "output": "git version 2.0",
+            "stopped": False, "timed_out": False,
+        }
+    monkeypatch.setattr(environment, "run_managed_process", fake_managed_process)
+
+    result = environment.verify_dependency("git")
+    assert result["verified"] is True
+    assert result["version"] == "git version 2.0"
+    assert seen["command"] == ["/usr/bin/git", "--version"]
+    assert seen["timeout"] == 10
+    assert seen["capture_output"] is True
+
+
+def test_runtime_dependency_verification_rejects_missing_and_unknown_tools(monkeypatch):
+    from notx import environment
+
+    monkeypatch.setattr(environment, "detect_environment", lambda: {"executables": {"adb": None}})
+    assert environment.verify_dependency("adb")["verified"] is False
+    with pytest.raises(ValueError, match="Unsupported dependency"):
+        environment.verify_dependency("unknown")
+
+
+@pytest.mark.parametrize("metadata", [
+    {}, {"executables": None}, {"executables": {}}, {"executables": []},
+    {"executables": {"git": None}}, {"executables": {"git": ""}},
+    {"executables": {"git": 123}}, {"executables": {"git": "git\0bad"}},
+])
+def test_dependency_verification_does_not_trust_availability_without_path(monkeypatch, metadata):
+    from notx import environment
+
+    monkeypatch.setattr(environment, "detect_environment", lambda: {
+        "available": {"git": True}, "package_manager": "termux", **metadata
+    })
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("A missing path must not trigger a probe or package installation.")
+
+    monkeypatch.setattr(environment, "run_managed_process", unexpected)
+    assert not environment.verify_dependency("git")["verified"]
+    with pytest.raises(RuntimeError, match="failed its version check"):
+        environment.install_dependency("git")
+
+@pytest.mark.parametrize("probe_ok,expected_exit", [(True, 0), (False, 1)])
+def test_env_verify_exit_code_reflects_dependency_probe(monkeypatch, capsys, probe_ok, expected_exit):
+    from notx import cli, environment
+
+    monkeypatch.setattr(environment, "detect_environment", lambda: {
+        "available": {"git": True},
+        "python_supported": True,
+        "architecture_supported": True,
+        "storage": {"sufficient_for_core": True},
+    })
+    monkeypatch.setattr(environment, "verify_dependency", lambda name: {
+        "tool": name, "verified": probe_ok,
+    })
+
+    assert cli.main(["env", "--verify"]) == expected_exit
+    output = json.loads(capsys.readouterr().out)
+    assert output["verification"]["git"]["verified"] is probe_ok

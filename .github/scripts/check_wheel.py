@@ -49,6 +49,9 @@ def main():
              "e.value == 'notx.cli:main' for e in d.entry_points); print(d.metadata['Name'], d.version)"],
             cwd=work, env=env, check=True,
         )
+        conversation_launcher = scripts / ("notx-conversations.exe" if windows else "notx-conversations")
+        subprocess.run([conversation_launcher, "--help"], cwd=work, env=env, check=True,
+                       capture_output=True)
         for command, expected in (("--help", "usage: notx"), ("soul", "# NotX Agent")):
             result = subprocess.run(
                 [launcher, command], cwd=work, env=env, check=True,
