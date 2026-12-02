@@ -1,11 +1,15 @@
 import json
 import os
 import signal
+import shutil
 import sys
 import time
 from pathlib import Path
 
 import pytest
+
+BASH = shutil.which("bash")
+HAS_LINUX_BASH = sys.platform.startswith(("linux", "android")) and BASH is not None
 
 @pytest.mark.skipif(os.name != "posix", reason="requires a POSIX controlling terminal")
 @pytest.mark.parametrize("action", ["input", "interrupt", "stop"])
@@ -29,6 +33,9 @@ def test_terminal_controlling_tty_and_foreground_restoration(tmp_path, action):
     )
     pid, master = pty.fork()
     if pid == 0:
+        # A test runner started by bash in the background inherits SIG_IGN.
+        # The new interactive PTY session must receive terminal interrupts.
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
         os.environ["NOTX_HOME"] = str(tmp_path)
         os.environ["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
         os.execv(sys.executable, [sys.executable, "-c", wrapper, child_script])
@@ -77,7 +84,7 @@ def test_terminal_controlling_tty_and_foreground_restoration(tmp_path, action):
                 pass
         os.close(master)
 
-@pytest.mark.skipif(not sys.platform.startswith("linux") or not Path("/bin/bash").exists(), reason="requires Linux and bash")
+@pytest.mark.skipif(not HAS_LINUX_BASH, reason="requires Linux or Android and bash on PATH")
 def test_stop_terminates_interactive_shell_foreground_job(tmp_path):
     import pty
     import select
@@ -86,10 +93,13 @@ def test_stop_terminates_interactive_shell_foreground_job(tmp_path):
     child_pid_file = tmp_path / "child.pid"
     pid, master = pty.fork()
     if pid == 0:
+        # A test runner started by bash in the background inherits SIG_IGN.
+        # The new interactive PTY session must receive terminal interrupts.
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
         os.environ["NOTX_HOME"] = str(tmp_path)
         os.environ["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
         os.environ["PS1"] = "NOTX_TEST_PROMPT> "
-        os.execv(sys.executable, [sys.executable, "-m", "notx", "terminal", "--", "/bin/bash", "--noprofile", "--norc", "-i"])
+        os.execv(sys.executable, [sys.executable, "-m", "notx", "terminal", "--", BASH, "--noprofile", "--norc", "-i"])
     foreground = None
     waited = False
     try:
@@ -144,7 +154,7 @@ def test_stop_terminates_interactive_shell_foreground_job(tmp_path):
                 pass
         os.close(master)
 
-@pytest.mark.skipif(not sys.platform.startswith("linux") or not Path("/bin/bash").exists(), reason="requires Linux and bash")
+@pytest.mark.skipif(not HAS_LINUX_BASH, reason="requires Linux or Android and bash on PATH")
 @pytest.mark.parametrize("stop_while_suspended", [False, True])
 def test_terminal_job_can_be_suspended_and_resumed(tmp_path, stop_while_suspended):
     import pty
@@ -153,10 +163,13 @@ def test_terminal_job_can_be_suspended_and_resumed(tmp_path, stop_while_suspende
     (tmp_path / "config.json").write_text(json.dumps({"access": {"mode": "full"}}))
     pid, master = pty.fork()
     if pid == 0:
+        # A test runner started by bash in the background inherits SIG_IGN.
+        # The new interactive PTY session must receive terminal interrupts.
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
         os.environ["NOTX_HOME"] = str(tmp_path)
         os.environ["PYTHONPATH"] = str(Path(__file__).resolve().parents[1] / "src")
         os.environ["PS1"] = "AUDIT_SHELL> "
-        os.execv("/bin/bash", ["/bin/bash", "--noprofile", "--norc", "-i"])
+        os.execv(BASH, [BASH, "--noprofile", "--norc", "-i"])
     output = bytearray()
     job_group = None
     runner_group = None
@@ -171,7 +184,13 @@ def test_terminal_job_can_be_suspended_and_resumed(tmp_path, stop_while_suspende
         assert marker in output[offset:], bytes(output)
     try:
         wait_for(b"AUDIT_SHELL> ")
-        child = 'import signal,time; signal.signal(signal.SIGCONT, lambda *args: print("CHILD_RESUMED", flush=True)); print("CHILD_READY",flush=True); time.sleep(30)'
+        # SIGCONT can arrive during startup or resumption. Avoid re-entering
+        # Python's buffered stdout while the main thread emits READY.
+        child = (
+            'import os,signal,time; '
+            'signal.signal(signal.SIGCONT, lambda *args: os.write(1, b"CHILD_RESUMED\\n")); '
+            'os.write(1, b"CHILD_READY\\n"); time.sleep(30)'
+        )
         import shlex
         command = shlex.join([sys.executable, '-m', 'notx', 'terminal', '--', sys.executable, '-c', child]) + '\n'
         os.write(master, command.encode())
