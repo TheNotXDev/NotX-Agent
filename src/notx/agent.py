@@ -131,6 +131,10 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
         return answer
     offered = {schema["function"]["name"] for schema in tools}
     executed = 0
+    last_read_failed = recovery_attempted = False
+    recovery_tools = {"read_text_file", "list_directory", "read_installed_skill"}
+    failed_paths: set[str] = set()
+    recovery_paths: set[str] = set()
     for round_number in range(1, MAX_TOOL_ROUNDS + 1):
         require_running()
         turn = chat_completion_turn(config, messages, tools)
@@ -140,12 +144,49 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
             answer = turn.get("content", "")
             if not answer:
                 raise RuntimeError("The provider returned neither text nor a tool call.")
+            if last_read_failed:
+                from urllib.parse import urlsplit
+                settings = config.get("provider", {})
+                endpoint = settings.get("base_url") or "http://127.0.0.1"
+                # Offer only literal alternate file names already named by the operator.
+                # Never invent a path, retry a write, or substitute another provider.
+                import re
+                named_paths = set(re.findall(r"(?<![\w./\\-])[\w-]+(?:[.][\w-]+)+(?![\w/\\-])", user_text))
+                alternatives = named_paths - failed_paths
+                if (failed_paths and 0 < len(alternatives) <= 8 and not recovery_attempted and round_number < MAX_TOOL_ROUNDS
+                        and settings.get("name") == "local"
+                        and urlsplit(endpoint).hostname in ("127.0.0.1", "::1", "localhost")):
+                    recovery_attempted = True
+                    from copy import deepcopy
+                    tools = [deepcopy(t) for t in tools if t["function"]["name"] == "read_text_file"]
+                    recovery_paths = alternatives
+                    for tool in tools:
+                        tool["function"]["parameters"]["properties"]["path"]["enum"] = sorted(alternatives)
+                    offered = {t["function"]["name"] for t in tools}
+                    messages.append({"role": "assistant", "content": answer})
+                    messages.append({"role": "user", "content":
+                        f"Original request: {user_text}\nThe last read failed. If the request names an alternative, "
+                        "call the read-only tool using the exact name from the request now. Do not invent a path. "
+                        f"Available explicitly named alternatives: {sorted(alternatives)!r}. Otherwise report that the result could not be verified."})
+                    continue
+                answer = "The last read failed; no recovery result was verified."
+            if journal:
+                journal.verify()
+            require_running()
             log_event("objective.completed", component="agent", status="completed", duration_ms=int((time.monotonic() - started) * 1000), call_count=executed, round=round_number)
             return answer
+        if len(calls) > MAX_TOOL_CALLS - executed:
+            log_event("objective.limited", component="agent", status="tool_call_limit", call_count=executed)
+            raise RuntimeError("The agent reached the maximum tool-call limit for this request.")
         assistant_calls = []
         for call in calls:
             if not isinstance(call, dict):
                 raise RuntimeError("The provider returned a malformed tool call.")
+            if not isinstance(call.get("name"), str) or call["name"] not in offered:
+                raise ToolDenied("Provider requested a tool outside the offered schema.")
+            if recovery_paths and (not isinstance(call.get("arguments"), dict)
+                                   or call["arguments"].get("path") not in tuple(recovery_paths)):
+                raise ToolDenied("Recovery requested a path outside the operator's alternatives.")
             assistant_calls.append({
                 "id": str(call.get("id", "")),
                 "type": "function",
@@ -159,16 +200,12 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
             "content": turn.get("content", ""),
             "tool_calls": assistant_calls,
         })
-        for call in calls:
+        planned = journal.plan_round([call["name"] for call in calls]) if journal else [None] * len(calls)
+        for call, step_id in zip(calls, planned, strict=True):
             require_running()
             executed += 1
-            if executed > MAX_TOOL_CALLS:
-                log_event("objective.limited", component="agent", status="tool_call_limit", call_count=executed)
-                raise RuntimeError("The agent reached the maximum tool-call limit for this request.")
-            tool_name = str(call.get("name", ""))
-            if tool_name not in offered:
-                raise ToolDenied("Provider requested a tool outside the offered schema.")
-            step_id = journal.start_step(tool_name) if journal else None
+            tool_name = call["name"]
+            last_read_failed = False
             try:
                 if journal:
                     require_running()
@@ -184,6 +221,10 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
                     journal.finish_step(step_id, tool_name, "blocked" if isinstance(exc, PermissionError) else "interrupted")
                 raise
             except Exception as exc:
+                last_read_failed = tool_name in recovery_tools
+                args = call.get("arguments")
+                if tool_name == "read_text_file" and isinstance(args, dict) and isinstance(args.get("path"), str):
+                    failed_paths.add(args["path"])
                 if journal:
                     journal.finish_step(step_id, tool_name, "failed")
                 require_running()
@@ -198,6 +239,13 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
                 if journal:
                     journal.finish_step(step_id, tool_name, "completed")
                 log_event("tool.completed", component="tool_runtime", tool_name=tool_name, status="success", round=round_number)
+                if recovery_paths and len(calls) == 1:
+                    if journal:
+                        journal.verify()
+                    require_running()
+                    log_event("objective.completed", component="agent", status="completed",
+                              duration_ms=int((time.monotonic()-started)*1000), call_count=executed, round=round_number)
+                    return f"Earlier read failed. Verified read of {call['arguments']['path']}: {result}"
             messages.append({
                 "role": "tool",
                 "tool_call_id": str(call.get("id", "")),

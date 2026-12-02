@@ -41,6 +41,9 @@ def _parser():
     sub.add_parser("doctor",help="Check local environment and configuration")
     env=sub.add_parser("env",help="Show detected host tools, compatibility and storage"); env.add_argument("--verify",action="store_true",help="probe installed runtime versions")
     install=sub.add_parser("install",help="Install an allowlisted host dependency after approval"); install.add_argument("tool",choices=("git","python","adb","curl","ffmpeg"))
+    project = sub.add_parser("project-install", help="Install and verify an offline wheel inside the workspace .venv")
+    project.add_argument("wheel")
+    project.add_argument("--sha256", required=True)
     setup = sub.add_parser("setup", help="Run first-time setup")
     setup.add_argument("--line", action="store_true", help="Use numbered choices instead of arrow keys")
     acc=sub.add_parser("acc",help="View or change access profile"); acc.add_argument("mode",nargs="?",choices=tuple(MODES)); acc.add_argument("--allow-tool"); acc.add_argument("--revoke-tool")
@@ -229,6 +232,11 @@ def main(argv=None):
                 or all(item.get("verified") is True for item in result["verification"].values())
             )
             return 0 if compatible and verification_ok else 1
+        if args.command == "project-install":
+            from .project_packages import install_wheel
+            from pathlib import Path
+            print(json.dumps(install_wheel(Path(args.wheel), args.sha256), indent=2))
+            return 0
         if args.command=="install":
             from .environment import install_dependency
             result = install_dependency(args.tool)

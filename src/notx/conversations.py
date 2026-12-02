@@ -145,17 +145,29 @@ def _migrate(db: sqlite3.Connection) -> None:
 
 
 def start_tool_step(conversation_id: str, message_id: int, tool: str) -> int:
-    if not tool.isidentifier() or len(tool) > 80:
+    return plan_tool_steps(conversation_id, message_id, [tool])[0]
+
+
+def plan_tool_steps(conversation_id: str, message_id: int, tools: list[str]) -> list[int]:
+    """Save the entire proposed round atomically before its first side effect."""
+    if not tools or any(not tool.isidentifier() or len(tool) > 80 for tool in tools):
         raise ValueError("Invalid tool identifier.")
     with _database() as db:
-        step = db.execute("""
-            INSERT INTO tool_steps(conversation_id,message_id,tool,status,started_at)
-            SELECT conversation_id,id,?,'pending',? FROM messages
-            WHERE id=? AND conversation_id=? AND role='user'
-        """, (tool, _now(), message_id, conversation_id))
-        if step.rowcount != 1:
+        if not db.execute("SELECT 1 FROM messages WHERE id=? AND conversation_id=? AND role='user'",
+                          (message_id, conversation_id)).fetchone():
             raise RuntimeError("The objective message could not be found. No tool action was started.")
-        return step.lastrowid
+        return [db.execute("""
+            INSERT INTO tool_steps(conversation_id,message_id,tool,status,started_at)
+            VALUES(?,?,?,'pending',?)
+        """, (conversation_id, message_id, tool, _now())).lastrowid for tool in tools]
+
+
+def verified_step_outcomes(conversation_id: str, message_id: int) -> list[tuple[str, str]]:
+    with _database() as db:
+        return [tuple(row) for row in db.execute(
+            "SELECT tool,status FROM tool_steps WHERE conversation_id=? AND message_id=? ORDER BY id",
+            (conversation_id, message_id),
+        )]
 
 
 def finish_tool_step(conversation_id: str, step_id: int, status: str) -> None:

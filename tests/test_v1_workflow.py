@@ -172,3 +172,39 @@ def test_restore_rejects_unexpected_trigger_before_publication(tmp_path):
     with pytest.raises(ValueError, match="unsupported executable schema"):
         conversations.restore_conversations(original, db_path=target)
     assert not target.exists()
+
+
+def test_entire_round_is_saved_before_first_action_and_verified(state, monkeypatch):
+    cid = conversations.create_conversation()
+    mid = conversations.append_message(cid, "user", "Inspect")["id"]
+    turns = iter(({"tool_calls": [_turn()["tool_calls"][0],
+                                 _turn("read_text_file", {"path": "sample"})["tool_calls"][0]]},
+                  {"content": "done"}))
+    monkeypatch.setattr(providers, "chat_completion_turn", lambda *args: next(turns))
+    def tool(name, args):
+        if name == "list_directory":
+            assert conversations.verified_step_outcomes(cid, mid) == [
+                ("list_directory", "pending"), ("read_text_file", "pending")]
+        return "sample"
+    monkeypatch.setattr(tool_runtime, "execute_tool", tool)
+    with record_execution(cid, mid) as journal:
+        assert agent.run_objective("Inspect") == "done"
+        journal.outcomes.pop()
+        with pytest.raises(RuntimeError, match="unverified"):
+            journal.verify()
+
+
+def test_local_recovery_only_offers_operator_named_alternative(state, monkeypatch):
+    config.update_config(lambda c: c.update(provider={"name": "local", "model": "fixture"}))
+    monkeypatch.chdir(state)
+    (state / "fallback.txt").write_text("real content")
+    calls = iter((_turn("read_text_file", {"path": "missing.txt"}), {"content": "I will try again."},
+                  _turn("read_text_file", {"path": "fallback.txt"}), {"content": "real content"}))
+    def reply(config, messages, tools):
+        if messages[-1]["role"] == "user" and "Original request:" in messages[-1]["content"]:
+            schema, = tools
+            assert schema["function"]["parameters"]["properties"]["path"]["enum"] == ["fallback.txt"]
+        return next(calls)
+    monkeypatch.setattr(providers, "chat_completion_turn", reply)
+    assert agent.run_objective("Read missing.txt then fallback.txt") == (
+        "Earlier read failed. Verified read of fallback.txt: real content")
