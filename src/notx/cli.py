@@ -176,7 +176,11 @@ def main(argv=None):
                 }
             print(json.dumps(result, indent=2))
             compatible = result["python_supported"] and result["architecture_supported"] and result["storage"]["sufficient_for_core"]
-            return 0 if compatible else 1
+            verification_ok = (
+                not args.verify
+                or all(item.get("verified") is True for item in result["verification"].values())
+            )
+            return 0 if compatible and verification_ok else 1
         if args.command=="install":
             from .environment import install_dependency
             result = install_dependency(args.tool)

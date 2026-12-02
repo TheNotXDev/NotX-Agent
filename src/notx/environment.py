@@ -80,12 +80,11 @@ def verify_dependency(name: str) -> dict:
         raise ValueError("Unsupported dependency. Choose: " + ", ".join(TOOLS))
     require_running()
     info = detect_environment()
-    executables = info.get("executables", {})
-    executable = executables.get(name) if isinstance(executables, dict) else None
-    if not executable:
-        candidates = ("python", "python3", "py") if name == "python" else (name,)
-        executable = next((shutil.which(item) for item in candidates if shutil.which(item)), None)
-    if not executable:
+    paths = info.get("executables")
+    if not isinstance(paths, dict) or name not in paths:
+        return {"verified": False, "tool": name, "detail": "Executable path metadata is unavailable."}
+    executable = paths[name]
+    if not isinstance(executable, str) or not executable.strip() or "\0" in executable:
         return {"verified": False, "tool": name, "detail": "Executable not found on PATH."}
     try:
         result = run_managed_process(
