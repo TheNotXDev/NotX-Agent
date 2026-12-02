@@ -31,7 +31,8 @@ Both live recovery trials failed: Qwen stopped after the induced missing-file er
 
 ## Remaining prerequisites
 
-- **BLOCKED:** exact Hermes archives and PDF; an approved hosted provider test account; native Windows, macOS and Android ARM64 Termux targets; owner-approved Web/PWA requirements.
+- **FEATURE-TESTED (research deliverable only):** the two supplied Hermes ZIPs were CRC-verified, found complementary with zero path overlap, and selected source modules were inspected directly. See `HERMES_SOURCE_ANALYSIS.md`. No Hermes code has been copied. ZIP commit provenance remains unverified because there is no `.git` directory. The supplied research PDF is a separate 1 Dec 2026 pinned-source report, not a substitute for the ZIP source audit.
+- **BLOCKED:** an approved hosted provider test account; native Windows, macOS and Android ARM64 Termux targets; owner-approved Web/PWA requirements.
 - **IN PROGRESS:** durable plan state, loop deadline, execution reporting, safe permission policies, registry migration, project venv/package workflow, verified recovery across model variants, revised skill metadata and trust, and local model lifecycle. See [decisions](IMPLEMENTATION_DECISIONS.md) and [source analysis](HERMES_SOURCE_ANALYSIS.md).
 - **NOT STARTED or deferred:** terminal branding until the core passes; voice; Discord/Telegram activation; browser automation, remote approvals and broader app integrations.
 
