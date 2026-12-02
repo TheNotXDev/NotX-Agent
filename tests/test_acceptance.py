@@ -3,6 +3,7 @@ import http.client
 import json
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -11,7 +12,7 @@ from contextlib import closing, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from notx import agent, approvals, cli, config, gateway, providers, safety, tool_runtime
+from notx import agent, approvals, audit, cli, config, gateway, providers, safety, tool_runtime
 
 
 @contextmanager
@@ -351,3 +352,140 @@ def test_provider_http_error_hides_body(private):
     with serving(Refuse) as api, pytest.raises(RuntimeError, match="HTTP 429") as exc:
         providers._post_json(f"http://127.0.0.1:{api.server_port}/v1", {}, {}, 5)
     assert "private" not in str(exc.value)
+
+
+def test_github_grant_revoked_after_clone_is_not_installed(private, monkeypatch):
+    from pathlib import Path
+    from notx import skills
+    config.update_config(lambda c: c.update(access={
+        "mode": "custom", "allowed_tools": ["install_github_skill"]}))
+    monkeypatch.setattr(tool_runtime, "request_approval", lambda *a, **kw: True)
+    monkeypatch.setattr(skills, "SKILLS_DIR", private / "skills")
+    def clone(command, **kwargs):
+        checkout = Path(command[-1])
+        checkout.mkdir()
+        (checkout / "SKILL.md").write_text("Fixture", encoding="utf-8")
+        assert cli.main(["acc", "--revoke-tool", "install_github_skill"]) == 0
+        return {"exit_code": 0, "stopped": False, "timed_out": False}
+    monkeypatch.setattr(skills, "run_managed_process", clone)
+    with pytest.raises(PermissionError, match="revoked"):
+        tool_runtime.execute_tool("install_github_skill", {
+            "repository_url": "https://github.com/example/demo"})
+    assert not (private / "skills" / "demo").exists()
+
+
+def test_dependency_stop_during_post_install_detection_is_not_success(private, monkeypatch):
+    from notx import environment
+    calls = 0
+    def detect():
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            marker = safety.emergency_stop()
+            assert safety.resume(marker)
+        return {"package_manager": "brew", "available": {"git": calls == 2}}
+    monkeypatch.setattr(environment, "detect_environment", detect)
+    monkeypatch.setattr(environment, "request_approval", lambda *a, **kw: True)
+    monkeypatch.setattr(environment, "run_managed_process",
+                        lambda *a, **kw: {"exit_code": 0, "stopped": False, "timed_out": False})
+    with pytest.raises(safety.EmergencyStop):
+        environment.install_dependency("git")
+
+
+def test_approval_rejects_piped_input(private):
+    script = ("from notx.approvals import request_approval;"
+              "raise SystemExit(0 if request_approval('test', 'high', config={},"
+              " timeout_seconds=1, retries=0) else 1)")
+    result = subprocess.run([sys.executable, "-c", script], input=b"Approve\n",
+                            capture_output=True, timeout=5)
+    assert result.returncode == 1, result.stderr
+
+
+def test_audit_rejects_free_text_in_allowed_fields(private, monkeypatch):
+    from notx import audit
+    monkeypatch.setattr(audit, "LOG_DIR", private)
+    monkeypatch.setattr(audit, "LOG_FILE", private / "audit.jsonl")
+    audit.log_event("tool.failed", tool_name="private text", status="error", error_type="ValueError")
+    record = json.loads(audit.LOG_FILE.read_text(encoding="utf-8"))
+    assert "tool_name" not in record
+    assert record["error_type"] == "ValueError"
+
+
+@pytest.fixture
+def audit_file(tmp_path, monkeypatch):
+    directory = tmp_path / "logs"
+    path = directory / "events.jsonl"
+    monkeypatch.setattr(audit, "LOG_DIR", directory)
+    monkeypatch.setattr(audit, "LOG_FILE", path)
+    return path
+
+
+def test_audit_rotation_failure_is_visible_and_bounded(audit_file, caplog, monkeypatch):
+    audit.log_event("objective.started")
+    initial = audit_file.read_bytes()
+    backup = audit_file.with_suffix(".jsonl.1")
+    backup.write_bytes(b"previous")
+    monkeypatch.setattr(audit, "MAX_LOG_BYTES", len(initial))
+    def denied(*args):
+        raise OSError("private error detail")
+    monkeypatch.setattr(audit.os, "replace", denied)
+    audit.log_event("objective.started")
+    assert audit_file.read_bytes() == initial
+    assert backup.read_bytes() == b"previous"
+    assert "audit" in caplog.text.lower() and "private error detail" not in caplog.text
+
+
+def test_audit_handles_partial_writes(audit_file, monkeypatch):
+    original = os.write
+    monkeypatch.setattr(audit.os, "write", lambda fd, data: original(fd, data[:9]))
+    audit.log_event("objective.started")
+    assert json.loads(audit_file.read_bytes())["event"] == "objective.started"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX terminal line discipline")
+@pytest.mark.parametrize("complete", [False, True])
+def test_terminal_approval_deadline_and_literal_input(complete):
+    import pty
+    import select
+    import time
+
+    master, slave = pty.openpty()
+    code = """from notx.approvals import request_approval
+import sys
+ok=request_approval('check', 'high', config={}, timeout_seconds=1, retries=0, notify=lambda msg: print(msg, flush=True))
+sys.exit(0 if ok else 1)
+"""
+    process = subprocess.Popen([sys.executable, "-c", code], stdin=slave, stdout=subprocess.PIPE)
+    os.close(slave)
+    try:
+        assert process.stdout is not None
+        assert select.select([process.stdout], [], [], 5)[0]
+        assert b"Type Approve" in process.stdout.readline()
+        start = time.monotonic()
+        os.write(master, b"Approve\n" if complete else b"Approve")
+        assert process.wait(timeout=4) == (0 if complete else 1)
+        assert time.monotonic() - start < 4
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        process.stdout.close()
+        os.close(master)
+
+
+def test_audit_rolls_back_partial_record_on_error(audit_file, monkeypatch, caplog):
+    audit.log_event("objective.started")
+    original = audit_file.read_bytes()
+    write = os.write
+    attempts = 0
+    def fail(fd, data):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return write(fd, data[:9])
+        raise OSError("sensitive error")
+    monkeypatch.setattr(audit, "_last_warning", float("-inf"))
+    monkeypatch.setattr(audit.os, "write", fail)
+    audit.log_event("objective.failed")
+    assert audit_file.read_bytes() == original
+    assert "audit write failed" in caplog.text and "sensitive error" not in caplog.text

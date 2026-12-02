@@ -311,7 +311,10 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
             return DeniedToolResult(json.dumps({"cancelled": True, "reason": "Approval not granted."}))
         _require_current_grant(name)
         from .skills import install_github_skill
-        target = install_github_skill(arguments["repository_url"], subdirectory=arguments.get("subdirectory", ""), approved=True)
+        target = install_github_skill(
+            arguments["repository_url"], subdirectory=arguments.get("subdirectory", ""),
+            approved=True, check_grant=lambda: _require_current_grant(name),
+        )
         return json.dumps({"installed": str(target)}, ensure_ascii=False)
     if name == "list_android_devices":
         if arguments:

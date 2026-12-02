@@ -4,17 +4,18 @@ from __future__ import annotations
 import os
 import select
 import sys
-import threading
 import time
+import threading
+from typing import Callable
 
 from .safety import require_running
-from typing import Callable
 
 VALID_MODES = ("always_ask", "always_approval")
 VALID_RISKS = ("low", "medium", "high", "critical")
 DEFAULT_TIMEOUT_SECONDS = 300
 DEFAULT_RETRIES = 3
-_PROMPT = threading.Lock()
+_PROMPT_LOCK = threading.Lock()
+_MAX_REPLY = 256
 
 
 def approval_mode(config: dict) -> str:
@@ -42,10 +43,17 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
     """Read one terminal line with a timeout on Windows, POSIX, and Termux."""
     if timeout_seconds <= 0:
         raise ValueError("Approval timeout must be positive.")
+    try:
+        if not sys.stdin.isatty():
+            return ""
+        fd = sys.stdin.fileno()
+    except (AttributeError, OSError, ValueError):
+        return ""
+    deadline = time.monotonic() + timeout_seconds
     if os.name == "nt":
         import msvcrt
-        deadline = time.monotonic() + timeout_seconds
         chars: list[str] = []
+        overflow = False
         while time.monotonic() < deadline:
             require_running()
             if msvcrt.kbhit():
@@ -55,7 +63,7 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
                     continue
                 if char in ("\r", "\n"):
                     print()
-                    return "".join(chars)
+                    return "" if overflow else "".join(chars)
                 if char == "\003":
                     raise KeyboardInterrupt
                 if char == "\b":
@@ -63,20 +71,36 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
                         chars.pop()
                         print("\b \b", end="", flush=True)
                     continue
+                if len(chars) == _MAX_REPLY or not char.isprintable():
+                    overflow = True
+                    continue
                 chars.append(char)
                 print(char, end="", flush=True)
-                continue
-            time.sleep(0.05)
+            else:
+                time.sleep(0.05)
         print()
         return None
-    deadline = time.monotonic() + timeout_seconds
-    while (remaining := deadline - time.monotonic()) > 0:
-        require_running()
-        ready, _, _ = select.select([sys.stdin], [], [], min(remaining, 0.1))
-        if ready:
-            return sys.stdin.readline().rstrip("\r\n")
-    print()
-    return None
+
+    import termios
+    try:
+        if not termios.tcgetattr(fd)[3] & termios.ICANON:
+            return ""
+        while (remaining := deadline - time.monotonic()) > 0:
+            require_running()
+            ready, _, _ = select.select([fd], [], [], min(remaining, 0.1))
+            if ready:
+                break
+        else:
+            termios.tcflush(fd, termios.TCIFLUSH)
+            print()
+            return None
+        raw = os.read(fd, _MAX_REPLY + 2)
+        if not raw.endswith(b"\n"):
+            termios.tcflush(fd, termios.TCIFLUSH)
+            return ""
+        return raw[:-1].decode("ascii")
+    except (OSError, ValueError, termios.error):
+        return ""
 
 
 def _safe_action_text(action: str) -> str:
@@ -119,8 +143,7 @@ def request_approval(
         f"High-risk action: {safe_action}. Type Approve or Cancel: "
         if high_risk else f"Approve action: {safe_action} [y/N]: "
     )
-    # A single terminal answer must correspond to exactly one displayed action.
-    if not _PROMPT.acquire(blocking=False):
+    if not _PROMPT_LOCK.acquire(blocking=False):
         return False
     try:
         for attempt in range(retries + 1):
@@ -136,6 +159,8 @@ def request_approval(
                 response = _readline_timeout(timeout_seconds)
             if response is None:
                 continue
+            if not isinstance(response, str):
+                return False
             answer = response.strip().casefold()
             if high_risk:
                 # The high-risk prompt accepts only Approve; every other response cancels.
@@ -145,4 +170,4 @@ def request_approval(
         notify("Approval timed out or was not granted. Action cancelled.")
         return False
     finally:
-        _PROMPT.release()
+        _PROMPT_LOCK.release()

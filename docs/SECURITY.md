@@ -39,7 +39,13 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - Model tool calls are handled only by the bounded agent loop. Tool names, argument shapes, access grants, approval risk, emergency-stop state, and output limits are checked before execution.
 - SOUL.md is identity guidance only and cannot grant permissions or override the emergency stop.
 - Routine-action approval defaults to Always Ask. Always Approval skips routine low/medium-risk prompts only; high/critical actions always require an exact Approve response.
-- Unanswered terminal approval prompts retry after five minutes, with three reminders by default, then cancel.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:235823065aa1fde0352aed6e43e90486b46636845e814dfbb15a6f54d7b0c915 -->
+
+- Unanswered terminal approval prompts retry after five minutes, with three reminders by default, then cancel. Built-in approval prompts require an interactive terminal. Model-requested Git skill installation checks the current grant again after download and before installing the manifest. STOP during package verification reports interruption; it cannot roll back an installation that already changed the host.
+
+<!-- /coderabbit-ai-generated:v1 -->
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:148ae821d2c9da9aa9b7455753417573a533c2ddfb1fa98c64a18b6744dcc2d8 -->

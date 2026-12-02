@@ -10,6 +10,7 @@ import shutil
 import tempfile
 from urllib.parse import urlsplit
 from pathlib import Path
+from typing import Callable
 
 from .config import CONFIG_DIR
 from .safety import supervised, EmergencyStop, require_running, run_managed_process
@@ -102,6 +103,7 @@ def install_github_skill(
     *,
     subdirectory: str = "",
     approved: bool = False,
+    check_grant: Callable[[], None] | None = None,
 ) -> Path:
     """Clone a public GitHub repository without running its code; copy one SKILL.md."""
     if not approved:
@@ -154,4 +156,8 @@ def install_github_skill(
             cursor = cursor / part
             if cursor.is_symlink():
                 raise ValueError("Skill subdirectory cannot contain symbolic links.")
-        return install_local_skill(resolved_source, approved=True)
+        if check_grant is not None:
+            check_grant()
+        installed = install_local_skill(resolved_source, approved=True)
+        require_running()
+        return installed

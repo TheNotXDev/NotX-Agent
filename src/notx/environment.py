@@ -58,6 +58,7 @@ def install_dependency(name: str, *, timeout: int = 600, check_grant=None) -> di
     if name not in TOOLS:
         raise ValueError("Unsupported dependency. Choose: " + ", ".join(TOOLS))
     info = detect_environment()
+    require_running()
     manager = info["package_manager"]
     if info["available"].get(name):
         return {"installed": False, "already_available": True, "tool": name, "detail": "Already available."}
@@ -100,6 +101,7 @@ def install_dependency(name: str, *, timeout: int = 600, check_grant=None) -> di
         # Avoid dumping arbitrary package-manager output into chat; callers can inspect the local terminal.
         raise RuntimeError(f"Package manager failed to install {name} (exit code {result['exit_code']}).")
     refreshed = detect_environment()
+    require_running()
     if not refreshed["available"].get(name):
         raise RuntimeError(f"Package manager completed, but {name} is still not detectable on PATH.")
     return {"installed": True, "already_available": False, "tool": name, "detail": f"Installed and detected using {manager}."}
