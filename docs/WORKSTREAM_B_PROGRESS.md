@@ -41,7 +41,13 @@ A follow-up on this branch also addresses the manual PR #6 review, including fin
 | B-25 | Private state, migration and recovery | IMPLEMENTED: config and SQLite are separate; credentials are local (not encrypted). Verified owner-only POSIX database/backup permissions, locking recovery, bounded audit metadata, migration, backup restore and conversation cascade. Windows ACL policy requires operator testing. |
 | B-26 | Documentation and license | Setup, profiles, conversation commands, fallback and acceptance instructions updated. No repository license was found; license selection remains an owner decision. |
 
-See the [V1 acceptance matrix](V1_ACCEPTANCE_MATRIX.md) for verification on the current branch and the [implementation decisions](IMPLEMENTATION_DECISIONS.md) for remaining scope.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:7d8ea1ece4075ff54a0cf520c6aa96cead67fb85c3b4aa61d15ce813a85e2797 -->
+
+See the [V1 acceptance matrix](V1_ACCEPTANCE_MATRIX.md) for verification on the current branch and the [implementation decisions](IMPLEMENTATION_DECISIONS.md) for remaining scope. The V1 implementation at `c758433717e4487c79f813c3198e8a37f0a979ec` adds guided setup, local CLI tool step journaling and verified backup restore. These changes were FEATURE-TESTED on Linux (242 passed and 1 Windows-only skip per Python 3.11–3.14). Existing PRs still have independent evidence and blockers.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## PR evidence
 
