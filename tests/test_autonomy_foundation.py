@@ -204,7 +204,6 @@ def test_approval_natural_language_refusal_cancels():
 
 def test_dependency_install_runs_only_after_approval(monkeypatch):
     from notx import environment
-    import shutil
     states = [
         {"package_manager": "termux", "available": {"git": False}},
         {"package_manager": "termux", "available": {"git": True}},
@@ -219,11 +218,28 @@ def test_dependency_install_runs_only_after_approval(monkeypatch):
             return {"exit_code": 0, "stopped": False, "timed_out": False, "output": ""}
         return {"exit_code": 0, "stopped": False, "timed_out": False, "output": "git version 2.0"}
     monkeypatch.setattr(environment, "run_managed_process", fake_managed_process)
-    monkeypatch.setattr(environment.shutil, "which", lambda name: shutil.which(name))
     result = environment.install_dependency("git")
     assert result["installed"]
     assert commands[0] == ["pkg", "install", "-y", "git"]
     assert commands[1][1:] == ["--version"]
+
+
+def test_verify_dependency_probe_is_emergency_stop_aware(monkeypatch):
+    from notx import environment
+    monkeypatch.setattr(environment, "detect_environment", lambda: {
+        "executables": {"git": "/usr/bin/git"}
+    })
+    calls = []
+    monkeypatch.setattr(environment, "run_managed_process", lambda command, **kwargs:
+        calls.append((command, kwargs)) or {
+            "exit_code": 130, "stopped": True, "timed_out": False, "output": ""
+        })
+    result = environment.verify_dependency("git")
+    assert not result["verified"]
+    assert "Emergency STOP" in result["detail"]
+    assert calls[0][0] == ["/usr/bin/git", "--version"]
+    assert calls[0][1]["timeout"] == 10
+    assert calls[0][1]["capture_output"] is True
 
 
 def test_dependency_install_cancelled_without_package_manager(monkeypatch):
