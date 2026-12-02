@@ -972,3 +972,21 @@ def test_runtime_dependency_verification_rejects_missing_and_unknown_tools(monke
     assert environment.verify_dependency("adb")["verified"] is False
     with pytest.raises(ValueError, match="Unsupported dependency"):
         environment.verify_dependency("unknown")
+
+
+@pytest.mark.parametrize("metadata", [{}, {"executables": None}, {"executables": {}}, {"executables": {"git": None}}])
+def test_dependency_verification_does_not_trust_availability_without_path(monkeypatch, metadata):
+    from notx import environment
+
+    monkeypatch.setattr(environment, "detect_environment", lambda: {
+        "available": {"git": True}, "package_manager": "termux", **metadata
+    })
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("A missing path must not trigger a probe or package installation.")
+
+    monkeypatch.setattr(environment.subprocess, "run", unexpected)
+    monkeypatch.setattr(environment, "run_managed_process", unexpected)
+    assert not environment.verify_dependency("git")["verified"]
+    with pytest.raises(RuntimeError, match="failed its version check"):
+        environment.install_dependency("git")

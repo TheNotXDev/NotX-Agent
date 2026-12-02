@@ -1,4 +1,7 @@
+from copy import deepcopy
 from pathlib import Path
+
+import pytest
 
 from notx import agent, conversations
 from notx.cli import _chat, _parser
@@ -38,8 +41,8 @@ def test_chat_persists_messages_and_reopens_existing_conversation(tmp_path: Path
 
     def inspect_history(text, history):
         captured["text"] = text
-        captured["history"] = history
-        return "unused"
+        captured["history"] = deepcopy(history)
+        return "continued reply"
 
     monkeypatch.setattr(agent, "run_objective", inspect_history)
     assert _chat(conversation_id=conversation_id) == 0
@@ -50,6 +53,42 @@ def test_chat_persists_messages_and_reopens_existing_conversation(tmp_path: Path
             {"role": "assistant", "content": "hello operator"},
         ],
     }
+
+    saved = conversations.list_conversations("notx-project", db_path=database)
+    assert [row["id"] for row in saved] == [conversation_id]
+    messages = conversations.get_conversation(conversation_id, db_path=database)["messages"]
+    assert [(item["role"], item["content"]) for item in messages] == [
+        ("user", "hello NotX"),
+        ("assistant", "hello operator"),
+        ("user", "continue this chat"),
+        ("assistant", "continued reply"),
+    ]
+
+
+def test_chat_keeps_project_and_conversation_history_separate(tmp_path, monkeypatch):
+    database = tmp_path / "conversations.sqlite3"
+    _use_test_database(monkeypatch, database)
+    a = conversations.create_conversation(project_id="one")
+    sibling = conversations.create_conversation(project_id="one")
+    b = conversations.create_conversation(project_id="two")
+    for identifier, content in [(a, "one"), (sibling, "sibling"), (b, "two")]:
+        conversations.append_message(identifier, "user", content)
+
+    def capture(text, history):
+        assert text == "continue"
+        assert history == [{"role": "user", "content": "two"}]
+        return "reply for two"
+
+    monkeypatch.setattr(agent, "run_objective", capture)
+    prompts = iter(["continue", "/exit"])
+    monkeypatch.setattr("builtins.input", lambda _: next(prompts))
+    with pytest.raises(ValueError, match="different project"):
+        _chat(conversation_id=b, project_id="one")
+    assert _chat(conversation_id=b, project_id="two") == 0
+    for identifier, expected in [
+        (a, ["one"]), (sibling, ["sibling"]), (b, ["two", "continue", "reply for two"])
+    ]:
+        assert [m["content"] for m in conversations.get_conversation(identifier)["messages"]] == expected
 
 
 def test_clear_starts_new_conversation_without_deleting_previous(tmp_path: Path, monkeypatch):

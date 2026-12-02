@@ -80,8 +80,11 @@ def verify_dependency(name: str) -> dict:
     if name not in TOOLS:
         raise ValueError("Unsupported dependency. Choose: " + ", ".join(TOOLS))
     info = detect_environment()
-    executable = info["executables"].get(name)
-    if not executable:
+    paths = info.get("executables")
+    if not isinstance(paths, dict) or name not in paths:
+        return {"verified": False, "tool": name, "detail": "Executable path metadata is unavailable."}
+    executable = paths[name]
+    if not isinstance(executable, str) or not executable.strip():
         return {"verified": False, "tool": name, "detail": "Executable not found on PATH."}
     try:
         result = subprocess.run(
