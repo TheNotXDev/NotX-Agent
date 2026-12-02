@@ -36,7 +36,9 @@ def _parser():
     soul=sub.add_parser("soul",help="View the active SOUL.md identity file"); soul.add_argument("action",nargs="?",choices=("show","path","edit"),default="show")
     skills=sub.add_parser("skills",help="Manage local SKILL.md instruction packs"); skills.add_argument("action",nargs="?",choices=("list","inspect","install","remove"),default="list"); skills.add_argument("target",nargs="?"); skills.add_argument("--subdir",default="")
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
-    sub.add_parser("run",aliases=["start","chat"],help="Run the persistent interactive NotX terminal agent")
+    run=sub.add_parser("run",aliases=["start","chat"],help="Run the persistent interactive NotX terminal agent")
+    run.add_argument("--conversation", help="Reopen an existing conversation by ID")
+    run.add_argument("--project", default="", help="Associate a new conversation with a project ID")
     discord=sub.add_parser("discord",help="Run or configure the optional Discord interface"); discord.add_argument("--configure",action="store_true")
     telegram=sub.add_parser("telegram",help="Run or configure the optional Telegram interface"); telegram.add_argument("--configure",action="store_true")
     mobile=sub.add_parser("mobile",help="Inspect and control an authorized Android device through ADB"); mobile.add_argument("action",choices=("devices","info","tap","text","key")); mobile.add_argument("args",nargs="*")
@@ -112,24 +114,53 @@ def _setup():
     print("Start chatting with: notx run")
     return 0
 
-def _chat():
+def _chat(conversation_id=None, project_id=""):
     require_running()
     from .agent import run_objective
-    history=[]
-    print("NotX chat started. Type /exit to quit; /clear clears conversation history.")
-    while True:
-        try: text=input("\nYou> ").strip()
-        except (EOFError,KeyboardInterrupt): print("\nChat closed."); return 0
-        if text=="/exit": return 0
-        if text=="/clear": history=[]; print("Conversation history cleared."); continue
-        if not text: continue
-        try:
-            answer=run_objective(text,history)
-            print("\nNotX> "+_display_text(answer))
-            history.extend([{"role":"user","content":text},{"role":"assistant","content":answer}])
-            history=history[-12:]
-        except (RuntimeError,ValueError) as exc: print(f"NotX error: {exc}",file=sys.stderr)
+    from . import conversations as store
 
+    if conversation_id:
+        conversation = store.get_conversation(conversation_id)
+        if project_id and conversation["project_id"] != project_id:
+            raise ValueError("The requested conversation belongs to a different project.")
+        project_id = conversation["project_id"]
+    else:
+        conversation_id = store.create_conversation(project_id=project_id)
+
+    def load_history(identifier):
+        saved = store.get_conversation(identifier)["messages"]
+        return [
+            {"role": item["role"], "content": item["content"]}
+            for item in saved if item["role"] in ("user", "assistant")
+        ][-12:]
+
+    history = load_history(conversation_id)
+    print(f"NotX chat started. Conversation: {conversation_id}")
+    print("Type /exit to quit; /clear starts a new conversation and keeps the old one.")
+    while True:
+        try:
+            text = input("\nYou> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nChat closed.")
+            return 0
+        if text == "/exit":
+            return 0
+        if text == "/clear":
+            conversation_id = store.create_conversation(project_id=project_id)
+            history = []
+            print(f"Started a new conversation: {conversation_id}")
+            continue
+        if not text:
+            continue
+        try:
+            store.append_message(conversation_id, "user", text)
+            answer = run_objective(text, history)
+            print("\nNotX> " + _display_text(answer))
+            store.append_message(conversation_id, "assistant", answer)
+            history.extend([{"role": "user", "content": text}, {"role": "assistant", "content": answer}])
+            history = history[-12:]
+        except (RuntimeError, ValueError) as exc:
+            print(f"NotX error: {exc}", file=sys.stderr)
 
 def main(argv=None):
     p=_parser(); args=p.parse_args(argv)
@@ -323,7 +354,7 @@ def main(argv=None):
             from .terminal import run_command
             return run_command(command, confirmed=True)
         if args.command in ("run", "start", "chat"):
-            return _chat()
+            return _chat(args.conversation, args.project)
         if args.command == "discord":
             if args.configure:
                 token = getpass.getpass("Discord bot token (hidden input): ").strip()
