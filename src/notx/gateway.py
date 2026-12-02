@@ -7,9 +7,10 @@ import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from .agent import respond
+from .access import ToolDenied
+from .agent import run_objective
 from .config import load_config, update_config
-from .safety import require_running
+from .safety import EmergencyStop, require_running
 
 
 MAX_BODY_BYTES = 1_000_000
@@ -46,8 +47,30 @@ class Handler(BaseHTTPRequestHandler):
         self.request.settimeout(CLIENT_IO_TIMEOUT_SECONDS)
         super().setup()
 
+    def handle_one_request(self):
+        # Bound request-line and header parsing even if bytes arrive continuously.
+        self._headers_timer = threading.Timer(CLIENT_IO_TIMEOUT_SECONDS, self._end_header_read)
+        self._headers_timer.daemon = True
+        self._headers_timer.start()
+        try:
+            super().handle_one_request()
+        finally:
+            self._headers_timer.cancel()
+
+    def _end_header_read(self):
+        try:
+            self.request.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def parse_request(self):
+        try:
+            return super().parse_request()
+        finally:
+            self._headers_timer.cancel()
+
     def send_json(self, status: int, payload: dict) -> None:
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -67,18 +90,25 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": "not_found"})
             return
         try:
-            cfg = load_config()
+            try:
+                cfg = load_config()
+            except OSError:
+                # PermissionError is an OSError too; storage access failures must
+                # not leak local filesystem details as an HTTP authorization error.
+                self.send_json(503, {"error": "local_storage_unavailable"})
+                return
             token = cfg.get("gateway", {}).get("api_token", "")
             supplied = self.headers.get("Authorization", "")
-            if not isinstance(token, str) or not token or not secrets.compare_digest(supplied, "Bearer " + token):
+            if not isinstance(token, str) or not token or not token.isascii() or not supplied.isascii() or not secrets.compare_digest(supplied, "Bearer " + token):
                 self.send_json(401, {"error": "unauthorized"})
                 return
             require_running()
             raw_size = self.headers.get("Content-Length")
-            if raw_size is None or not raw_size.isdigit():
+            if len(self.headers.get_all("Content-Length", [])) != 1 or self.headers.get("Transfer-Encoding") is not None or not raw_size.isascii() or not raw_size.isdecimal():
                 self.send_json(400, {"error": "invalid_content_length"})
                 return
-            size = int(raw_size)
+            significant = raw_size.lstrip("0")
+            size = int(significant or "0") if len(significant) <= len(str(MAX_BODY_BYTES)) else MAX_BODY_BYTES + 1
             if size < 1:
                 self.send_json(400, {"error": "invalid_body_size"})
                 return
@@ -91,7 +121,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 data = json.loads(raw_body.decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
+            except (ValueError, RecursionError):
                 self.send_json(400, {"error": "invalid_json"})
                 return
             if not isinstance(data, dict):
@@ -118,7 +148,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             last_user = user_indexes[-1]
             history = normalized[:last_user]
-            answer = respond(normalized[last_user]["content"], history)
+            # Keep the OpenAI-compatible request/response envelope and history handling,
+            # but route execution through the same permission-enforced objective runtime
+            # used by the terminal agent.
+            require_running()
+            answer = run_objective(normalized[last_user]["content"], history)
+            require_running()
             self.send_json(200, {
                 "id": "notx-chat",
                 "object": "chat.completion",
@@ -128,19 +163,20 @@ class Handler(BaseHTTPRequestHandler):
                     "finish_reason": "stop",
                 }],
             })
-        except ValueError as exc:
-            self.send_json(400, {"error": str(exc)})
-        except RuntimeError as exc:
-            self.send_json(503, {"error": str(exc)})
+        except ValueError:
+            self.send_json(400, {"error": "invalid_request"})
+        except ToolDenied:
+            self.send_json(403, {"error": "permission_denied"})
+        except EmergencyStop:
+            self.send_json(503, {"error": "NotX is stopped"})
+        except RuntimeError:
+            self.send_json(503, {"error": "objective_unavailable"})
         except (BrokenPipeError, ConnectionResetError):
             return
         except TimeoutError:
             self.send_json(408, {"error": "request_read_timeout"})
         except OSError:
             self.send_json(503, {"error": "local_storage_unavailable"})
-
-    def log_message(self, fmt, *args):
-        print("[NotX API] " + fmt % args)
 
 
 class BoundedThreadingHTTPServer(ThreadingHTTPServer):

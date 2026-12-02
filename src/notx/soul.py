@@ -38,9 +38,10 @@ def write_local_soul(content: str) -> Path:
     if not isinstance(content, str) or not content.strip():
         raise ValueError("SOUL content cannot be empty.")
     if len(content) > MAX_SOUL_CHARS:
-        raise ValueError(f"SOUL.md cannot exceed {MAX_SOUL_CHARS:,} characters.")
+        raise ValueError(f"SOUL.md cannot exceed the {MAX_SOUL_CHARS:,}-character limit.")
     from .storage import atomic_write_text
     target = CONFIG_DIR / "SOUL.md"
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(target, content.rstrip() + "\n")
+    normalized = content.rstrip()
+    atomic_write_text(target, normalized + ("\n" if len(normalized) < MAX_SOUL_CHARS else ""))
     return target

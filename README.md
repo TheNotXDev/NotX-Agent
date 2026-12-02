@@ -266,12 +266,17 @@ source .venv/bin/activate
 
 When the environment is active, your shell prompt will usually show `.venv`.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:864327aa06921c50fa24385be73503ff7279074bd849c8e27d13808a477bfaeb -->
+
 ### Step 7 — Install NotX
 
 ```sh
-python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Optional Discord support:
 
@@ -306,7 +311,7 @@ To exit the interactive chat, type `/exit`.
 - Keep Termux open while using the foreground NotX session.
 - Android may stop background processes because of battery optimization or memory pressure. A foreground terminal session is not a 24/7 service manager.
 - Do not run NotX as root. The Full System profile does not bypass Android's app sandbox or grant device-control permissions.
-- Android device automation, ADB workflows, and unrestricted phone control are not implemented in this build.
+- Limited ADB foundations are available for authorized-device discovery, basic device information, and explicitly approved taps, restricted text entry, and allowlisted key events when ADB is configured. Full app workflows, screenshots, accessibility inspection, and unrestricted phone automation are not implemented.
 - Test platform-specific behavior on the actual Android device; passing Linux CI tests does not prove Termux compatibility.
 
 ---
@@ -857,7 +862,13 @@ NotX is designed to operate within permissions granted by its operator. AI infer
 - **No always-on service manager:** `notx run` and the Discord adapter are foreground processes, not managed daemons.
 - **Full System is not root:** it does not bypass OS, Android sandbox, or account permissions.
 - **Local API only:** the gateway is not hardened for public internet deployment.
-- **Platform validation:** a Windows/Linux CI matrix is configured, but the latest GitHub Actions jobs have not completed yet. Termux still requires testing on a real Android installation.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6c8664228feeb658294a7c870cb3269cab0bd75d4d04b00ea92c84149281cbda -->
+
+- **Platform validation:** CI covers Ubuntu on Python 3.11–3.14, Windows and Intel macOS on Python 3.11 and 3.14, and a Linux packaging job. Each run applies only to its tested revision. Android/Termux requires a separate device run.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Review the [Security model](docs/SECURITY.md) before enabling local capabilities. See [Architecture](docs/ARCHITECTURE.md) for the runtime flow and module responsibilities.
 
@@ -876,7 +887,13 @@ python -m compileall -q src
 pytest -q
 ```
 
-The GitHub Actions workflow is configured to run compilation and tests on Windows and Linux with Python 3.11, 3.12, 3.13, and 3.14. Termux is not covered by that matrix and must be tested on a real Android installation.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a02e90585268443f2501688fb27b04e42d695da3bec7ef47f65bd69d3a224906 -->
+
+See the [operator acceptance checks](docs/ACCEPTANCE.md) for the Termux and live-provider procedures. The Actions matrix does not include Android or Apple Silicon.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Roadmap
 

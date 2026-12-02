@@ -19,7 +19,17 @@ High- and critical-risk actions always require an explicit `Approve` response. T
 
 A skill is a directory containing a `SKILL.md` instruction document. The manager can discover valid local skills, inspect a manifest, install from a local directory or a supplied public GitHub repository URL, and remove an installed skill after approval. Remote installs clone without submodules and copy only `SKILL.md`; repository code is not executed. Search/discovery, commit pinning/signature verification, automatic updates, and executable skill plugins are not implemented.
 
-## Objective tool loop\n\nThe terminal agent now supports a bounded tool loop for listing workspace directories, reading UTF-8 text files, creating new files without overwriting, and running argv-based terminal commands when terminal permission is granted. Model-requested terminal commands are always high-risk and require the exact `Approve` response. Workspace file tools are confined to the configured workspace; the default workspace is the directory from which NotX is launched.\n\n## Messaging and mobile foundations\n\nThe optional Telegram and Discord adapters provide allowlisted chat only and use the shared response core. ADB support can list authorized devices, read basic device properties, and perform approved taps, restricted text entry, and allowlisted key events. These adapters do not provide remote terminal execution or remote approval prompts.\n\n## Not yet implemented
+## Objective tool loop
+
+The CLI objective runner gives the model explicit instructions to plan safe steps, select registered tools, respect permissions and approvals, reassess results, recover from ordinary tool errors, verify important outcomes, and distinguish completed work from remaining work. Ordinary tool exceptions are returned as structured tool feedback instead of aborting the entire loop. Objective and tool lifecycle metadata is recorded locally without prompts, arguments, command text, tool output, or credentials.
+
+The terminal agent now supports a bounded tool loop for listing workspace directories, reading UTF-8 text files, creating new files without overwriting, and running argv-based terminal commands when terminal permission is granted. Model-requested terminal commands are always high-risk and require the exact `Approve` response. Workspace file tools are confined to the configured workspace; the default workspace is the directory from which NotX is launched.
+
+## Messaging and mobile foundations
+
+The optional Telegram and Discord adapters provide allowlisted chat only and use the shared response core. ADB support can list authorized devices, read basic device properties, and perform approved taps, restricted text entry, and allowlisted key events. These adapters do not provide remote terminal execution or remote approval prompts.
+
+## Not yet implemented
 
 - Broader autonomous model tool set and additional provider-specific tool-call compatibility.
 - Remote GitHub skill search/discovery, commit pinning, and provenance/integrity verification.

@@ -1,14 +1,14 @@
 """Host environment inspection and allowlisted dependency installation."""
 from __future__ import annotations
 
+import math
 import os
 import platform
 import shutil
-import subprocess
 
 from .approvals import request_approval
 from .config import load_config
-from .safety import require_running
+from .safety import supervised, EmergencyStop, require_running, run_managed_process
 
 TOOLS = ("git", "python", "adb", "curl", "ffmpeg")
 PACKAGE_NAMES = {
@@ -49,12 +49,16 @@ def detect_environment() -> dict:
     }
 
 
-def install_dependency(name: str, *, timeout: int = 600) -> dict:
+@supervised
+def install_dependency(name: str, *, timeout: int = 600, check_grant=None) -> dict:
     """Install one allowlisted package, after approval and without shell/sudo."""
     require_running()
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("Installation timeout must be a finite positive number of seconds.")
     if name not in TOOLS:
         raise ValueError("Unsupported dependency. Choose: " + ", ".join(TOOLS))
     info = detect_environment()
+    require_running()
     manager = info["package_manager"]
     if info["available"].get(name):
         return {"installed": False, "already_available": True, "tool": name, "detail": "Already available."}
@@ -86,22 +90,18 @@ def install_dependency(name: str, *, timeout: int = 600) -> dict:
     ):
         return {"installed": False, "cancelled": True, "tool": name, "detail": "Operator cancelled or approval timed out."}
     require_running()
-    try:
-        result = subprocess.run(
-            command,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        raise RuntimeError(f"Installation of {name} timed out after {timeout} seconds.") from None
-    if result.returncode:
+    if check_grant is not None:
+        check_grant()
+    result = run_managed_process(command, timeout=timeout)
+    if result["stopped"]:
+        raise EmergencyStop("Installation was terminated by the NotX emergency STOP.")
+    if result["timed_out"]:
+        raise RuntimeError(f"Installation of {name} timed out after {timeout} seconds.")
+    if result["exit_code"]:
         # Avoid dumping arbitrary package-manager output into chat; callers can inspect the local terminal.
-        raise RuntimeError(f"Package manager failed to install {name} (exit code {result.returncode}).")
+        raise RuntimeError(f"Package manager failed to install {name} (exit code {result['exit_code']}).")
     refreshed = detect_environment()
+    require_running()
     if not refreshed["available"].get(name):
         raise RuntimeError(f"Package manager completed, but {name} is still not detectable on PATH.")
     return {"installed": True, "already_available": False, "tool": name, "detail": f"Installed and detected using {manager}."}

@@ -5,13 +5,18 @@ import os
 import select
 import sys
 import time
+import threading
 import unicodedata
 from typing import Callable
+
+from .safety import require_running
 
 VALID_MODES = ("always_ask", "always_approval")
 VALID_RISKS = ("low", "medium", "high", "critical")
 DEFAULT_TIMEOUT_SECONDS = 300
 DEFAULT_RETRIES = 3
+_PROMPT_LOCK = threading.Lock()
+_MAX_REPLY = 256
 
 
 def approval_mode(config: dict) -> str:
@@ -39,13 +44,19 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
     """Read one terminal line with a timeout on Windows, POSIX, and Termux."""
     if timeout_seconds <= 0:
         raise ValueError("Approval timeout must be positive.")
-    if not sys.stdin.isatty():
-        return None
+    try:
+        if not sys.stdin.isatty():
+            return ""
+        fd = sys.stdin.fileno()
+    except (AttributeError, OSError, ValueError):
+        return ""
     deadline = time.monotonic() + timeout_seconds
     if os.name == "nt":
         import msvcrt
         chars: list[str] = []
+        overflow = False
         while time.monotonic() < deadline:
+            require_running()
             if msvcrt.kbhit():
                 char = msvcrt.getwch()
                 if char in ("\x00", "\xe0"):
@@ -53,7 +64,7 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
                     continue
                 if char in ("\r", "\n"):
                     print()
-                    return "".join(chars)
+                    return "" if overflow else "".join(chars)
                 if char == "\003":
                     raise KeyboardInterrupt
                 if char == "\b":
@@ -61,27 +72,45 @@ def _readline_timeout(timeout_seconds: int) -> str | None:
                         chars.pop()
                         print("\b \b", end="", flush=True)
                     continue
+                if len(chars) == _MAX_REPLY or not char.isprintable():
+                    overflow = True
+                    continue
                 chars.append(char)
                 print(char, end="", flush=True)
-                continue
-            time.sleep(0.05)
+            else:
+                time.sleep(0.05)
         print()
         return None
-    fd = sys.stdin.fileno()
-    line = bytearray()
-    while (remaining := deadline - time.monotonic()) > 0:
-        ready, _, _ = select.select([fd], [], [], remaining)
-        if not ready:
-            break
-        # A readable descriptor only guarantees some input, not a complete line.
-        char = os.read(fd, 1)
-        if not char:
+
+    import termios
+    try:
+        if not termios.tcgetattr(fd)[3] & termios.ICANON:
+            return ""
+        while (remaining := deadline - time.monotonic()) > 0:
+            require_running()
+            ready, _, _ = select.select([fd], [], [], min(remaining, 0.1))
+            if ready:
+                break
+        else:
+            termios.tcflush(fd, termios.TCIFLUSH)
+            print()
             return None
-        line.extend(char)
-        if char == b"\n":
-            return line.decode(sys.stdin.encoding or "utf-8", errors=sys.stdin.errors or "replace").rstrip("\r\n")
-    print()
-    return None
+        raw = os.read(fd, _MAX_REPLY + 2)
+        if not raw.endswith(b"\n"):
+            termios.tcflush(fd, termios.TCIFLUSH)
+            return ""
+        return raw[:-1].decode("ascii")
+    except (OSError, ValueError, termios.error):
+        return ""
+
+
+def _safe_action_text(action: str) -> str:
+    """Escape terminal control characters in untrusted action descriptions."""
+    return "".join(
+        (char.encode("unicode_escape").decode("ascii") if unicodedata.category(char) in ("Cf", "Zl", "Zp") else char) if ord(char) >= 32 and not 127 <= ord(char) <= 159
+        else f"\\x{ord(char):02x}"
+        for char in action
+    )
 
 
 def request_approval(
@@ -110,32 +139,36 @@ def request_approval(
     if not requires_approval(config, risk):
         return True
     high_risk = risk in ("high", "critical")
-    action = "".join(
-        char.encode("unicode_escape").decode("ascii")
-        if unicodedata.category(char) in ("Cc", "Cf", "Zl", "Zp") else char
-        for char in action
-    )
+    safe_action = _safe_action_text(action)
     prompt = (
-        f"High-risk action: {action}. Type Approve or Cancel: "
-        if high_risk else f"Approve action: {action} [y/N]: "
+        f"High-risk action: {safe_action}. Type Approve or Cancel: "
+        if high_risk else f"Approve action: {safe_action} [y/N]: "
     )
-    for attempt in range(retries + 1):
-        if attempt:
-            notify(f"Approval reminder {attempt}/{retries}: still waiting for your decision.")
-        if ask is not None:
-            try:
-                response = ask(prompt)
-            except (EOFError, TimeoutError):
-                response = None
-        else:
-            notify(prompt + f"(timeout in {timeout_seconds}s)")
-            response = _readline_timeout(timeout_seconds)
-        if response is None:
-            continue
-        if high_risk:
-            return response.strip() == "Approve"
-        answer = response.strip().casefold()
-        # Any explicit non-affirmative response, including natural-language refusal, cancels.
-        return answer in ("y", "yes")
-    notify("Approval timed out or was not granted. Action cancelled.")
-    return False
+    if not _PROMPT_LOCK.acquire(blocking=False):
+        return False
+    try:
+        for attempt in range(retries + 1):
+            if attempt:
+                notify(f"Approval reminder {attempt}/{retries}: still waiting for your decision.")
+            if ask is not None:
+                try:
+                    response = ask(prompt)
+                except (EOFError, TimeoutError):
+                    response = None
+            else:
+                notify(prompt + f"(timeout in {timeout_seconds}s)")
+                response = _readline_timeout(timeout_seconds)
+            if response is None:
+                continue
+            if not isinstance(response, str):
+                return False
+            answer = response.strip().casefold()
+            if high_risk:
+                # The high-risk prompt accepts only Approve; every other response cancels.
+                return response == "Approve"
+            # Any explicit non-affirmative response, including natural-language refusal, cancels.
+            return answer in ("y", "yes")
+        notify("Approval timed out or was not granted. Action cancelled.")
+        return False
+    finally:
+        _PROMPT_LOCK.release()

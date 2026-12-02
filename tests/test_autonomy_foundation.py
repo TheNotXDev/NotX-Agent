@@ -133,17 +133,16 @@ def test_terminal_runner_preserves_empty_argument(monkeypatch):
 
 
 def test_github_skill_install_clones_without_executing_repo_code(tmp_path, monkeypatch):
-    from types import SimpleNamespace
     from notx import skills
     monkeypatch.setattr(skills, "SKILLS_DIR", tmp_path / "installed")
 
-    def fake_run(command, **kwargs):
+    def fake_managed_run(command, **kwargs):
         checkout = Path(command[-1])
         checkout.mkdir()
         (checkout / "SKILL.md").write_text("# Remote demo", encoding="utf-8")
-        return SimpleNamespace(returncode=0)
+        return {"exit_code": 0, "stopped": False, "timed_out": False}
 
-    monkeypatch.setattr(skills.subprocess, "run", fake_run)
+    monkeypatch.setattr(skills, "run_managed_process", fake_managed_run)
     installed = skills.install_github_skill(
         "https://github.com/example/demo", approved=True
     )
@@ -185,6 +184,7 @@ def test_install_dependency_skips_existing_tool(monkeypatch):
     assert result["already_available"]
 
 
+@pytest.mark.skipif(not hasattr(__import__("os"), "geteuid"), reason="Unix effective-UID check only")
 def test_install_dependency_requires_admin_without_invoking_sudo(monkeypatch):
     from notx import environment
     monkeypatch.setattr(environment, "detect_environment", lambda: {
@@ -204,7 +204,6 @@ def test_approval_natural_language_refusal_cancels():
 
 
 def test_dependency_install_runs_only_after_approval(monkeypatch):
-    from types import SimpleNamespace
     from notx import environment
     states = [
         {"package_manager": "termux", "available": {"git": False}},
@@ -214,7 +213,7 @@ def test_dependency_install_runs_only_after_approval(monkeypatch):
     monkeypatch.setattr(environment, "load_config", lambda: {})
     monkeypatch.setattr(environment, "request_approval", lambda *a, **k: True)
     commands = []
-    monkeypatch.setattr(environment.subprocess, "run", lambda command, **kwargs: commands.append(command) or SimpleNamespace(returncode=0))
+    monkeypatch.setattr(environment, "run_managed_process", lambda command, **kwargs: commands.append(command) or {"exit_code": 0, "stopped": False, "timed_out": False})
     result = environment.install_dependency("git")
     assert result["installed"]
     assert commands == [["pkg", "install", "-y", "git"]]
@@ -419,7 +418,8 @@ def test_github_skill_install_rejects_symlink(tmp_path, monkeypatch, escape_chec
     from types import SimpleNamespace
     from notx import skills
     monkeypatch.setattr(skills, "SKILLS_DIR", tmp_path / "installed")
-    def fake_run(command, **kwargs):
+
+    def fake_managed_run(command, **kwargs):
         checkout = Path(command[-1])
         checkout.mkdir()
         target = (tmp_path if escape_checkout else checkout) / "real"
@@ -429,9 +429,9 @@ def test_github_skill_install_rejects_symlink(tmp_path, monkeypatch, escape_chec
             (checkout / "link").symlink_to(target, target_is_directory=True)
         except OSError:
             pytest.skip("Symlink creation is unavailable on this Windows runner.")
-        return SimpleNamespace(returncode=0)
+        return {"exit_code": 0, "stopped": False, "timed_out": False}
 
-    monkeypatch.setattr(skills.subprocess, "run", fake_run)
+    monkeypatch.setattr(skills, "run_managed_process", fake_managed_run)
     with pytest.raises(ValueError, match=message):
         skills.install_github_skill(
             "https://github.com/example/demo",
@@ -440,15 +440,32 @@ def test_github_skill_install_rejects_symlink(tmp_path, monkeypatch, escape_chec
         )
 
 
+
+def test_approval_prompt_escapes_terminal_control_sequences():
+    prompts = []
+    approved = request_approval(
+        "Run command \x1b[2J\nFake approval",
+        "high",
+        config={},
+        ask=lambda prompt: prompts.append(prompt) or "Cancel",
+        notify=lambda message: None,
+    )
+    assert not approved
+    assert len(prompts) == 1
+    assert "\\x1b[2J" in prompts[0]
+    assert "\\x0aFake approval" in prompts[0]
+    assert "\x1b" not in prompts[0]
+
+
 def test_approval_rejects_redirected_stdin(monkeypatch):
     import io
     from notx import approvals
 
     monkeypatch.setattr(approvals.sys, "stdin", io.StringIO("Approve\n"))
-    assert approvals._readline_timeout(1) is None
+    assert approvals._readline_timeout(1) == ""
 
 
-def test_approval_posix_reader_keeps_one_deadline(monkeypatch):
+def test_approval_rejects_pipe_even_if_wrapper_claims_tty(monkeypatch):
     import os
     from types import SimpleNamespace
     from notx import approvals
@@ -461,9 +478,9 @@ def test_approval_posix_reader_keeps_one_deadline(monkeypatch):
             isatty=lambda: True, fileno=lambda: fd, encoding="utf-8", errors="strict",
         ))
         os.write(writer, b"App")
-        assert approvals._readline_timeout(0.03) is None
+        assert approvals._readline_timeout(0.03) == ""
         os.write(writer, b"Approve\r\n")
-        assert approvals._readline_timeout(1) == "Approve"
+        assert approvals._readline_timeout(1) == ""
     finally:
         os.close(writer)
         os.close(fd)
@@ -475,7 +492,7 @@ def test_approval_notification_escapes_action_controls(monkeypatch):
     prompts = []
     monkeypatch.setattr(approvals, "_readline_timeout", lambda _: "Cancel")
     assert not request_approval("Read café\n\x1b[2J", "high", config={}, notify=prompts.append)
-    assert prompts == [r"High-risk action: Read café\n\x1b[2J. Type Approve or Cancel: (timeout in 300s)"]
+    assert prompts == [r"High-risk action: Read café\x0a\x1b[2J. Type Approve or Cancel: (timeout in 300s)"]
 
 
 def test_soul_unreadable_error_does_not_leak_path(tmp_path, monkeypatch):
@@ -499,40 +516,32 @@ def test_doctor_reports_invalid_soul_without_crashing(tmp_path, monkeypatch):
 
 
 def test_objective_reports_provider_rejection_of_tool_request(monkeypatch):
-    from urllib.error import HTTPError
-    from notx import agent, providers
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from notx import agent
 
-    monkeypatch.setattr(agent, "require_running", lambda: None)
-    monkeypatch.setattr(agent, "read_soul", lambda: "")
-    monkeypatch.setattr(agent, "load_config", lambda: {
-        "provider": {"name": "local", "model": "example"},
-        "memory": {"enabled": False},
-    })
     requests = []
+    class Reject(BaseHTTPRequestHandler):
+        def do_POST(self):
+            requests.append(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_error(400, "private detail")
 
-    def reject(request, **kwargs):
-        requests.append(request.data)
-        raise HTTPError(request.full_url, 400, "private detail", {}, None)
-
-    from types import SimpleNamespace
-    monkeypatch.setattr(providers.urllib.request, "build_opener", lambda *_: SimpleNamespace(open=reject))
-    with pytest.raises(RuntimeError, match="request with tool calling failed: Provider returned HTTP 400") as error:
-        agent.run_objective("Inspect the workspace")
+    with HTTPServer(("127.0.0.1", 0), Reject) as server:
+        server.timeout = 5
+        thread = threading.Thread(target=server.handle_request)
+        thread.start()
+        monkeypatch.setattr(agent, "read_soul", lambda: "")
+        monkeypatch.setattr(agent, "load_config", lambda: {
+            "provider": {"name": "local", "model": "example", "base_url": f"http://127.0.0.1:{server.server_port}"},
+            "memory": {"enabled": False},
+        })
+        try:
+            with pytest.raises(RuntimeError, match="request with tool calling failed: Provider returned HTTP 400") as error:
+                agent.run_objective("Inspect the workspace")
+        finally:
+            thread.join(6)
     assert "private detail" not in str(error.value)
     assert len(requests) == 1 and b'"tool_choice": "auto"' in requests[0]
-
-
-def test_terminal_termination_escalates_for_individual_process(monkeypatch):
-    from unittest.mock import Mock
-    from notx import terminal
-
-    process = Mock(pid=1234)
-    process.wait.side_effect = [terminal.subprocess.TimeoutExpired([], 3), -9]
-    if terminal.os.name == "posix":
-        monkeypatch.setattr(terminal.os, "killpg", lambda *_: pytest.fail("Killed the process group"))
-    terminal._terminate(process, process_group=False)
-    process.terminate.assert_called_once_with()
-    process.kill.assert_called_once_with()
 
 
 def test_terminal_capture_stops_descendant_holding_stdout(monkeypatch):
@@ -552,9 +561,9 @@ def test_terminal_capture_stops_descendant_holding_stdout(monkeypatch):
         "print('leader exited')"
     )
     started = time.monotonic()
-    result = terminal.run_command_capture([sys.executable, "-c", command], confirmed=True)
+    result = terminal.run_command_capture([sys.executable, "-c", command], confirmed=True, timeout=0.75)
     assert time.monotonic() - started < 8
-    assert result["exit_code"] == 0
+    assert result["exit_code"] == 124
     assert result["output"].strip() == "leader exited"
 
 

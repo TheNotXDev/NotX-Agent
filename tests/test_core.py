@@ -116,6 +116,7 @@ def test_custom_access_can_allow_terminal_with_confirmation(monkeypatch):
     monkeypatch.setattr(cli, "load_config", lambda: cfg)
     monkeypatch.setattr("notx.access.load_config", lambda: cfg)
     monkeypatch.setattr(cli, "require_running", lambda: None)
+    monkeypatch.setattr("builtins.input", lambda _: "n")
     monkeypatch.setattr("notx.approvals._readline_timeout", lambda _: "n")
     assert cli.main(["terminal", "--", "echo", "hello"]) == 1
 
@@ -188,7 +189,7 @@ def test_provider_redirect_is_rejected_and_body_is_hidden(monkeypatch):
 
     monkeypatch.setattr(providers.urllib.request, "build_opener", lambda *args: FakeOpener())
     with pytest.raises(RuntimeError, match="redirected") as exc:
-        providers._post_json(
+        providers._send_http(
             "https://provider.example/v1/chat/completions",
             {"model": "test"},
             {"Authorization": "Bearer secret"},
@@ -221,12 +222,12 @@ def test_gateway_forwards_previous_chat_history(monkeypatch):
     monkeypatch.setattr(gateway, "load_config", lambda: {"gateway": {"api_token": "test-token"}})
     monkeypatch.setattr(gateway, "require_running", lambda: None)
 
-    def fake_respond(text, history):
+    def fake_objective(text, history):
         captured["text"] = text
         captured["history"] = history
         return "reply"
 
-    monkeypatch.setattr(gateway, "respond", fake_respond)
+    monkeypatch.setattr(gateway, "run_objective", fake_objective)
     server = ThreadingHTTPServer(("127.0.0.1", 0), gateway.Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -340,7 +341,7 @@ def test_provider_response_size_is_bounded(monkeypatch):
 
     monkeypatch.setattr(providers.urllib.request, "build_opener", lambda *args: FakeOpener())
     with pytest.raises(RuntimeError, match="2 MB"):
-        providers._post_json("https://example.com/v1", {}, {}, 5)
+        providers._send_http("https://example.com/v1", {}, {}, 5)
 
 
 def test_terminal_runner_rejects_malformed_allowlist(monkeypatch):
@@ -532,3 +533,478 @@ def test_gateway_returns_safe_error_on_local_storage_failure(monkeypatch):
     monkeypatch.setattr(gateway, "load_config", lambda: (_ for _ in ()).throw(PermissionError("secret path detail")))
     handler.do_POST()
     assert responses == [(503, {"error": "local_storage_unavailable"})]
+
+
+
+def test_custom_access_can_revoke_mobile_permission(monkeypatch):
+    from notx import cli
+    config = {"access": {"mode": "custom", "allowed_tools": ["mobile", "terminal"]}}
+    monkeypatch.setattr(cli, "load_config", lambda: config)
+    monkeypatch.setattr(cli, "current_access_mode", lambda: "custom")
+    monkeypatch.setattr(cli, "update_config", lambda mutator: mutator(config))
+    assert cli.main(["acc", "--revoke-tool", "mobile"]) == 0
+    assert config["access"]["allowed_tools"] == ["terminal"]
+
+
+
+def test_terminal_runner_enforces_timeout(monkeypatch):
+    import sys
+    from notx import terminal
+    monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(terminal, "is_stopped", lambda: False)
+    monkeypatch.setattr(terminal, "require_running", lambda: None)
+    result = terminal.run_command(
+        [sys.executable, "-c", "import time; time.sleep(2)"],
+        confirmed=True,
+        timeout=0.1,
+    )
+    assert result == 124
+
+
+def test_terminal_rejects_non_finite_or_invalid_timeouts(monkeypatch):
+    import math
+    import sys
+    from notx import terminal
+
+    monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(terminal, "require_running", lambda: None)
+    command = [sys.executable, "-c", "print('ok')"]
+    for timeout in (float("nan"), float("inf"), float("-inf"), True, "5", 0, -1):
+        with pytest.raises(ValueError, match="timeout"):
+            terminal.run_command(command, confirmed=True, timeout=timeout)
+        with pytest.raises(ValueError, match="timeout"):
+            terminal.run_command_capture(command, confirmed=True, timeout=timeout)
+
+
+def test_terminal_capture_requires_positive_integer_output_limit(monkeypatch):
+    import sys
+    from notx import terminal
+
+    monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(terminal, "require_running", lambda: None)
+    command = [sys.executable, "-c", "print('ok')"]
+    for limit in (0, -1, True, 1.5, "100"):
+        with pytest.raises(ValueError, match="output limit"):
+            terminal.run_command_capture(command, confirmed=True, max_output_bytes=limit)
+
+
+def test_dependency_installer_rejects_invalid_timeouts(monkeypatch):
+    from notx import environment
+
+    monkeypatch.setattr(environment, "require_running", lambda: None)
+    for timeout in (float("nan"), float("inf"), float("-inf"), True, "60", 0, -1):
+        with pytest.raises(ValueError, match="timeout"):
+            environment.install_dependency("git", timeout=timeout)
+
+
+
+def test_tool_runtime_schemas_are_registered_and_used():
+    from notx.tool_runtime import TOOL_SCHEMAS, available_tools
+    from notx.tools import get_tool, list_schemas
+
+    registered = list_schemas()
+    assert [item["function"]["name"] for item in registered] == [
+        item["function"]["name"] for item in TOOL_SCHEMAS
+    ]
+    for schema in TOOL_SCHEMAS:
+        assert get_tool(schema["function"]["name"]) is not None
+    standard = available_tools({"access": {"mode": "standard"}})
+    assert all(get_tool(item["function"]["name"]) is not None for item in standard)
+
+
+
+def test_access_profiles_use_only_registered_provider_schemas():
+    from notx.tool_runtime import available_tools
+    from notx.tools import get_tool, list_schemas
+
+    registry = list_schemas()
+    registry_by_name = {item["function"]["name"]: item for item in registry}
+    profiles = [
+        {"access": {"mode": "standard"}},
+        {"access": {"mode": "custom", "allowed_tools": ["terminal", "mobile", "write_text_file"]}},
+        {"access": {"mode": "full"}},
+    ]
+    for config in profiles:
+        for schema in available_tools(config):
+            name = schema["function"]["name"]
+            assert name in registry_by_name
+            assert schema == registry_by_name[name]
+            assert get_tool(name) is not None
+
+
+def test_registry_confirmation_metadata_matches_high_risk_tool_set():
+    from notx.tool_runtime import TOOL_SCHEMAS
+    from notx.tools import get_tool
+
+    confirmation_required = {
+        "run_terminal_command", "write_text_file", "install_dependency",
+        "install_github_skill", "android_tap",
+    }
+    for schema in TOOL_SCHEMAS:
+        name = schema["function"]["name"]
+        tool = get_tool(name)
+        assert tool is not None
+        assert tool.requires_confirmation is (name in confirmation_required)
+
+
+def test_managed_process_returns_timeout_and_bounded_output(monkeypatch):
+    import sys
+    from notx import safety
+
+    monkeypatch.setattr(safety, "is_stopped", lambda: False)
+    result = safety.run_managed_process(
+        [sys.executable, "-c", "print('x' * 1000)"],
+        timeout=5,
+        capture_output=True,
+        max_output_bytes=32,
+    )
+    assert result["exit_code"] == 0
+    assert result["truncated"] is True
+    assert len(result["output"].encode("utf-8")) == 32
+
+
+def test_managed_process_honors_emergency_stop(monkeypatch):
+    import sys
+    from notx import safety
+
+    checks = {"count": 0}
+
+    def stop_after_start():
+        checks["count"] += 1
+        return checks["count"] >= 2
+
+    monkeypatch.setattr(safety, "is_stopped", stop_after_start)
+    result = safety.run_managed_process(
+        [sys.executable, "-c", "import time; time.sleep(10)"],
+        timeout=15,
+    )
+    assert result["stopped"] is True
+    assert result["exit_code"] == 130
+
+
+
+def test_custom_setup_collects_and_persists_explicit_tool_grants(tmp_path, monkeypatch):
+    from notx import cli
+    from notx.config import load_config
+    monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(cli, "CONFIG_FILE", tmp_path / "config.json")
+    answers = iter(["custom", "read_text_file, terminal", "n"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(answers))
+    assert cli._setup() == 0
+    config = load_config()
+    assert config["access"]["mode"] == "custom"
+    assert config["access"]["allowed_tools"] == ["read_text_file", "terminal"]
+
+
+def test_soul_cli_edit_saves_local_override(tmp_path, monkeypatch):
+    from notx import cli, soul
+    monkeypatch.setattr(soul, "CONFIG_DIR", tmp_path)
+    answers = iter(["Identity guidance", "Stay concise", ".", "y"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(answers))
+    assert cli.main(["soul", "edit"]) == 0
+    assert (tmp_path / "SOUL.md").read_text(encoding="utf-8") == "Identity guidance\nStay concise\n"
+
+
+def test_provider_verification_uses_saved_configuration(monkeypatch):
+    from notx import providers
+
+    captured = {}
+
+    def fake_completion(config, messages, timeout):
+        captured["config"] = config
+        captured["messages"] = messages
+        captured["timeout"] = timeout
+        return "NotX provider connection verified."
+
+    monkeypatch.setattr(providers, "chat_completion", fake_completion)
+    config = {"provider": {"name": "openai", "model": "test-model"}}
+    result = providers.verify_provider(config)
+    assert result["status"] == "verified"
+    assert result["provider"] == "openai"
+    assert captured["config"] == config
+    assert captured["timeout"] == 20
+    assert captured["messages"][0]["role"] == "user"
+
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="Windows process-tree termination only")
+def test_windows_managed_stop_terminates_descendant_process(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    import sys
+    from notx import safety
+
+    marker = tmp_path / "child.pid"
+    import csv
+    child_code = (
+        "import os,pathlib,sys,time; p=pathlib.Path(sys.argv[1]); tmp=p.with_suffix('.tmp'); "
+        "tmp.write_text(str(os.getpid())); tmp.replace(p); time.sleep(30)"
+    )
+    parent_code = (
+        "import subprocess,sys,time; subprocess.Popen([sys.executable, '-c', *sys.argv[1:]]); "
+        "time.sleep(30)"
+    )
+
+    def stopped():
+        return marker.exists()
+
+    monkeypatch.setattr(safety, "is_stopped", stopped)
+    result = safety.run_managed_process(
+        [sys.executable, "-c", parent_code, child_code, str(marker)],
+        timeout=15,
+    )
+    assert result["stopped"] is True
+    child_pid = marker.read_text(encoding="utf-8")
+    listing = subprocess.run(
+        ["tasklist", "/FI", f"PID eq {int(child_pid)}", "/FO", "CSV", "/NH"],
+        capture_output=True, text=True, check=True,
+    )
+    assert all(row[1] != child_pid for row in csv.reader(listing.stdout.splitlines()) if len(row) >= 2)
+
+
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX process-group behavior only")
+def test_managed_stop_kills_descendant_that_ignores_sigterm(tmp_path, monkeypatch):
+    import os
+    import sys
+    import time
+    from notx import safety
+
+    pid_file = tmp_path / "child.pid"
+    child_code = (
+        "import os,pathlib,signal,sys,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        "pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)"
+    )
+    parent_code = (
+        "import subprocess,sys,time; subprocess.Popen([sys.executable, '-c', *sys.argv[1:]]); "
+        "time.sleep(30)"
+    )
+    monkeypatch.setattr(safety, "is_stopped", lambda: pid_file.exists())
+    result = safety.run_managed_process(
+        [sys.executable, "-c", parent_code, child_code, str(pid_file)],
+        timeout=15,
+    )
+    assert result["stopped"] is True
+    assert result["exit_code"] == 130
+    child_pid = int(pid_file.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        try:
+            os.kill(child_pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail("Descendant process survived emergency STOP")
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX process-group behavior only")
+@pytest.mark.parametrize("interrupt, expected", [("stop", 130), ("timeout", 124)])
+def test_terminal_stop_kills_descendant_that_ignores_sigterm(tmp_path, monkeypatch, interrupt, expected):
+    import os
+    import sys
+    import time
+    from notx import terminal
+
+    pid_file = tmp_path / "terminal-child.pid"
+    child_code = (
+        "import os,pathlib,signal,sys,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        "pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)"
+    )
+    parent_code = (
+        "import subprocess,sys,time; subprocess.Popen([sys.executable, '-c', *sys.argv[1:]]); "
+        "time.sleep(30)"
+    )
+    monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(terminal, "is_stopped", lambda: interrupt == "stop" and pid_file.exists())
+    monkeypatch.setattr(terminal, "require_running", lambda: None)
+    assert terminal.run_command(
+        [sys.executable, "-c", parent_code, child_code, str(pid_file)],
+        confirmed=True,
+        timeout=15 if interrupt == "stop" else 1.5,
+    ) == expected
+    child_pid = int(pid_file.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        try:
+            os.kill(child_pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail("Terminal descendant survived emergency STOP")
+
+
+def test_dependency_installer_propagates_emergency_stop(monkeypatch):
+    from notx import environment
+
+    monkeypatch.setattr(environment, "require_running", lambda: None)
+    monkeypatch.setattr(environment, "detect_environment", lambda: {
+        "package_manager": "termux",
+        "available": {"git": False},
+    })
+    monkeypatch.setattr(environment, "request_approval", lambda *args, **kwargs: True)
+    monkeypatch.setattr(environment, "load_config", lambda: {})
+    monkeypatch.setattr(environment, "run_managed_process", lambda *args, **kwargs: {
+        "stopped": True, "timed_out": False, "exit_code": 130,
+    })
+    with pytest.raises(RuntimeError, match="emergency STOP"):
+        environment.install_dependency("git")
+
+
+def test_github_skill_download_propagates_emergency_stop(monkeypatch):
+    from notx import skills
+
+    monkeypatch.setattr(skills, "require_running", lambda: None)
+    monkeypatch.setattr(skills, "run_managed_process", lambda *args, **kwargs: {
+        "stopped": True, "timed_out": False, "exit_code": 130,
+    })
+    with pytest.raises(RuntimeError, match="emergency STOP"):
+        skills.install_github_skill(
+            "https://github.com/example/example-skill",
+            approved=True,
+        )
+
+
+def test_adb_runner_propagates_emergency_stop(monkeypatch):
+    from notx import mobile
+
+    monkeypatch.setattr(mobile, "require_running", lambda: None)
+    monkeypatch.setattr(mobile, "run_managed_process", lambda *args, **kwargs: {
+        "stopped": True, "timed_out": False, "exit_code": 130,
+    })
+    with pytest.raises(RuntimeError, match="emergency STOP"):
+        mobile._run(["adb", "devices"])
+
+
+def test_chat_response_is_not_returned_if_stop_activates_during_provider_call(monkeypatch):
+    from notx import agent
+
+    called = []
+
+    def reply(*args, **kwargs):
+        called.append(True)
+        return "provider reply"
+
+    def require_running():
+        if called:
+            raise RuntimeError("NotX is stopped")
+
+    monkeypatch.setattr(agent, "require_running", require_running)
+    monkeypatch.setattr(agent, "load_config", lambda: {"memory": {"enabled": False}})
+    monkeypatch.setattr(agent, "list_notes", lambda limit: [])
+    monkeypatch.setattr(agent, "read_soul", lambda: "")
+    monkeypatch.setattr(agent, "chat_completion", reply)
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        agent.respond("hello")
+    assert called == [True]
+
+
+def test_objective_text_only_response_is_not_success_after_stop(monkeypatch):
+    from notx import agent, tool_runtime
+
+    called = []
+
+    def reply(*args, **kwargs):
+        called.append(True)
+        return "provider reply"
+
+    def require_running():
+        if called:
+            raise RuntimeError("NotX is stopped")
+
+    monkeypatch.setattr(agent, "require_running", require_running)
+    monkeypatch.setattr(agent, "load_config", lambda: {"memory": {"enabled": False}, "access": {"mode": "standard"}})
+    monkeypatch.setattr(agent, "list_notes", lambda limit: [])
+    monkeypatch.setattr(agent, "read_soul", lambda: "")
+    monkeypatch.setattr(tool_runtime, "available_tools", lambda config: [])
+    monkeypatch.setattr(agent, "chat_completion", reply)
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        agent.run_objective("hello")
+    assert called == [True]
+
+
+def test_objective_tool_turn_is_not_accepted_after_stop(monkeypatch):
+    from notx import agent, providers, tool_runtime
+
+    called = []
+
+    def reply(*args, **kwargs):
+        called.append(True)
+        return {"content": "completed", "tool_calls": []}
+
+    def require_running():
+        if called:
+            raise RuntimeError("NotX is stopped")
+
+    monkeypatch.setattr(agent, "require_running", require_running)
+    monkeypatch.setattr(agent, "load_config", lambda: {"memory": {"enabled": False}, "access": {"mode": "full"}})
+    monkeypatch.setattr(agent, "list_notes", lambda limit: [])
+    monkeypatch.setattr(agent, "read_soul", lambda: "")
+    monkeypatch.setattr(tool_runtime, "available_tools", lambda config: [{"type": "function", "function": {"name": "read_text_file"}}])
+    monkeypatch.setattr(providers, "chat_completion_turn", reply)
+
+    with pytest.raises(RuntimeError, match="stopped"):
+        agent.run_objective("hello")
+    assert called == [True]
+
+
+def test_windows_tree_kill_failure_falls_back_to_direct_child(monkeypatch):
+    from notx import safety
+
+    class ManagedProcess:
+        pid = 12345
+
+        def __init__(self):
+            self.terminated = False
+
+        def poll(self):
+            return None
+
+        def terminate(self):
+            self.terminated = True
+
+        def wait(self, timeout=None):
+            return 0
+
+    def failed_taskkill(command, **kwargs):
+        assert command == ["taskkill", "/PID", "12345", "/T", "/F"]
+        assert kwargs["check"] and kwargs["timeout"] == 3
+        raise safety.subprocess.CalledProcessError(1, command)
+
+    process = ManagedProcess()
+    monkeypatch.setattr(safety.os, "name", "nt")
+    monkeypatch.setattr(safety.subprocess, "run", failed_taskkill)
+    safety._terminate_process_tree(process)
+    assert process.terminated is True
+
+
+def test_gateway_rejects_request_when_emergency_stop_is_active(monkeypatch, tmp_path):
+    from notx import gateway, safety
+
+    handler = gateway.Handler.__new__(gateway.Handler)
+    handler.path = "/v1/chat/completions"
+    handler.headers = {
+        "Authorization": "Bearer test-token",
+        "Content-Length": "44",
+    }
+    responses = []
+    handler.send_json = lambda status, payload: responses.append((status, payload))
+    monkeypatch.setattr(gateway, "load_config", lambda: {
+        "gateway": {"api_token": "test-token"},
+    })
+    marker = tmp_path / "STOP"
+    marker.touch()
+    monkeypatch.setattr(safety, "STOP_FILE", marker)
+    monkeypatch.setattr(
+        gateway,
+        "run_objective",
+        lambda *args, **kwargs: pytest.fail("Gateway executed an objective while stopped"),
+    )
+
+    handler.do_POST()
+    assert responses == [(503, {"error": "NotX is stopped"})]

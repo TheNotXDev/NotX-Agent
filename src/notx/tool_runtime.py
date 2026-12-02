@@ -6,9 +6,14 @@ import os
 from pathlib import Path
 from typing import Any
 
+from .access import ToolDenied
 from .approvals import request_approval
 from .config import load_config
-from .safety import require_running
+from .safety import supervised, EmergencyStop, require_running
+
+
+class DeniedToolResult(str):
+    """A caller can display the result, but an objective must stop here."""
 
 
 def mobile_result(value: str) -> str:
@@ -118,6 +123,21 @@ TOOL_SCHEMAS = [
     },
 ]
 
+# Register provider-facing schemas once. All access profiles filter this registry.
+# Execution remains explicitly dispatched in execute_tool(); this is not a
+# handler-driven registry. Approval checks remain in the individual handlers.
+from .tools import get_tool, list_schemas, register_schema
+
+for _schema in TOOL_SCHEMAS:
+    _name = _schema["function"]["name"]
+    register_schema(
+        _schema,
+        requires_confirmation=_name in {
+            "run_terminal_command", "write_text_file", "install_dependency",
+            "install_github_skill", "android_tap",
+        },
+    )
+
 
 def workspace_root(config: dict | None = None) -> Path:
     config = config or load_config()
@@ -158,24 +178,31 @@ def available_tools(config: dict | None = None) -> list[dict]:
     mode = config.get("access", {}).get("mode", "standard")
     allowed = config.get("access", {}).get("allowed_tools", [])
     if mode == "full":
-        return TOOL_SCHEMAS[:]
+        return list_schemas()
     if mode == "custom":
         names = set(allowed) if isinstance(allowed, list) and all(isinstance(item, str) for item in allowed) else set()
         return [
-            schema for schema in TOOL_SCHEMAS
+            schema for schema in list_schemas()
             if (("terminal" if schema["function"]["name"] == "run_terminal_command" else "mobile" if schema["function"]["name"] in ("list_android_devices", "android_device_info", "android_tap") else schema["function"]["name"]) in names)
         ]
     # Standard is intentionally read-only; inspection never changes the host.
-    return [schema for schema in TOOL_SCHEMAS if schema["function"]["name"] in ("list_directory", "read_text_file", "inspect_environment", "list_installed_skills")]
+    read_only = {"list_directory", "read_text_file", "inspect_environment", "list_installed_skills"}
+    return [schema for schema in list_schemas() if schema["function"]["name"] in read_only]
 
 
+def _require_current_grant(name: str) -> None:
+    if name not in {item["function"]["name"] for item in available_tools(load_config())}:
+        raise ToolDenied("Tool permission was revoked.")
+
+
+@supervised
 def execute_tool(name: str, arguments: dict[str, Any]) -> str:
     require_running()
     if not isinstance(arguments, dict):
         raise ValueError("Tool arguments must be a JSON object.")
     config = load_config()
-    if name not in {item["function"]["name"] for item in available_tools(config)}:
-        raise PermissionError(f"Tool is not enabled by the current access profile: {name}")
+    if get_tool(name) is None or name not in {item["function"]["name"] for item in available_tools(config)}:
+        raise ToolDenied(f"Tool is not enabled by the current access profile: {name}")
     if name == "list_directory":
         if set(arguments) - {"path"}:
             raise ValueError("Unexpected list_directory argument.")
@@ -206,10 +233,14 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
             "high",
             config=config,
         ):
-            return json.dumps({"cancelled": True, "reason": "High-risk approval not granted."})
+            return DeniedToolResult(json.dumps({"cancelled": True, "reason": "High-risk approval not granted."}))
         require_running()
         from .terminal import run_command_capture
         result = run_command_capture(arguments["command"], confirmed=True, cwd=workspace_root(config))
+        if result["stopped"]:
+            raise EmergencyStop("Terminal command interrupted by emergency STOP.")
+        if result["timed_out"]:
+            raise RuntimeError("Terminal command timed out.")
         return json.dumps(result, ensure_ascii=False)
     if name == "write_text_file":
         if set(arguments) != {"path", "content"} or not isinstance(arguments["content"], str):
@@ -222,8 +253,11 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
             "medium",
             config=config,
         ):
-            return json.dumps({"cancelled": True, "reason": "Approval not granted."})
+            return DeniedToolResult(json.dumps({"cancelled": True, "reason": "Approval not granted."}))
         require_running()
+        _require_current_grant(name)
+        if _workspace_path(arguments["path"], must_exist=False) != path:
+            raise ToolDenied("Workspace path changed during approval.")
         # O_EXCL prevents a race from overwriting a file created after the path check.
         try:
             descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -251,7 +285,9 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
         if set(arguments) != {"tool"}:
             raise ValueError("install_dependency requires only the tool argument.")
         from .environment import install_dependency
-        return json.dumps(install_dependency(arguments["tool"]), ensure_ascii=False)
+        outcome = install_dependency(arguments["tool"], check_grant=lambda: _require_current_grant(name))
+        text = json.dumps(outcome, ensure_ascii=False)
+        return DeniedToolResult(text) if outcome.get("cancelled") else text
     if name == "list_installed_skills":
         if arguments:
             raise ValueError("list_installed_skills takes no arguments.")
@@ -272,9 +308,13 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
         if set(arguments) - {"repository_url", "subdirectory"} or not isinstance(arguments.get("repository_url"), str) or not isinstance(arguments.get("subdirectory", ""), str):
             raise ValueError("install_github_skill requires a repository_url and optional subdirectory.")
         if not request_approval("Download and install SKILL.md from " + arguments["repository_url"] + " (repository code is not executed)", "medium", config=config):
-            return json.dumps({"cancelled": True, "reason": "Approval not granted."})
+            return DeniedToolResult(json.dumps({"cancelled": True, "reason": "Approval not granted."}))
+        _require_current_grant(name)
         from .skills import install_github_skill
-        target = install_github_skill(arguments["repository_url"], subdirectory=arguments.get("subdirectory", ""), approved=True)
+        target = install_github_skill(
+            arguments["repository_url"], subdirectory=arguments.get("subdirectory", ""),
+            approved=True, check_grant=lambda: _require_current_grant(name),
+        )
         return json.dumps({"installed": str(target)}, ensure_ascii=False)
     if name == "list_android_devices":
         if arguments:
@@ -290,6 +330,8 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
         if set(arguments) != {"serial", "x", "y"} or not isinstance(arguments["serial"], str):
             raise ValueError("android_tap requires serial, x, and y.")
         from .mobile import tap
-        return mobile_result(tap(arguments["serial"], arguments["x"], arguments["y"]))
+        outcome = tap(arguments["serial"], arguments["x"], arguments["y"])
+        text = mobile_result(outcome)
+        return DeniedToolResult(text) if outcome == "Cancelled." else text
 
     raise ValueError(f"Unknown tool: {name}")

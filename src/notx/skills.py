@@ -7,13 +7,13 @@ from __future__ import annotations
 
 import re
 import shutil
-import subprocess
 import tempfile
 from urllib.parse import urlsplit
 from pathlib import Path
+from typing import Callable
 
 from .config import CONFIG_DIR
-from .safety import require_running
+from .safety import supervised, EmergencyStop, require_running, run_managed_process
 
 SKILLS_DIR = CONFIG_DIR / "skills"
 MAX_SKILL_FILE_BYTES = 256_000
@@ -97,11 +97,13 @@ def remove_skill(name: str, *, approved: bool = False) -> None:
 
 
 
+@supervised
 def install_github_skill(
     repository_url: str,
     *,
     subdirectory: str = "",
     approved: bool = False,
+    check_grant: Callable[[], None] | None = None,
 ) -> Path:
     """Clone a public GitHub repository without running its code; copy one SKILL.md."""
     if not approved:
@@ -128,23 +130,19 @@ def install_github_skill(
             raise ValueError("Skill subdirectory must be a safe repository-relative path.")
     with tempfile.TemporaryDirectory(prefix="notx-skill-") as temporary:
         checkout = Path(temporary) / parts[1].removesuffix(".git")
-        try:
-            result = subprocess.run(
-                [
+        result = run_managed_process(
+            [
                 "git", "-c", "credential.helper=", "clone",
                 "--depth", "1", "--no-tags", "--filter=blob:none",
                 "--no-recurse-submodules", repository_url.strip(), str(checkout),
-                ],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                timeout=120,
-                check=False,
-            )
-        except subprocess.TimeoutExpired:
-            raise RuntimeError("GitHub skill download timed out after 120 seconds.") from None
-        if result.returncode:
+            ],
+            timeout=120,
+        )
+        if result["stopped"]:
+            raise EmergencyStop("GitHub skill download was terminated by the NotX emergency STOP.")
+        if result["timed_out"]:
+            raise RuntimeError("GitHub skill download timed out after 120 seconds.")
+        if result["exit_code"]:
             raise RuntimeError("GitHub skill download failed. Check the repository URL and network connection.")
         require_running()
         source = checkout / subdirectory if subdirectory else checkout
@@ -152,10 +150,14 @@ def install_github_skill(
         try:
             resolved_source.relative_to(checkout.resolve())
         except ValueError:
-            raise ValueError("Skill subdirectory cannot escape the cloned repository.") from None
+            raise ValueError("Skill subdirectory cannot escape the cloned repository; symbolic links are not allowed.") from None
         cursor = checkout
         for part in Path(subdirectory).parts:
             cursor = cursor / part
             if cursor.is_symlink():
                 raise ValueError("Skill subdirectory cannot contain symbolic links.")
-        return install_local_skill(resolved_source, approved=True)
+        if check_grant is not None:
+            check_grant()
+        installed = install_local_skill(resolved_source, approved=True)
+        require_running()
+        return installed

@@ -40,6 +40,14 @@ To use a different local endpoint:
 notx model --provider local --name MODEL_NAME --base-url http://127.0.0.1:PORT/v1
 ```
 
-For hosted providers, the CLI prompts for the API key using hidden input. Do not paste keys into public issue reports, source files, screenshots, or shell history.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b5508e8c9c55cbe7050cdc430411676a67c297eaf956ea8f6d2f92db51bcd8e7 -->
+
+For hosted providers, enter the credential at the hidden prompt in a private terminal. Do not put it in argv, history or a transcript. Configuration saves the selected settings before optional verification; a failed verification does not restore the previous settings.
+
+Use `notx model --provider PROVIDER --name MODEL --verify` (add `--base-url` for a custom endpoint). The command sends a small text request with a 20-second deadline. `notx model --verify` repeats it using saved settings. A success confirms a response to the requested identifier; it cannot establish which physical model a proxy used. Objectives use a 90-second default per provider turn. STOP closes the local pending request; remote processing may continue. See [acceptance checks](ACCEPTANCE.md) for live tool and interruption checks.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Provider model names and endpoint requirements can change. Use the exact model identifier and API endpoint supplied by your provider. A ChatGPT subscription is separate from API billing.

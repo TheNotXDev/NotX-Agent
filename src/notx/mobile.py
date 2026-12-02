@@ -3,12 +3,11 @@ from __future__ import annotations
 
 import re
 import shutil
-import subprocess
 
-from .access import tool_is_allowed
+from .access import ToolDenied, tool_is_allowed
 from .approvals import request_approval
 from .config import load_config
-from .safety import require_running
+from .safety import supervised, EmergencyStop, require_running, run_managed_process
 
 SERIAL_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 SAFE_TEXT_RE = re.compile(r"^[A-Za-z0-9._@+ -]{1,200}$")
@@ -31,31 +30,35 @@ def _authorized() -> dict:
     require_running()
     config = load_config()
     if not tool_is_allowed(config, "mobile"):
-        raise PermissionError("Mobile control is disabled. Enable Full System or grant the mobile tool in Custom access.")
+        raise ToolDenied("Mobile control is disabled. Enable Full System or grant the mobile tool in Custom access.")
     return config
 
 
 def list_devices() -> list[dict[str, str]]:
     _authorized()
     try:
-        result = subprocess.run(
-            [_adb_path(), "devices"],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, timeout=15, check=False,
-        )
-    except subprocess.TimeoutExpired:
-        raise RuntimeError("ADB device discovery timed out.") from None
+        result = run_managed_process([_adb_path(), "devices"], timeout=15, capture_output=True, max_output_bytes=20_000)
     except OSError:
         raise RuntimeError("ADB could not be started. Check the installation and PATH.") from None
-    if result.returncode:
+    if result["stopped"]:
+        raise EmergencyStop("ADB device discovery was terminated by the NotX emergency STOP.")
+    if result["timed_out"]:
+        raise RuntimeError("ADB device discovery timed out.")
+    if result["exit_code"]:
         raise RuntimeError("ADB could not list devices.")
+    if result["truncated"]:
+        raise RuntimeError("ADB device list was truncated; discovery is incomplete.")
+    lines = [line.strip() for line in result["output"].splitlines()]
+    try:
+        start = lines.index("List of devices attached") + 1
+    except ValueError:
+        raise RuntimeError("ADB did not return a device table.") from None
     devices = []
-    for line in result.stdout.splitlines()[1:]:
+    for line in lines[start:]:
         parts = line.strip().split()
-        if len(parts) >= 2:
+        if len(parts) >= 2 and SERIAL_RE.fullmatch(parts[0]) and not line.startswith("adb:"):
             devices.append({"serial": parts[0], "state": parts[1]})
     return devices
-
 
 def _device(serial: str) -> str:
     if not isinstance(serial, str) or not SERIAL_RE.fullmatch(serial):
@@ -70,19 +73,18 @@ def _device(serial: str) -> str:
 def _run(command: list[str], timeout: int = 20) -> str:
     require_running()
     try:
-        result = subprocess.run(
-            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, text=True, timeout=timeout, check=False,
-        )
-    except subprocess.TimeoutExpired:
-        raise RuntimeError("ADB command timed out.") from None
+        result = run_managed_process(command, timeout=timeout, capture_output=True, max_output_bytes=20_000)
     except OSError:
         raise RuntimeError("ADB could not be started. Check the installation and PATH.") from None
-    if result.returncode:
+    if result["stopped"]:
+        raise EmergencyStop("ADB command was terminated by the NotX emergency STOP.")
+    if result["timed_out"]:
+        raise RuntimeError("ADB command timed out.")
+    if result["exit_code"]:
         raise RuntimeError("ADB command failed. Check device connection and Android debugging permissions.")
-    return result.stdout[:20_000]
+    return result["output"]
 
-
+@supervised
 def device_info(serial: str) -> dict[str, str]:
     _authorized()
     serial = _device(serial)
@@ -99,6 +101,7 @@ def device_info(serial: str) -> dict[str, str]:
     }
 
 
+@supervised
 def tap(serial: str, x: int, y: int) -> str:
     config = _authorized()
     serial = _device(serial)
@@ -106,11 +109,12 @@ def tap(serial: str, x: int, y: int) -> str:
         raise ValueError("Tap coordinates must be integers between 0 and 20000.")
     if not request_approval(f"Tap Android device {serial} at screen coordinates ({x}, {y})", "high", config=config):
         return "Cancelled."
-    require_running()
+    _authorized()
     _run([_adb_path(), "-s", serial, "shell", "input", "tap", str(x), str(y)])
     return f"Tap sent to {serial} at ({x}, {y})."
 
 
+@supervised
 def type_text(serial: str, text: str) -> str:
     config = _authorized()
     serial = _device(serial)
@@ -119,11 +123,12 @@ def type_text(serial: str, text: str) -> str:
     encoded = text.replace(" ", "%s")
     if not request_approval(f"Type text on Android device {serial}: {text}", "high", config=config):
         return "Cancelled."
-    require_running()
+    _authorized()
     _run([_adb_path(), "-s", serial, "shell", "input", "text", encoded])
     return f"Text input sent to {serial}."
 
 
+@supervised
 def press_key(serial: str, key: str) -> str:
     config = _authorized()
     serial = _device(serial)
@@ -132,6 +137,6 @@ def press_key(serial: str, key: str) -> str:
         raise ValueError("Unsupported key. Choose: " + ", ".join(sorted(KEY_EVENTS)))
     if not request_approval(f"Send Android key event {normalized} to device {serial}", "high", config=config):
         return "Cancelled."
-    require_running()
+    _authorized()
     _run([_adb_path(), "-s", serial, "shell", "input", "keyevent", KEY_EVENTS[normalized]])
     return f"Key event {normalized} sent to {serial}."

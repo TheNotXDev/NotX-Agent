@@ -1,5 +1,7 @@
-"""Regression tests for objective-loop environment, skill, and mobile tools."""
+"""Regression tests for objective-loop environment, skill, mobile, and recovery tools."""
 import json
+
+import pytest
 
 
 def _tool_names(config):
@@ -77,3 +79,79 @@ def test_dependency_install_tool_requires_access_permission(monkeypatch):
 def test_mobile_tool_names_are_not_exposed_without_mobile_permission():
     names = _tool_names({"access": {"mode": "custom", "allowed_tools": ["terminal"]}})
     assert not ({"list_android_devices", "android_device_info", "android_tap"} & names)
+
+
+def test_objective_loop_returns_unexpected_tool_errors_to_the_model(monkeypatch):
+    from notx import agent, providers, tool_runtime
+
+    monkeypatch.setattr(agent, "require_running", lambda: None)
+    monkeypatch.setattr(agent, "load_config", lambda: {"memory": {"enabled": False}, "access": {"mode": "standard"}})
+    monkeypatch.setattr(agent, "list_notes", lambda limit=12: [])
+    monkeypatch.setattr(agent, "read_soul", lambda: "")
+    monkeypatch.setattr(tool_runtime, "available_tools", lambda config: [{"type": "function", "function": {"name": "test_tool"}}])
+    monkeypatch.setattr(tool_runtime, "execute_tool", lambda name, arguments: (_ for _ in ()).throw(TypeError("bad tool arguments")))
+
+    observed = []
+    turns = iter([
+        {"content": "", "tool_calls": [{"id": "call-1", "name": "test_tool", "arguments": {}}]},
+        {"content": "The tool failed; no action was completed.", "tool_calls": []},
+    ])
+
+    def fake_turn(config, messages, tools):
+        observed.append(list(messages))
+        return next(turns)
+
+    monkeypatch.setattr(providers, "chat_completion_turn", fake_turn)
+    answer = agent.run_objective("Inspect this safely.")
+    assert answer == "The tool failed; no action was completed."
+    tool_messages = [item for item in observed[-1] if item.get("role") == "tool"]
+    assert tool_messages
+    assert "TypeError: bad tool arguments" in tool_messages[-1]["content"]
+    assert "break the work into" in observed[0][0]["content"]
+
+
+
+def test_audit_log_is_structured_and_does_not_record_unapproved_fields(tmp_path, monkeypatch):
+    from notx import audit
+
+    monkeypatch.setattr(audit, "LOG_DIR", tmp_path / "logs")
+    monkeypatch.setattr(audit, "LOG_FILE", tmp_path / "logs" / "events.jsonl")
+    audit.log_event(
+        "tool.failed",
+        component="tool_runtime",
+        tool_name="read_text_file",
+        status="error",
+        error_type="PermissionError",
+        prompt="private user prompt",
+        token="secret-token",
+        command="private command",
+    )
+    record = json.loads(audit.LOG_FILE.read_text(encoding="utf-8"))
+    assert record["event"] == "tool.failed"
+    assert record["tool_name"] == "read_text_file"
+    assert "prompt" not in record
+    assert "token" not in record
+    assert "command" not in record
+    assert "secret-token" not in audit.LOG_FILE.read_text(encoding="utf-8")
+
+
+def test_objective_failure_is_recorded_without_request_content(monkeypatch):
+    from notx import agent
+
+    events = []
+
+    def fail_objective(text, history=None):
+        raise RuntimeError("private request text")
+
+    monkeypatch.setattr(agent, "_run_objective", fail_objective)
+    monkeypatch.setattr("notx.audit.log_event", lambda event, **fields: events.append((event, fields)))
+    with pytest.raises(RuntimeError, match="private request text"):
+        agent.run_objective("private request text")
+
+    assert len(events) == 1
+    event, fields = events[0]
+    assert event == "objective.failed"
+    assert fields["component"] == "agent"
+    assert fields["status"] == "error"
+    assert fields["error_type"] == "RuntimeError"
+    assert "private request text" not in repr(events[0])
