@@ -19,13 +19,15 @@ def soul_path() -> Path:
 
 
 def read_soul() -> str:
-    path = soul_path()
     try:
-        content = path.read_text(encoding="utf-8")
+        with soul_path().open(encoding="utf-8") as stream:
+            content = stream.read(MAX_SOUL_CHARS + 1)
     except FileNotFoundError:
         return ""
-    except OSError as exc:
-        raise RuntimeError(f"Cannot read SOUL file: {exc}") from None
+    except UnicodeError:
+        raise RuntimeError("SOUL.md must contain valid UTF-8.") from None
+    except OSError:
+        raise RuntimeError("Cannot read SOUL.md.") from None
     if len(content) > MAX_SOUL_CHARS:
         raise RuntimeError(f"SOUL.md exceeds the {MAX_SOUL_CHARS:,}-character limit.")
     return content.strip()
@@ -40,5 +42,6 @@ def write_local_soul(content: str) -> Path:
     from .storage import atomic_write_text
     target = CONFIG_DIR / "SOUL.md"
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(target, content.rstrip() + "\n")
+    normalized = content.rstrip()
+    atomic_write_text(target, normalized + ("\n" if len(normalized) < MAX_SOUL_CHARS else ""))
     return target

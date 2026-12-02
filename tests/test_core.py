@@ -189,7 +189,7 @@ def test_provider_redirect_is_rejected_and_body_is_hidden(monkeypatch):
 
     monkeypatch.setattr(providers.urllib.request, "build_opener", lambda *args: FakeOpener())
     with pytest.raises(RuntimeError, match="redirected") as exc:
-        providers._post_json(
+        providers._send_http(
             "https://provider.example/v1/chat/completions",
             {"model": "test"},
             {"Authorization": "Bearer secret"},
@@ -341,7 +341,7 @@ def test_provider_response_size_is_bounded(monkeypatch):
 
     monkeypatch.setattr(providers.urllib.request, "build_opener", lambda *args: FakeOpener())
     with pytest.raises(RuntimeError, match="2 MB"):
-        providers._post_json("https://example.com/v1", {}, {}, 5)
+        providers._send_http("https://example.com/v1", {}, {}, 5)
 
 
 def test_terminal_runner_rejects_malformed_allowlist(monkeypatch):
@@ -567,6 +567,7 @@ def test_terminal_rejects_non_finite_or_invalid_timeouts(monkeypatch):
     from notx import terminal
 
     monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(terminal, "require_running", lambda: None)
     command = [sys.executable, "-c", "print('ok')"]
     for timeout in (float("nan"), float("inf"), float("-inf"), True, "5", 0, -1):
         with pytest.raises(ValueError, match="timeout"):
@@ -580,6 +581,7 @@ def test_terminal_capture_requires_positive_integer_output_limit(monkeypatch):
     from notx import terminal
 
     monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(terminal, "require_running", lambda: None)
     command = [sys.executable, "-c", "print('ok')"]
     for limit in (0, -1, True, 1.5, "100"):
         with pytest.raises(ValueError, match="output limit"):
@@ -720,6 +722,7 @@ def test_provider_verification_uses_saved_configuration(monkeypatch):
     result = providers.verify_provider(config)
     assert result["status"] == "verified"
     assert result["provider"] == "openai"
+    assert captured["config"] == config
     assert captured["timeout"] == 20
     assert captured["messages"][0]["role"] == "user"
 
@@ -733,11 +736,13 @@ def test_windows_managed_stop_terminates_descendant_process(tmp_path, monkeypatc
     from notx import safety
 
     marker = tmp_path / "child.pid"
-    child_code = "import time; time.sleep(30)"
+    import csv
+    child_code = (
+        "import os,pathlib,sys,time; p=pathlib.Path(sys.argv[1]); tmp=p.with_suffix('.tmp'); "
+        "tmp.write_text(str(os.getpid())); tmp.replace(p); time.sleep(30)"
+    )
     parent_code = (
-        "import subprocess,sys,time; "
-        "child=subprocess.Popen([sys.executable, '-c', sys.argv[1]]); "
-        "open(sys.argv[2], 'w').write(str(child.pid)); "
+        "import subprocess,sys,time; subprocess.Popen([sys.executable, '-c', *sys.argv[1:]]); "
         "time.sleep(30)"
     )
 
@@ -752,10 +757,10 @@ def test_windows_managed_stop_terminates_descendant_process(tmp_path, monkeypatc
     assert result["stopped"] is True
     child_pid = marker.read_text(encoding="utf-8")
     listing = subprocess.run(
-        ["tasklist", "/FI", f"PID eq {child_pid}"],
-        capture_output=True, text=True, check=False,
+        ["tasklist", "/FI", f"PID eq {int(child_pid)}", "/FO", "CSV", "/NH"],
+        capture_output=True, text=True, check=True,
     )
-    assert child_pid not in listing.stdout
+    assert all(row[1] != child_pid for row in csv.reader(listing.stdout.splitlines()) if len(row) >= 2)
 
 
 
@@ -768,11 +773,13 @@ def test_managed_stop_kills_descendant_that_ignores_sigterm(tmp_path, monkeypatc
     from notx import safety
 
     pid_file = tmp_path / "child.pid"
-    child_code = "import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)"
+    child_code = (
+        "import os,pathlib,signal,sys,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        "pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)"
+    )
     parent_code = (
-        "import subprocess,sys,time; "
-        "child=subprocess.Popen([sys.executable, '-c', sys.argv[1]]); "
-        "open(sys.argv[2], 'w').write(str(child.pid)); time.sleep(30)"
+        "import subprocess,sys,time; subprocess.Popen([sys.executable, '-c', *sys.argv[1:]]); "
+        "time.sleep(30)"
     )
     monkeypatch.setattr(safety, "is_stopped", lambda: pid_file.exists())
     result = safety.run_managed_process(
@@ -794,27 +801,30 @@ def test_managed_stop_kills_descendant_that_ignores_sigterm(tmp_path, monkeypatc
 
 
 @pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX process-group behavior only")
-def test_terminal_stop_kills_descendant_that_ignores_sigterm(tmp_path, monkeypatch):
+@pytest.mark.parametrize("interrupt, expected", [("stop", 130), ("timeout", 124)])
+def test_terminal_stop_kills_descendant_that_ignores_sigterm(tmp_path, monkeypatch, interrupt, expected):
     import os
     import sys
     import time
     from notx import terminal
 
     pid_file = tmp_path / "terminal-child.pid"
-    child_code = "import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)"
+    child_code = (
+        "import os,pathlib,signal,sys,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        "pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)"
+    )
     parent_code = (
-        "import subprocess,sys,time; "
-        "child=subprocess.Popen([sys.executable, '-c', sys.argv[1]]); "
-        "open(sys.argv[2], 'w').write(str(child.pid)); time.sleep(30)"
+        "import subprocess,sys,time; subprocess.Popen([sys.executable, '-c', *sys.argv[1:]]); "
+        "time.sleep(30)"
     )
     monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
-    monkeypatch.setattr(terminal, "is_stopped", lambda: pid_file.exists())
+    monkeypatch.setattr(terminal, "is_stopped", lambda: interrupt == "stop" and pid_file.exists())
     monkeypatch.setattr(terminal, "require_running", lambda: None)
     assert terminal.run_command(
         [sys.executable, "-c", parent_code, child_code, str(pid_file)],
         confirmed=True,
-        timeout=15,
-    ) == 130
+        timeout=15 if interrupt == "stop" else 1.5,
+    ) == expected
     child_pid = int(pid_file.read_text(encoding="utf-8"))
     deadline = time.monotonic() + 3
     while time.monotonic() < deadline:
@@ -872,31 +882,38 @@ def test_adb_runner_propagates_emergency_stop(monkeypatch):
 def test_chat_response_is_not_returned_if_stop_activates_during_provider_call(monkeypatch):
     from notx import agent
 
-    checks = {"count": 0}
+    called = []
+
+    def reply(*args, **kwargs):
+        called.append(True)
+        return "provider reply"
 
     def require_running():
-        checks["count"] += 1
-        if checks["count"] >= 2:
+        if called:
             raise RuntimeError("NotX is stopped")
 
     monkeypatch.setattr(agent, "require_running", require_running)
     monkeypatch.setattr(agent, "load_config", lambda: {"memory": {"enabled": False}})
     monkeypatch.setattr(agent, "list_notes", lambda limit: [])
     monkeypatch.setattr(agent, "read_soul", lambda: "")
-    monkeypatch.setattr(agent, "chat_completion", lambda *args, **kwargs: "provider reply")
+    monkeypatch.setattr(agent, "chat_completion", reply)
 
     with pytest.raises(RuntimeError, match="stopped"):
         agent.respond("hello")
+    assert called == [True]
 
 
 def test_objective_text_only_response_is_not_success_after_stop(monkeypatch):
     from notx import agent, tool_runtime
 
-    checks = {"count": 0}
+    called = []
+
+    def reply(*args, **kwargs):
+        called.append(True)
+        return "provider reply"
 
     def require_running():
-        checks["count"] += 1
-        if checks["count"] >= 3:
+        if called:
             raise RuntimeError("NotX is stopped")
 
     monkeypatch.setattr(agent, "require_running", require_running)
@@ -904,20 +921,24 @@ def test_objective_text_only_response_is_not_success_after_stop(monkeypatch):
     monkeypatch.setattr(agent, "list_notes", lambda limit: [])
     monkeypatch.setattr(agent, "read_soul", lambda: "")
     monkeypatch.setattr(tool_runtime, "available_tools", lambda config: [])
-    monkeypatch.setattr(agent, "chat_completion", lambda *args, **kwargs: "provider reply")
+    monkeypatch.setattr(agent, "chat_completion", reply)
 
     with pytest.raises(RuntimeError, match="stopped"):
         agent.run_objective("hello")
+    assert called == [True]
 
 
 def test_objective_tool_turn_is_not_accepted_after_stop(monkeypatch):
     from notx import agent, providers, tool_runtime
 
-    checks = {"count": 0}
+    called = []
+
+    def reply(*args, **kwargs):
+        called.append(True)
+        return {"content": "completed", "tool_calls": []}
 
     def require_running():
-        checks["count"] += 1
-        if checks["count"] >= 3:
+        if called:
             raise RuntimeError("NotX is stopped")
 
     monkeypatch.setattr(agent, "require_running", require_running)
@@ -925,10 +946,69 @@ def test_objective_tool_turn_is_not_accepted_after_stop(monkeypatch):
     monkeypatch.setattr(agent, "list_notes", lambda limit: [])
     monkeypatch.setattr(agent, "read_soul", lambda: "")
     monkeypatch.setattr(tool_runtime, "available_tools", lambda config: [{"type": "function", "function": {"name": "read_text_file"}}])
-    monkeypatch.setattr(providers, "chat_completion_turn", lambda *args, **kwargs: {"content": "completed", "tool_calls": []})
+    monkeypatch.setattr(providers, "chat_completion_turn", reply)
 
     with pytest.raises(RuntimeError, match="stopped"):
         agent.run_objective("hello")
+    assert called == [True]
+
+
+def test_windows_tree_kill_failure_falls_back_to_direct_child(monkeypatch):
+    from notx import safety
+
+    class ManagedProcess:
+        pid = 12345
+
+        def __init__(self):
+            self.terminated = False
+
+        def poll(self):
+            return None
+
+        def terminate(self):
+            self.terminated = True
+
+        def wait(self, timeout=None):
+            return 0
+
+    def failed_taskkill(command, **kwargs):
+        assert command == ["taskkill", "/PID", "12345", "/T", "/F"]
+        assert kwargs["check"] and kwargs["timeout"] == 3
+        raise safety.subprocess.CalledProcessError(1, command)
+
+    process = ManagedProcess()
+    monkeypatch.setattr(safety.os, "name", "nt")
+    monkeypatch.setattr(safety.subprocess, "run", failed_taskkill)
+    safety._terminate_process_tree(process)
+    assert process.terminated is True
+
+
+def test_gateway_rejects_request_when_emergency_stop_is_active(monkeypatch, tmp_path):
+    from notx import gateway, safety
+
+    handler = gateway.Handler.__new__(gateway.Handler)
+    handler.path = "/v1/chat/completions"
+    handler.headers = {
+        "Authorization": "Bearer test-token",
+        "Content-Length": "44",
+    }
+    responses = []
+    handler.send_json = lambda status, payload: responses.append((status, payload))
+    monkeypatch.setattr(gateway, "load_config", lambda: {
+        "gateway": {"api_token": "test-token"},
+    })
+    marker = tmp_path / "STOP"
+    marker.touch()
+    monkeypatch.setattr(safety, "STOP_FILE", marker)
+    monkeypatch.setattr(
+        gateway,
+        "run_objective",
+        lambda *args, **kwargs: pytest.fail("Gateway executed an objective while stopped"),
+    )
+
+    handler.do_POST()
+    assert responses == [(503, {"error": "NotX is stopped"})]
+
 
 
 def test_environment_reports_compatibility_storage_and_optional_components():

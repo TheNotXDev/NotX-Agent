@@ -5,11 +5,12 @@ import math
 import os
 import platform
 import shutil
+import shlex
 import sys
 
 from .approvals import request_approval
 from .config import load_config
-from .safety import require_running, run_managed_process
+from .safety import supervised, EmergencyStop, require_running, run_managed_process
 
 TOOLS = ("git", "python", "adb", "curl", "ffmpeg")
 MIN_FREE_BYTES = 256 * 1024 * 1024
@@ -28,7 +29,7 @@ def detect_environment() -> dict:
     system = platform.system().lower()
     termux = "com.termux" in os.environ.get("PREFIX", "").lower() or bool(shutil.which("termux-info"))
     if termux:
-        manager = "termux"
+        manager = "termux" if shutil.which("pkg") else None
     elif system == "windows" and shutil.which("winget"):
         manager = "winget"
     elif system == "darwin" and shutil.which("brew"):
@@ -80,6 +81,7 @@ def verify_dependency(name: str) -> dict:
         raise ValueError("Unsupported dependency. Choose: " + ", ".join(TOOLS))
     require_running()
     info = detect_environment()
+    require_running()
     paths = info.get("executables")
     if not isinstance(paths, dict) or name not in paths:
         return {"verified": False, "tool": name, "detail": "Executable path metadata is unavailable."}
@@ -106,7 +108,8 @@ def verify_dependency(name: str) -> dict:
     return {"verified": True, "tool": name, "path": executable, "version": output[0][:300]}
 
 
-def install_dependency(name: str, *, timeout: int = 600) -> dict:
+@supervised
+def install_dependency(name: str, *, timeout: int = 600, check_grant=None) -> dict:
     """Install one allowlisted package, after approval and without shell/sudo."""
     require_running()
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0:
@@ -114,12 +117,16 @@ def install_dependency(name: str, *, timeout: int = 600) -> dict:
     if name not in TOOLS:
         raise ValueError("Unsupported dependency. Choose: " + ", ".join(TOOLS))
     info = detect_environment()
+    require_running()
     manager = info["package_manager"]
     if info["available"].get(name):
         verified = verify_dependency(name)
+        require_running()
         if not verified["verified"]:
             raise RuntimeError(f"{name} is present but failed its version check.")
         return {"installed": False, "already_available": True, "verified": True, "tool": name, "version": verified["version"], "detail": "Already installed and verified."}
+    if manager is None and info.get("termux"):
+        raise RuntimeError("Termux pkg was not found on PATH. Restore the Termux package tools and retry.")
     if manager is None or name not in PACKAGE_NAMES.get(manager, {}):
         raise RuntimeError(f"No supported package mapping for {name} on this environment.")
     package = PACKAGE_NAMES[manager][name]
@@ -142,21 +149,24 @@ def install_dependency(name: str, *, timeout: int = 600) -> dict:
     else:
         command = ["winget", "install", "--id", package, "--exact", "--silent", "--accept-source-agreements", "--accept-package-agreements"]
     if not request_approval(
-        f"Install {name} using {manager} ({package})",
-        "medium",
+        f"Install {name} on this host (changes system packages): {shlex.join(command)}",
+        "high",
         config=load_config(),
     ):
         return {"installed": False, "cancelled": True, "tool": name, "detail": "Operator cancelled or approval timed out."}
     require_running()
+    if check_grant is not None:
+        check_grant()
     result = run_managed_process(command, timeout=timeout)
     if result["stopped"]:
-        raise RuntimeError("Installation was terminated by the NotX emergency STOP.")
+        raise EmergencyStop("Installation was terminated by the NotX emergency STOP.")
     if result["timed_out"]:
         raise RuntimeError(f"Installation of {name} timed out after {timeout} seconds.")
     if result["exit_code"]:
         # Avoid dumping arbitrary package-manager output into chat; callers can inspect the local terminal.
         raise RuntimeError(f"Package manager failed to install {name} (exit code {result['exit_code']}).")
     verified = verify_dependency(name)
+    require_running()
     if not verified["verified"]:
         raise RuntimeError(f"Package manager completed, but {name} failed post-install verification.")
     return {"installed": True, "already_available": False, "verified": True, "tool": name,

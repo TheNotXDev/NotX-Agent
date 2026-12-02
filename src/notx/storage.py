@@ -25,7 +25,8 @@ def file_lock(path: Path) -> Iterator[None]:
     lock_path = path.with_name(path.name + ".lock")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with _thread_lock(lock_path):
-        handle = lock_path.open("a+b")
+        handle = open(lock_path, "a+b", opener=lambda name, flags: os.open(name, flags, 0o600))
+        acquired = False
         try:
             if os.name == "nt":
                 import msvcrt
@@ -38,14 +39,15 @@ def file_lock(path: Path) -> Iterator[None]:
             else:
                 import fcntl
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            acquired = True
             yield
         finally:
             try:
-                if os.name == "nt":
+                if acquired and os.name == "nt":
                     import msvcrt
                     handle.seek(0)
                     msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-                else:
+                elif acquired:
                     import fcntl
                     fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
             finally:
@@ -61,15 +63,9 @@ def atomic_write_text(path: Path, content: str, mode: int = 0o600) -> None:
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
-        try:
+        if os.name == "posix":
             temp_path.chmod(mode)
-        except OSError:
-            pass
         os.replace(temp_path, path)
-        try:
-            path.chmod(mode)
-        except OSError:
-            pass
     finally:
         try:
             temp_path.unlink()
@@ -78,11 +74,11 @@ def atomic_write_text(path: Path, content: str, mode: int = 0o600) -> None:
 
 
 def read_json(path: Path, default: Any) -> Any:
-    if not path.exists():
-        return default
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except FileNotFoundError:
+        return default
+    except (OSError, ValueError, RecursionError) as exc:
         raise RuntimeError(f"Cannot read {path}: {exc}") from exc
 
 

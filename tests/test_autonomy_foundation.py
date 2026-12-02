@@ -21,7 +21,7 @@ def test_local_soul_overrides_default(tmp_path, monkeypatch):
 
 
 def test_soul_size_is_bounded():
-    with pytest.raises(ValueError, match="limit"):
+    with pytest.raises(ValueError, match="cannot exceed"):
         write_local_soul("x" * (MAX_SOUL_CHARS + 1))
 
 
@@ -43,6 +43,7 @@ def test_high_risk_requires_exact_approve():
     config = {"approval": {"mode": "always_approval"}}
     assert request_approval("delete database", "high", config=config, ask=lambda _: "Approve")
     assert not request_approval("delete database", "high", config=config, ask=lambda _: "yes")
+    assert not request_approval("delete database", "high", config=config, ask=lambda _: "approve")
 
 
 def test_always_approval_setting_persists(tmp_path, monkeypatch):
@@ -202,7 +203,7 @@ def test_install_dependency_requires_admin_without_invoking_sudo(monkeypatch):
     monkeypatch.setattr(environment, "detect_environment", lambda: {
         "package_manager": "apt", "available": {"git": False}
     })
-    monkeypatch.setattr(environment.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(environment.os, "geteuid", lambda: 1000, raising=False)
     with pytest.raises(RuntimeError, match="will not invoke sudo"):
         environment.install_dependency("git")
 
@@ -461,28 +462,32 @@ def test_mobile_key_allowlist_rejects_arbitrary_keyevent(monkeypatch):
         mobile.press_key("device-1", "SHELL")
 
 
-def test_github_skill_install_rejects_symlink_escape(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("escape_checkout", "message"), [
+    pytest.param(True, "cannot escape the cloned repository", id="outside-checkout"),
+    pytest.param(False, "cannot contain symbolic links", id="inside-checkout"),
+])
+def test_github_skill_install_rejects_symlink(tmp_path, monkeypatch, escape_checkout, message):
     from types import SimpleNamespace
     from notx import skills
     monkeypatch.setattr(skills, "SKILLS_DIR", tmp_path / "installed")
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    (outside / "SKILL.md").write_text("# outside", encoding="utf-8")
 
     def fake_managed_run(command, **kwargs):
         checkout = Path(command[-1])
         checkout.mkdir()
+        target = (tmp_path if escape_checkout else checkout) / "real"
+        target.mkdir()
+        (target / "SKILL.md").write_text("# Example", encoding="utf-8")
         try:
-            (checkout / "escape").symlink_to(outside, target_is_directory=True)
+            (checkout / "link").symlink_to(target, target_is_directory=True)
         except OSError:
             pytest.skip("Symlink creation is unavailable on this Windows runner.")
         return {"exit_code": 0, "stopped": False, "timed_out": False}
 
     monkeypatch.setattr(skills, "run_managed_process", fake_managed_run)
-    with pytest.raises(ValueError, match="symbolic links"):
+    with pytest.raises(ValueError, match=message):
         skills.install_github_skill(
             "https://github.com/example/demo",
-            subdirectory="escape",
+            subdirectory="link",
             approved=True,
         )
 
@@ -502,3 +507,150 @@ def test_approval_prompt_escapes_terminal_control_sequences():
     assert "\\x1b[2J" in prompts[0]
     assert "\\x0aFake approval" in prompts[0]
     assert "\x1b" not in prompts[0]
+
+
+def test_approval_rejects_redirected_stdin(monkeypatch):
+    import io
+    from notx import approvals
+
+    monkeypatch.setattr(approvals.sys, "stdin", io.StringIO("Approve\n"))
+    assert approvals._readline_timeout(1) == ""
+
+
+def test_approval_rejects_pipe_even_if_wrapper_claims_tty(monkeypatch):
+    import os
+    from types import SimpleNamespace
+    from notx import approvals
+
+    if os.name != "posix":
+        pytest.skip("POSIX approval input")
+    fd, writer = os.pipe()
+    try:
+        monkeypatch.setattr(approvals.sys, "stdin", SimpleNamespace(
+            isatty=lambda: True, fileno=lambda: fd, encoding="utf-8", errors="strict",
+        ))
+        os.write(writer, b"App")
+        assert approvals._readline_timeout(0.03) == ""
+        os.write(writer, b"Approve\r\n")
+        assert approvals._readline_timeout(1) == ""
+    finally:
+        os.close(writer)
+        os.close(fd)
+
+
+def test_approval_notification_escapes_action_controls(monkeypatch):
+    from notx import approvals
+
+    prompts = []
+    monkeypatch.setattr(approvals, "_readline_timeout", lambda _: "Cancel")
+    assert not request_approval("Read café\n\x1b[2J", "high", config={}, notify=prompts.append)
+    assert prompts == [r"High-risk action: Read café\x0a\x1b[2J. Type Approve or Cancel: (timeout in 300s)"]
+
+
+def test_soul_unreadable_error_does_not_leak_path(tmp_path, monkeypatch):
+    from notx import soul
+
+    def unreadable():
+        raise PermissionError(13, "sensitive OS detail", str(tmp_path / "SOUL.md"))
+
+    monkeypatch.setattr(soul, "soul_path", unreadable)
+    with pytest.raises(RuntimeError, match=r"^Cannot read SOUL\.md\.$"):
+        read_soul()
+
+
+def test_doctor_reports_invalid_soul_without_crashing(tmp_path, monkeypatch):
+    from notx import doctor, soul
+
+    (tmp_path / "SOUL.md").write_bytes(b"\xff")
+    monkeypatch.setattr(soul, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(doctor, "CONFIG_DIR", tmp_path)
+    assert ("SOUL.md", False, "SOUL.md must contain valid UTF-8.") in doctor.run_diagnostics()
+
+
+def test_objective_reports_provider_rejection_of_tool_request(monkeypatch):
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from notx import agent
+
+    requests = []
+    class Reject(BaseHTTPRequestHandler):
+        def do_POST(self):
+            requests.append(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_error(400, "private detail")
+
+    with HTTPServer(("127.0.0.1", 0), Reject) as server:
+        server.timeout = 5
+        thread = threading.Thread(target=server.handle_request)
+        thread.start()
+        monkeypatch.setattr(agent, "read_soul", lambda: "")
+        monkeypatch.setattr(agent, "load_config", lambda: {
+            "provider": {"name": "local", "model": "example", "base_url": f"http://127.0.0.1:{server.server_port}"},
+            "memory": {"enabled": False},
+        })
+        try:
+            with pytest.raises(RuntimeError, match="request with tool calling failed: Provider returned HTTP 400") as error:
+                agent.run_objective("Inspect the workspace")
+        finally:
+            thread.join(6)
+    assert "private detail" not in str(error.value)
+    assert len(requests) == 1 and b'"tool_choice": "auto"' in requests[0]
+
+
+def test_terminal_capture_stops_descendant_holding_stdout(monkeypatch):
+    import os
+    import sys
+    import time
+    from notx import terminal
+
+    if os.name != "posix":
+        pytest.skip("Process group cleanup requires POSIX")
+    monkeypatch.setattr(terminal, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(terminal, "is_stopped", lambda: False)
+    monkeypatch.setattr(terminal, "require_running", lambda: None)
+    command = (
+        "import subprocess, sys; "
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(10)']); "
+        "print('leader exited')"
+    )
+    started = time.monotonic()
+    result = terminal.run_command_capture([sys.executable, "-c", command], confirmed=True, timeout=0.75)
+    assert time.monotonic() - started < 8
+    assert result["exit_code"] == 124
+    assert result["output"].strip() == "leader exited"
+
+
+def test_cli_can_revoke_every_supported_grant(monkeypatch):
+    from notx import cli
+
+    grants = [
+        "terminal", "mobile", "list_directory", "read_text_file", "write_text_file",
+        "inspect_environment", "install_dependency", "list_installed_skills",
+        "read_installed_skill", "install_github_skill",
+    ]
+    cfg = {"access": {"mode": "custom", "allowed_tools": []}}
+    monkeypatch.setattr(cli, "load_config", lambda: cfg)
+    monkeypatch.setattr("notx.access.load_config", lambda: cfg)
+    monkeypatch.setattr(cli, "update_config", lambda edit: edit(cfg))
+    for grant in grants:
+        assert cli.main(["acc", "--allow-tool", grant]) == 0
+    assert cfg["access"]["allowed_tools"] == grants
+    for grant in grants:
+        assert cli.main(["acc", "--revoke-tool", grant]) == 0
+    assert cfg["access"]["allowed_tools"] == []
+
+
+@pytest.mark.parametrize(("user", "chat", "exit_code"), [("-123", "-456", 2), ("123", "-456", 0)])
+def test_telegram_cli_validates_user_and_chat_ids(monkeypatch, user, chat, exit_code):
+    from notx import cli
+
+    cfg = {}
+    responses = iter((user, chat))
+    monkeypatch.setattr(cli.getpass, "getpass", lambda _: "test-token")
+    monkeypatch.setattr("builtins.input", lambda _: next(responses))
+    monkeypatch.setattr(cli, "update_config", lambda edit: edit(cfg))
+    assert cli.main(["telegram", "--configure"]) == exit_code
+    if exit_code == 0:
+        assert cfg["telegram"]["allowed_user_ids"] == [123]
+        assert cfg["telegram"]["allowed_chat_ids"] == [-456]
+    else:
+        assert cfg == {}
