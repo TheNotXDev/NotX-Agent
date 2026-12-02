@@ -1,3 +1,7 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:02e6283011e5a03a2925e3029787c20e61922152f3c7885fc4568fc072162275 -->
+
 # NotX Autonomy Foundation
 
 This document distinguishes implemented foundations from planned autonomous features.
@@ -27,7 +31,7 @@ The terminal agent now supports a bounded tool loop for listing workspace direct
 
 ## Messaging and mobile foundations
 
-The optional Telegram and Discord adapters provide allowlisted chat only and use the shared response core. ADB support can list authorized devices, read basic device properties, and perform approved taps, restricted text entry, and allowlisted key events. These adapters do not provide remote terminal execution or remote approval prompts.
+Discord and Telegram adapters are deferred and have no V1 CLI routes. ADB support can list authorized devices, read basic device properties, and perform approved taps, restricted text entry, and allowlisted key events. These adapters do not provide remote terminal execution or remote approval prompts.
 
 ## Not yet implemented
 
@@ -50,3 +54,6 @@ Do not describe these roadmap items as working features until implementation and
 probes the detected executable for a usable version after installation
 
 <!-- /coderabbit-ai-generated:v1 -->. Unsupported OS/package mappings fail closed.
+
+
+<!-- /coderabbit-ai-generated:v1 -->

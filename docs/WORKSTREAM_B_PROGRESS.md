@@ -1,4 +1,8 @@
 <!-- coderabbit-ai-generated:v1 -->
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:fb5ce76c3fa17d044871eae8cdc8fff61841d2eb173fcd618483ccdc5b4b956d -->
+
 
 <!-- coderabbit-ai-generated-section:v1:65041f07250b60b4118370674c55ab11418f93a5a5801f31ecf375c451236fa8 -->
 
@@ -32,10 +36,12 @@ A follow-up on this branch also addresses the manual PR #6 review, including fin
 | B-19 | Scheduler, recurrence, durable execution history and cancellation | NOT IMPLEMENTED as a scheduler. Conversation messages and bounded audit events are not scheduled-task history. Active command STOP exists. |
 | B-20 | Installation, diagnostics, optional components | Linux env verification ran real probes for Python, Git, curl and ffmpeg. Dependency installer tests exercise approval, denial and verification; no destructive native install/uninstall acceptance. README documents manual Windows fallback without winget. Operators remove optional packages through their original manager. No NotX uninstaller or model downloader. |
 | B-21 | Termux ARM64 | PLATFORM-VERIFIED: pending. No Android target attached. Use the [operator checklist](OPERATOR_ACCEPTANCE.md). |
-| B-22–23 | CLI, Discord, Telegram | CLI/installed launchers locally tested; allowlisted messaging adapters are chat-only. Hosted messaging authentication not tested. |
+| B-22–23 | CLI and messaging | FEATURE-TESTED: the terminal and packaged CLI operate without a messaging dependency. Discord and Telegram setup/start and extras are deferred; legacy source and stored settings are preserved. |
 | B-24 | Web/PWA | BLOCKED on exact Project Owner-approved requirements. No implementation or acceptance claim. |
 | B-25 | Private state, migration and recovery | IMPLEMENTED: config and SQLite are separate; credentials are local (not encrypted). Verified owner-only POSIX database/backup permissions, locking recovery, bounded audit metadata, migration, backup restore and conversation cascade. Windows ACL policy requires operator testing. |
 | B-26 | Documentation and license | Setup, profiles, conversation commands, fallback and acceptance instructions updated. No repository license was found; license selection remains an owner decision. |
+
+See the [V1 acceptance matrix](V1_ACCEPTANCE_MATRIX.md) for verification on the current branch and the [implementation decisions](IMPLEMENTATION_DECISIONS.md) for remaining scope.
 
 ## PR evidence
 
@@ -52,6 +58,9 @@ Manual [full review finished](https://github.com/TheNotXDev/NotX-Agent/pull/6#pu
 | [#11](https://github.com/TheNotXDev/NotX-Agent/pull/11) | `441be4c29c13522d45d81dd9db46c8dce90f2377` | [9/9 jobs](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46892924748). Base is exactly the #10 head above. |
 
 Both green matrices include package, Ubuntu 3.11–3.14, Windows 3.11/3.14 and Intel macOS 3.11/3.14. They predate the audit branch changes. Manual reviews on #8, #9, #10 and #11 were rate-limited. #5 is the earlier objective foundation; #8/#9 are an alternate storage/chat stack. Do not assume duplicate behavior means every commit is identical or close an older PR without owner approval.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 
 <!-- /coderabbit-ai-generated:v1 -->

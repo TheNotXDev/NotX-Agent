@@ -1,3 +1,7 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:bf1720b82b9878de40410f7ee86e5963dc43a284fbd517d0aee793fc3467f574 -->
+
 # Security model
 
 NotX operates under permissions granted by its operator. Model inference is separate from local command execution.
@@ -17,20 +21,23 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - Manual terminal commands use argv arrays without a shell, require terminal access and confirmation, and have a 300-second default timeout. Model-requested terminal commands use argv arrays without a shell, require terminal access, have a 60-second default timeout and bounded captured output, and always require high-risk approval.
 - ADB mobile interactions are limited to approved tap, restricted text, and allowlisted key events. The device must be authorized by Android; NotX does not bypass the OS sandbox. These interactions always require high-risk approval.
 - Manual and model-requested terminal execution reject non-finite or invalid timeouts; captured tool output is size-bounded.
-- Dependency installation validates its timeout and runs package-manager commands through the shared STOP-aware process supervisor without buffering package-manager output.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:73b6ea5d5956d900ce011257d48f7bb2b2e8ce5c89f2c152e70388a07027ac9b -->
+
+- Host package installation and remote skill downloads always need high-risk approval, even in Always Approval mode. Package installation shows the command before approval and uses the STOP-aware supervisor.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Model tool calls are handled only by the bounded agent loop. Tool names, argument shapes, access grants, approval risk, emergency-stop state, and output limits are checked before execution.
 - SOUL.md is identity guidance only and cannot grant permissions or override the emergency stop.
 - Routine-action approval defaults to Always Ask. Always Approval skips routine low/medium-risk prompts only; high/critical actions always require an exact Approve response.
 - Unanswered terminal approval prompts retry after five minutes, with three reminders by default, then cancel.
-- Discord is an optional chat-only adapter; every request is checked against configured user IDs and optional channel IDs. It does not expose terminal execution.
-- Discord sessions are separated by channel and user, bounded to 100 active conversations, and rate-limited per user.
 - Local notes are limited to 1,000 entries and 10,000 characters per note.
 
 ## Limitations
 - The Full System profile is a saved preference, not an OS permission escalation.
 - The autonomous tool set is limited to workspace operations, explicitly approved argv-based terminal commands, environment/skill management, and limited ADB interactions; browser automation and broad computer/application control are not implemented.
 - The terminal runtime is an interactive foreground session, not a managed daemon/service yet.
-- Discord requires the operator to enable Message Content Intent in the Discord Developer Portal. Its bot token is stored in the private local config unless supplied through NOTX_DISCORD_TOKEN.
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:8446322c5df9eab34f1dbf230fdb835673b05bb95a5bbf5255519d2c60ba6ec6 -->
@@ -52,5 +59,8 @@ Run NotX without root unless a task specifically requires it. Review every comma
 The loopback gateway caps concurrent handlers at 16, bodies at 1,000,000 bytes, messages at 40 and each message at 50,000 characters. Header parsing and body reading each have a 10-second deadline. A provider turn has a separate timeout. A bearer token authorizes use of the local objective runner under its current permissions; it does not create a separate OS identity.
 
 POSIX skill installation pins the destination directories during manifest creation and removal. Windows checks links/reparse points, but this audit has no evidence of protection against every concurrent directory replacement on Windows. Keep the skills and state directories writable only by the operator. Configuration and database backups may contain private information; file permissions do not encrypt the contents. Removing a conversation is logical deletion and does not erase backups or guarantee forensic erasure.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
 
 <!-- /coderabbit-ai-generated:v1 -->

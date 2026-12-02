@@ -1,11 +1,12 @@
 """NotX command line interface."""
 from __future__ import annotations
-import argparse,getpass,json,shlex,sys
+import argparse,getpass,json,shlex,sqlite3,sys
 from . import __description__
 from .access import MODES,current_access_mode,tool_is_allowed
 from .config import CONFIG_FILE,load_config,update_config
 from .memory import add_note,clear_notes,delete_note,list_notes,search_notes
 from .providers import BUILTIN_PROVIDERS,configured_provider,validate_provider
+from .setup_menu import CancelSetup, choose
 from .safety import EmergencyStop, emergency_stop,is_stopped,resume,require_running,stop_token
 
 
@@ -40,7 +41,8 @@ def _parser():
     sub.add_parser("doctor",help="Check local environment and configuration")
     env=sub.add_parser("env",help="Show detected host tools, compatibility and storage"); env.add_argument("--verify",action="store_true",help="probe installed runtime versions")
     install=sub.add_parser("install",help="Install an allowlisted host dependency after approval"); install.add_argument("tool",choices=("git","python","adb","curl","ffmpeg"))
-    sub.add_parser("setup",help="Run first-time setup")
+    setup = sub.add_parser("setup", help="Run first-time setup")
+    setup.add_argument("--line", action="store_true", help="Use numbered choices instead of arrow keys")
     acc=sub.add_parser("acc",help="View or change access profile"); acc.add_argument("mode",nargs="?",choices=tuple(MODES)); acc.add_argument("--allow-tool"); acc.add_argument("--revoke-tool")
     model=sub.add_parser("model",help="View or configure an AI provider")
     model.add_argument("--provider",choices=BUILTIN_PROVIDERS); model.add_argument("--name",help="Model identifier")
@@ -59,8 +61,6 @@ def _parser():
     run=sub.add_parser("run",aliases=["start","chat"],help="Run the persistent interactive NotX terminal agent")
     run.add_argument("--conversation", help="Reopen an existing conversation by ID")
     run.add_argument("--project", default="", help="Associate a new conversation with a project ID")
-    discord=sub.add_parser("discord",help="Run or configure the optional Discord interface"); discord.add_argument("--configure",action="store_true")
-    telegram=sub.add_parser("telegram",help="Run or configure the optional Telegram interface"); telegram.add_argument("--configure",action="store_true")
     mobile=sub.add_parser("mobile",help="Inspect and control an authorized Android device through ADB"); mobile.add_argument("action",choices=("devices","info","tap","text","key")); mobile.add_argument("args",nargs="*")
     gateway=sub.add_parser("gateway",help="Start the local authenticated API"); gateway.add_argument("--host",default="127.0.0.1"); gateway.add_argument("--port",type=int,default=8765)
     sub.add_parser("stop",help="Emergency-stop NotX requests")
@@ -69,9 +69,18 @@ def _parser():
     return p
 
 
-def _setup():
-    print("NOTX — I don't just process commands. I understand objectives.")
-    mode = input("Access profile [standard/custom/full] (standard): ").strip().lower() or "standard"
+def _setup(*, line=False):
+    from .environment import detect_environment
+
+    print("NotX — You Set the Goal. I'll Find My Path.")
+    env = detect_environment()
+    print(f"Python {env['python_version']} | {env['system']} {env['machine']} | "
+          f"Package manager: {env['package_manager'] or 'not detected'}")
+    missing = [name for name, present in env["available"].items() if not present]
+    if missing:
+        print("Tools unavailable on PATH: " + ", ".join(missing))
+        print("For optional installation, use notx install TOOL and review its approval prompt.")
+    mode = choose("Access profile [standard/custom/full] (standard):", tuple(MODES), default="standard", line=line)
     if mode not in MODES:
         print("Invalid access profile.", file=sys.stderr)
         return 2
@@ -99,7 +108,7 @@ def _setup():
     provider_update = None
     if input("Configure an AI provider now? [y/N] ").strip().lower() == "y":
         print("Providers:", ", ".join(BUILTIN_PROVIDERS))
-        name = input("Provider: ").strip().lower()
+        name = choose("Provider:", tuple(BUILTIN_PROVIDERS), line=line)
         model = input("Model identifier: ").strip()
         base = input("API base URL (required for custom; optional otherwise): ").strip()
         try:
@@ -131,12 +140,15 @@ def _setup():
 
     update_config(save_setup)
     print(f"Configuration saved: {CONFIG_FILE}")
-    print("Start chatting with: notx run")
+    print("Verify the saved model with: notx model --verify")
+    print("Manage instruction skills with: notx skills")
+    print("Start an objective with: notx run")
     return 0
 
 def _chat(conversation_id=None, project_id=""):
     require_running()
     from .agent import run_objective
+    from .execution_journal import record_execution
     from . import conversations as store
 
     if conversation_id:
@@ -173,10 +185,13 @@ def _chat(conversation_id=None, project_id=""):
         if not text:
             continue
         try:
-            store.append_message(conversation_id, "user", text)
-            answer = run_objective(text, list(history))
+            message = store.append_message(conversation_id, "user", text)
+            with record_execution(conversation_id, message["id"]) as journal:
+                answer = run_objective(text, list(history))
             print("\nNotX> " + _display_text(answer))
             store.append_message(conversation_id, "assistant", answer)
+            if journal.outcomes:
+                print("Observed tool results:\n" + journal.summary())
             history.extend([{"role": "user", "content": text}, {"role": "assistant", "content": answer}])
             history = history[-12:]
         except EmergencyStop as exc:
@@ -193,8 +208,8 @@ def main(argv=None):
     try:
         if args.command=="setup":
             try:
-                return _setup()
-            except (EOFError, KeyboardInterrupt):
+                return _setup(line=args.line)
+            except (CancelSetup, EOFError, KeyboardInterrupt):
                 print("Setup cancelled.", file=sys.stderr)
                 return 1
         if args.command=="env":
@@ -380,7 +395,7 @@ def main(argv=None):
                 from .approvals import request_approval
                 remote = args.target.startswith("https://")
                 action = ("Download and install SKILL.md from " if remote else "Install local skill from ") + args.target + " (skill code is not executed)"
-                if not request_approval(action, "medium", config=load_config()):
+                if not request_approval(action, "high" if remote else "medium", config=load_config()):
                     print("Cancelled."); return 1
                 if remote:
                     target = install_github_skill(args.target, subdirectory=args.subdir, approved=True)
@@ -409,34 +424,6 @@ def main(argv=None):
             return run_command(command, confirmed=True)
         if args.command in ("run", "start", "chat"):
             return _chat(args.conversation, args.project)
-        if args.command == "discord":
-            if args.configure:
-                token = _hidden_secret("Discord bot token (hidden input): ").strip()
-                if not token:
-                    print("Token cannot be empty.", file=sys.stderr)
-                    return 2
-                users = input("Allowed Discord user IDs (comma-separated, required): ").strip()
-                channels = input("Allowed channel IDs (comma-separated; blank allows any channel for allowed users): ").strip()
-                try:
-                    user_ids = sorted({int(value.strip()) for value in users.split(",") if value.strip()})
-                    channel_ids = sorted({int(value.strip()) for value in channels.split(",") if value.strip()})
-                    if not user_ids or any(value <= 0 for value in user_ids + channel_ids):
-                        raise ValueError
-                except ValueError:
-                    print("Discord IDs must be positive numeric IDs; at least one user ID is required.", file=sys.stderr)
-                    return 2
-                update_config(lambda cfg: cfg.update({
-                    "discord": {
-                        "token": token,
-                        "allowed_user_ids": user_ids,
-                        "allowed_channel_ids": channel_ids,
-                    }
-                }))
-                print("Discord settings saved in the private local NotX configuration.")
-                return 0
-            from .discord_bot import run_discord_bot
-            run_discord_bot()
-            return 0
         if args.command == "mobile":
             from . import mobile as mobile_tools
             if args.action == "devices":
@@ -454,29 +441,6 @@ def main(argv=None):
             if args.action == "key":
                 if len(args.args) != 2: print("Usage: notx mobile key SERIAL KEY", file=sys.stderr); return 2
                 print(mobile_tools.press_key(args.args[0], args.args[1])); return 0
-        if args.command == "telegram":
-            if args.configure:
-                token = _hidden_secret("Telegram bot token (hidden input): ").strip()
-                if not token:
-                    print("Token cannot be empty.", file=sys.stderr); return 2
-                users = input("Allowed Telegram user IDs (comma-separated, required): ").strip()
-                chats = input("Allowed chat IDs (comma-separated; blank allows any chat for allowed users): ").strip()
-                try:
-                    user_ids = sorted({int(value.strip()) for value in users.split(",") if value.strip()})
-                    chat_ids = sorted({int(value.strip()) for value in chats.split(",") if value.strip()})
-                    if not user_ids or any(value == 0 for value in user_ids + chat_ids):
-                        raise ValueError
-                except ValueError:
-                    print("Telegram IDs must be non-zero numeric IDs; at least one user ID is required.", file=sys.stderr)
-                    return 2
-                update_config(lambda cfg: cfg.update({"telegram": {
-                    "token": token, "allowed_user_ids": user_ids, "allowed_chat_ids": chat_ids,
-                }}))
-                print("Telegram settings saved in the private local NotX configuration.")
-                return 0
-            from .telegram_bot import run_telegram_bot
-            run_telegram_bot()
-            return 0
         if args.command=="gateway":
             from .gateway import serve
             serve(args.host,args.port); return 0
@@ -492,6 +456,9 @@ def main(argv=None):
         if args.command=="update":
             print("To update source: git pull, then reinstall with python -m pip install -e '.[dev]'.")
             return 0
+    except sqlite3.Error:
+        print("Conversation database unavailable. Check storage and backup integrity.", file=sys.stderr)
+        return 2
     except (RuntimeError,ValueError,OSError) as exc:
         print("NotX error: " + _display_text(str(exc)),file=sys.stderr); return 2
     return 0

@@ -85,6 +85,9 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
         raise ValueError("Message is too long.")
     from .tool_runtime import DeniedToolResult, available_tools, execute_tool
     from .providers import chat_completion_turn
+    from .execution_journal import current_journal
+
+    journal = current_journal()
 
     started = time.monotonic()
     log_event("objective.started", component="agent", status="running")
@@ -162,7 +165,10 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
             tool_name = str(call.get("name", ""))
             if tool_name not in offered:
                 raise ToolDenied("Provider requested a tool outside the offered schema.")
+            step_id = journal.start_step(tool_name) if journal else None
             try:
+                if journal:
+                    require_running()
                 result = execute_tool(tool_name, call.get("arguments"))
                 require_running()
                 if not isinstance(result, str):
@@ -170,10 +176,13 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
                 if isinstance(result, DeniedToolResult):
                     log_event("tool.denied", component="tool_runtime", tool_name=tool_name, status="denied")
                     raise ToolDenied("Operator approval was not granted.")
-                log_event("tool.completed", component="tool_runtime", tool_name=tool_name, status="success", round=round_number)
-            except (EmergencyStop, PermissionError):
+            except (EmergencyStop, KeyboardInterrupt, PermissionError) as exc:
+                if journal:
+                    journal.finish_step(step_id, tool_name, "blocked" if isinstance(exc, PermissionError) else "interrupted")
                 raise
             except Exception as exc:
+                if journal:
+                    journal.finish_step(step_id, tool_name, "failed")
                 require_running()
                 # Convert tool failures into model-visible feedback so the agent can
                 # recover safely instead of abandoning the entire objective loop.
@@ -182,6 +191,10 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
                     ensure_ascii=False,
                 )
                 log_event("tool.failed", component="tool_runtime", tool_name=tool_name, status="error", error_type=type(exc).__name__, round=round_number)
+            else:
+                if journal:
+                    journal.finish_step(step_id, tool_name, "completed")
+                log_event("tool.completed", component="tool_runtime", tool_name=tool_name, status="success", round=round_number)
             messages.append({
                 "role": "tool",
                 "tool_call_id": str(call.get("id", "")),

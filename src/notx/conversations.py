@@ -19,7 +19,7 @@ from .config import CONFIG_DIR
 from .storage import file_lock
 
 DB_PATH = CONFIG_DIR / "conversations.sqlite3"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
 MAX_TITLE_CHARS = 300
 MAX_MESSAGE_CHARS = 50_000
@@ -124,6 +124,59 @@ def _migrate(db: sqlite3.Connection) -> None:
             UPDATE schema_meta SET version = 2;
             COMMIT;
         """)
+
+
+    if version < 3:
+        db.executescript("""
+            BEGIN IMMEDIATE;
+            CREATE TABLE tool_steps (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+                tool TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('pending','completed','failed','blocked','interrupted')),
+                started_at TEXT NOT NULL,
+                finished_at TEXT
+            );
+            CREATE INDEX tool_steps_conversation ON tool_steps(conversation_id, id);
+            UPDATE schema_meta SET version = 3;
+            COMMIT;
+        """)
+
+
+def start_tool_step(conversation_id: str, message_id: int, tool: str) -> int:
+    if not tool.isidentifier() or len(tool) > 80:
+        raise ValueError("Invalid tool identifier.")
+    with _database() as db:
+        step = db.execute("""
+            INSERT INTO tool_steps(conversation_id,message_id,tool,status,started_at)
+            SELECT conversation_id,id,?,'pending',? FROM messages
+            WHERE id=? AND conversation_id=? AND role='user'
+        """, (tool, _now(), message_id, conversation_id))
+        if step.rowcount != 1:
+            raise RuntimeError("The objective message could not be found. No tool action was started.")
+        return step.lastrowid
+
+
+def finish_tool_step(conversation_id: str, step_id: int, status: str) -> None:
+    if status not in ("completed", "failed", "blocked", "interrupted"):
+        raise ValueError("Invalid final step status.")
+    with _database() as db:
+        updated = db.execute("""
+            UPDATE tool_steps SET status=?,finished_at=?
+            WHERE id=? AND conversation_id=? AND status='pending'
+        """, (status, _now(), step_id, conversation_id))
+        if updated.rowcount != 1:
+            raise RuntimeError("The outcome could not be recorded.")
+
+
+def list_tool_steps(conversation_id: str) -> list[dict]:
+    with _database() as db:
+        return [dict(row) for row in db.execute("""
+            SELECT message_id,tool,status,started_at,finished_at
+            FROM (SELECT * FROM tool_steps WHERE conversation_id=? ORDER BY id DESC LIMIT 100)
+            ORDER BY id
+        """, (conversation_id,))]
 
 
 def add_attachment(conversation_id: str, name: str, data: bytes, *, db_path: Path = DB_PATH) -> int:
@@ -299,3 +352,56 @@ def backup_conversations(destination: Path, *, db_path: Path = DB_PATH) -> Path:
     except OSError:
         pass
     return destination
+
+
+def restore_conversations(source: Path, *, db_path: Path = DB_PATH) -> Path:
+    """Validate a backup and publish it only into an empty state directory."""
+    from contextlib import closing
+    from tempfile import TemporaryDirectory
+    from time import monotonic
+
+    source = Path(source).expanduser().resolve(strict=True)
+    if not source.is_file():
+        raise ValueError("Choose a regular conversation backup file.")
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    with file_lock(db_path):
+        if db_path.exists() or db_path.is_symlink():
+            raise ValueError("Restore requires an empty NotX state directory; existing data was not changed.")
+        with TemporaryDirectory(prefix=".restore-", dir=db_path.parent) as scratch:
+            staged = Path(scratch) / "history.sqlite3"
+            _private_database_file(staged)
+            deadline = monotonic() + 30
+            def copying(status, remaining, total):
+                if monotonic() >= deadline:
+                    raise TimeoutError("Backup copy timed out.")
+            with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as backup, \
+                 closing(sqlite3.connect(staged)) as target:
+                target.execute("PRAGMA trusted_schema = OFF")
+                backup.backup(target, pages=128, progress=copying)
+                target.execute("PRAGMA journal_mode = DELETE")
+                _validate_restored(target)
+            # Do not replace a database that appeared after our initial check.
+            os.link(staged, db_path)
+    return db_path
+
+
+def _validate_restored(db: sqlite3.Connection) -> None:
+    db.row_factory = sqlite3.Row
+    expected = {"schema_meta", "conversations", "messages", "user_preferences", "project_context"}
+    schema = db.execute("SELECT name, type, sql FROM sqlite_schema").fetchall()
+    if any(row["type"] in ("trigger", "view") or
+           (row["sql"] or "").lstrip().upper().startswith("CREATE VIRTUAL TABLE") for row in schema):
+        raise ValueError("Backup contains unsupported executable schema objects.")
+    tables = {row["name"] for row in schema if row["type"] == "table"}
+    if not expected.issubset(tables):
+        raise ValueError("This file is not a NotX conversation backup.")
+    row = db.execute("SELECT version FROM schema_meta").fetchall()
+    if len(row) != 1 or type(row[0]["version"]) is not int or not 1 <= row[0]["version"] <= SCHEMA_VERSION:
+        raise ValueError("Unsupported backup schema version.")
+    if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or db.execute("PRAGMA foreign_key_check").fetchone():
+        raise ValueError("Backup did not pass its SQLite integrity checks.")
+    _migrate(db)
+    for name, columns in (("messages", "id, conversation_id, role, content"),
+                          ("attachments", "id, conversation_id, name, data"),
+                          ("tool_steps", "id, conversation_id, message_id, tool, status")):
+        db.execute(f"SELECT {columns} FROM {name} LIMIT 0")

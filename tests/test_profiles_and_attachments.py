@@ -39,6 +39,7 @@ def test_attachment_migration_index_recovery_backup_and_cascade(tmp_path):
     store.append_message(one, "user", "existing", db_path=db)
     # Restore the exact prior schema layout with existing messages.
     with sqlite3.connect(db) as conn:
+        conn.execute("DROP TABLE tool_steps")
         conn.execute("DROP TABLE attachments")
         conn.execute("UPDATE schema_meta SET version=1")
     data = bytes(range(256))

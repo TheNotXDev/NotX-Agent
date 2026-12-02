@@ -253,6 +253,8 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
             raise EmergencyStop("Terminal command interrupted by emergency STOP.")
         if result["timed_out"]:
             raise RuntimeError("Terminal command timed out.")
+        if result.get("exit_code") != 0:
+            raise RuntimeError(f"Terminal command failed with exit code {result.get('exit_code')}.")
         return json.dumps(result, ensure_ascii=False)
     if name == "write_text_file":
         if set(arguments) != {"path", "content"} or not isinstance(arguments["content"], str):
@@ -313,7 +315,7 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
     if name == "install_github_skill":
         if set(arguments) - {"repository_url", "subdirectory"} or not isinstance(arguments.get("repository_url"), str) or not isinstance(arguments.get("subdirectory", ""), str):
             raise ValueError("install_github_skill requires a repository_url and optional subdirectory.")
-        if not request_approval("Download and install SKILL.md from " + arguments["repository_url"] + " (repository code is not executed)", "medium", config=config):
+        if not request_approval("Download and install SKILL.md from " + arguments["repository_url"] + " (contacts GitHub; repository code is not executed)", "high", config=config):
             return DeniedToolResult(json.dumps({"cancelled": True, "reason": "Approval not granted."}))
         _require_current_grant(name)
         from .skills import install_github_skill

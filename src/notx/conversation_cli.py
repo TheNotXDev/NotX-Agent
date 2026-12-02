@@ -22,6 +22,8 @@ def _parser() -> argparse.ArgumentParser:
     listing.add_argument("--project")
     show = sub.add_parser("show", help="Reopen and display a conversation")
     show.add_argument("id")
+    steps = sub.add_parser("steps", help="Show the latest recorded tool steps for a conversation")
+    steps.add_argument("id")
     add = sub.add_parser("add", help="Append a message")
     add.add_argument("id")
     add.add_argument("--role", choices=("user", "assistant", "system"), required=True)
@@ -43,6 +45,8 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("status", help="Show storage size and database integrity")
     backup = sub.add_parser("backup", help="Back up the conversation database")
     backup.add_argument("destination", type=Path)
+    restore = sub.add_parser("restore", help="Verify and restore a backup into an empty NotX state directory")
+    restore.add_argument("source", type=Path)
     return parser
 
 
@@ -55,6 +59,8 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(store.list_conversations(args.project), indent=2, ensure_ascii=False))
         elif args.action == "show":
             print(json.dumps(store.get_conversation(args.id), indent=2, ensure_ascii=False))
+        elif args.action == "steps":
+            print(json.dumps(store.list_tool_steps(args.id), indent=2))
         elif args.action == "add":
             store.append_message(args.id, args.role, args.content)
             print("Message saved.")
@@ -86,6 +92,8 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(store.storage_status(), indent=2))
         elif args.action == "backup":
             print(store.backup_conversations(args.destination))
+        elif args.action == "restore":
+            print(store.restore_conversations(args.source))
         return 0
     except sqlite3.Error:
         print("Conversation database unavailable. Check storage and backup integrity.", file=sys.stderr)

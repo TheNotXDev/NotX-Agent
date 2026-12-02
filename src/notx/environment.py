@@ -5,6 +5,7 @@ import math
 import os
 import platform
 import shutil
+import shlex
 import sys
 
 from .approvals import request_approval
@@ -148,8 +149,8 @@ def install_dependency(name: str, *, timeout: int = 600, check_grant=None) -> di
     else:
         command = ["winget", "install", "--id", package, "--exact", "--silent", "--accept-source-agreements", "--accept-package-agreements"]
     if not request_approval(
-        f"Install {name} using {manager} ({package})",
-        "medium",
+        f"Install {name} on this host (changes system packages): {shlex.join(command)}",
+        "high",
         config=load_config(),
     ):
         return {"installed": False, "cancelled": True, "tool": name, "detail": "Operator cancelled or approval timed out."}
