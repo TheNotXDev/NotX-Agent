@@ -949,25 +949,20 @@ def test_windows_tree_kill_failure_falls_back_to_direct_child(monkeypatch):
         def wait(self, timeout=None):
             return 0
 
-    class FailedTaskkill:
-        returncode = None
-
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def wait(self, timeout=None):
-            self.returncode = 1
-            return 1
+    def failed_taskkill(command, **kwargs):
+        assert command == ["taskkill", "/PID", "12345", "/T", "/F"]
+        assert kwargs["check"] and kwargs["timeout"] == 3
+        raise safety.subprocess.CalledProcessError(1, command)
 
     process = ManagedProcess()
     monkeypatch.setattr(safety.os, "name", "nt")
-    monkeypatch.setattr(safety.subprocess, "Popen", FailedTaskkill)
+    monkeypatch.setattr(safety.subprocess, "run", failed_taskkill)
     safety._terminate_process_tree(process)
     assert process.terminated is True
 
 
-def test_gateway_rejects_request_when_emergency_stop_is_active(monkeypatch):
-    from notx import gateway
+def test_gateway_rejects_request_when_emergency_stop_is_active(monkeypatch, tmp_path):
+    from notx import gateway, safety
 
     handler = gateway.Handler.__new__(gateway.Handler)
     handler.path = "/v1/chat/completions"
@@ -980,11 +975,9 @@ def test_gateway_rejects_request_when_emergency_stop_is_active(monkeypatch):
     monkeypatch.setattr(gateway, "load_config", lambda: {
         "gateway": {"api_token": "test-token"},
     })
-    monkeypatch.setattr(
-        gateway,
-        "require_running",
-        lambda: (_ for _ in ()).throw(RuntimeError("NotX is stopped")),
-    )
+    marker = tmp_path / "STOP"
+    marker.touch()
+    monkeypatch.setattr(safety, "STOP_FILE", marker)
     monkeypatch.setattr(
         gateway,
         "run_objective",

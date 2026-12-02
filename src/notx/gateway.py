@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .access import ToolDenied
 from .agent import run_objective
 from .config import load_config, update_config
-from .safety import require_running
+from .safety import EmergencyStop, require_running
 
 
 MAX_BODY_BYTES = 1_000_000
@@ -145,6 +145,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": "invalid_request"})
         except ToolDenied:
             self.send_json(403, {"error": "permission_denied"})
+        except EmergencyStop:
+            self.send_json(503, {"error": "NotX is stopped"})
         except RuntimeError:
             self.send_json(503, {"error": "objective_unavailable"})
         except (BrokenPipeError, ConnectionResetError):
