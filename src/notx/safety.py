@@ -101,6 +101,14 @@ def _terminate_process_tree(process: subprocess.Popen) -> None:
                 stderr=subprocess.DEVNULL,
             )
             killer.wait(timeout=3)
+            if killer.returncode != 0:
+                # A completed taskkill process is not proof that the tree was
+                # terminated. Fall back to the managed child when Windows
+                # denies or otherwise fails the tree-termination request.
+                try:
+                    process.terminate()
+                except OSError:
+                    pass
         except (OSError, subprocess.TimeoutExpired):
             try:
                 process.terminate()
