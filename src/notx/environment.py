@@ -12,6 +12,8 @@ from .config import load_config
 from .safety import require_running, run_managed_process
 
 TOOLS = ("git", "python", "adb", "curl", "ffmpeg")
+MIN_FREE_BYTES = 256 * 1024 * 1024
+VERSION_ARGS = {"git": ["--version"], "python": ["--version"], "adb": ["version"], "curl": ["--version"], "ffmpeg": ["-version"]}
 PACKAGE_NAMES = {
     "termux": {"git": "git", "python": "python", "adb": "android-tools", "curl": "curl", "ffmpeg": "ffmpeg"},
     "apt": {"git": "git", "python": "python3", "adb": "adb", "curl": "curl", "ffmpeg": "ffmpeg"},
@@ -37,17 +39,58 @@ def detect_environment() -> dict:
             manager = "apt"
     else:
         manager = None
-    available = {name: bool(shutil.which("python" if name == "python" else name)) for name in TOOLS}
-    if not available["python"]:
-        available["python"] = bool(shutil.which("python3") or shutil.which("py"))
+    executable_paths = {}
+    available = {}
+    for name in TOOLS:
+        candidates = ("python", "python3", "py") if name == "python" else (name,)
+        executable = next((shutil.which(item) for item in candidates if shutil.which(item)), None)
+        executable_paths[name] = executable
+        available[name] = executable is not None
+    try:
+        usage = shutil.disk_usage(os.path.expanduser("~"))
+        storage = {
+            "path": os.path.expanduser("~"),
+            "total_bytes": usage.total,
+            "free_bytes": usage.free,
+            "sufficient_for_core": usage.free >= MIN_FREE_BYTES,
+        }
+    except OSError as exc:
+        storage = {"path": os.path.expanduser("~"), "error": str(exc), "sufficient_for_core": False}
     return {
         "system": platform.system(),
         "release": platform.release(),
         "machine": platform.machine(),
+        "python_version": platform.python_version(),
         "termux": termux,
         "package_manager": manager,
         "available": available,
+        "executables": executable_paths,
+        "storage": storage,
+        "core_minimum_free_bytes": MIN_FREE_BYTES,
+        "optional_components": ["adb", "curl", "ffmpeg"],
+        "models_downloaded_automatically": False,
     }
+
+
+def verify_dependency(name: str) -> dict:
+    """Verify an allowlisted runtime executable by invoking its version command."""
+    if name not in TOOLS:
+        raise ValueError("Unsupported dependency. Choose: " + ", ".join(TOOLS))
+    info = detect_environment()
+    executable = info["executables"].get(name)
+    if not executable:
+        return {"verified": False, "tool": name, "detail": "Executable not found on PATH."}
+    try:
+        result = subprocess.run(
+            [executable, *VERSION_ARGS[name]],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {"verified": False, "tool": name, "detail": f"Version probe failed: {type(exc).__name__}."}
+    output = (result.stdout or result.stderr or "").strip().splitlines()
+    if result.returncode != 0 or not output:
+        return {"verified": False, "tool": name, "exit_code": result.returncode, "detail": "Version probe did not return a usable version."}
+    return {"verified": True, "tool": name, "path": executable, "version": output[0][:300]}
 
 
 def install_dependency(name: str, *, timeout: int = 600) -> dict:
@@ -60,7 +103,10 @@ def install_dependency(name: str, *, timeout: int = 600) -> dict:
     info = detect_environment()
     manager = info["package_manager"]
     if info["available"].get(name):
-        return {"installed": False, "already_available": True, "tool": name, "detail": "Already available."}
+        verified = verify_dependency(name)
+        if not verified["verified"]:
+            raise RuntimeError(f"{name} is present but failed its version check.")
+        return {"installed": False, "already_available": True, "verified": True, "tool": name, "version": verified["version"], "detail": "Already installed and verified."}
     if manager is None or name not in PACKAGE_NAMES.get(manager, {}):
         raise RuntimeError(f"No supported package mapping for {name} on this environment.")
     package = PACKAGE_NAMES[manager][name]
@@ -97,7 +143,8 @@ def install_dependency(name: str, *, timeout: int = 600) -> dict:
     if result["exit_code"]:
         # Avoid dumping arbitrary package-manager output into chat; callers can inspect the local terminal.
         raise RuntimeError(f"Package manager failed to install {name} (exit code {result['exit_code']}).")
-    refreshed = detect_environment()
-    if not refreshed["available"].get(name):
-        raise RuntimeError(f"Package manager completed, but {name} is still not detectable on PATH.")
-    return {"installed": True, "already_available": False, "tool": name, "detail": f"Installed and detected using {manager}."}
+    verified = verify_dependency(name)
+    if not verified["verified"]:
+        raise RuntimeError(f"Package manager completed, but {name} failed post-install verification.")
+    return {"installed": True, "already_available": False, "verified": True, "tool": name,
+            "version": verified["version"], "detail": f"Installed and verified using {manager}."}
