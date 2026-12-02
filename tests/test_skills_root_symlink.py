@@ -20,3 +20,98 @@ def test_list_skills_does_not_follow_symlinked_skills_root(tmp_path: Path, monke
     monkeypatch.setattr(skills, "SKILLS_DIR", skills_root)
 
     assert skills.list_skills() == []
+
+
+def _link(link, target, *, directory=False):
+    try:
+        link.symlink_to(target, target_is_directory=directory)
+    except (NotImplementedError, OSError) as exc:
+        pytest.skip(f"symlinks unavailable: {exc}")
+
+
+def test_linked_child_and_manifest_rejected(tmp_path, monkeypatch):
+    root = tmp_path / "skills"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    original = outside / "SKILL.md"
+    original.write_text("# Original", encoding="utf-8")
+    child = root / "linked"
+    _link(child, outside, directory=True)
+    bad = root / "badmanifest"
+    bad.mkdir()
+    _link(bad / "SKILL.md", original)
+    monkeypatch.setattr(skills, "SKILLS_DIR", root)
+
+    assert skills.list_skills() == []
+    with pytest.raises(ValueError):
+        skills.inspect_skill(child)
+    with pytest.raises(ValueError):
+        skills.inspect_skill(bad)
+    with pytest.raises(ValueError):
+        skills.install_local_skill(child, approved=True)
+    with pytest.raises(FileNotFoundError):
+        skills.remove_skill("linked", approved=True)
+    assert original.read_text(encoding="utf-8") == "# Original"
+
+
+def test_redirected_root_rejected_for_read_install_and_remove(tmp_path, monkeypatch):
+    outside = tmp_path / "outside"
+    child = outside / "demo"
+    child.mkdir(parents=True)
+    (child / "SKILL.md").write_text("# Demo", encoding="utf-8")
+    root = tmp_path / "skills"
+    _link(root, outside, directory=True)
+    monkeypatch.setattr(skills, "SKILLS_DIR", root)
+
+    with pytest.raises(PermissionError, match="Symbolic-link"):
+        skills.inspect_installed_skill("demo")
+    with pytest.raises(ValueError, match="symbolic link"):
+        skills.install_local_skill(child, approved=True)
+    with pytest.raises(ValueError, match="symbolic link"):
+        skills.remove_skill("demo", approved=True)
+    assert child.is_dir()
+
+
+def test_manifest_swapped_at_open_is_rejected(tmp_path, monkeypatch):
+    source = tmp_path / "demo"
+    source.mkdir()
+    manifest = source / "SKILL.md"
+    manifest.write_text("# Safe", encoding="utf-8")
+    outside = tmp_path / "private.txt"
+    outside.write_text("private", encoding="utf-8")
+    link = tmp_path / "link"
+    _link(link, outside)
+    monkeypatch.setattr(skills, "SKILLS_DIR", tmp_path / "installed")
+    open_file = skills.os.open
+
+    def swap(path, flags, *args, **kwargs):
+        if path == manifest:
+            link.replace(manifest)
+        return open_file(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(skills.os, "open", swap)
+    with pytest.raises((ValueError, OSError)):
+        skills.install_local_skill(source, approved=True)
+    assert not skills.SKILLS_DIR.exists()
+
+
+@pytest.mark.parametrize("subdirectory", ["../outside", "nested/../../outside", "C:outside", "/outside", r"nested\..\outside"])
+def test_remote_rejects_traversal_before_clone(monkeypatch, subdirectory):
+    monkeypatch.setattr(skills, "run_managed_process", lambda *a, **k: pytest.fail("must not clone"))
+    with pytest.raises(ValueError, match="repository-relative"):
+        skills.install_github_skill("https://github.com/example/demo", subdirectory=subdirectory, approved=True)
+
+
+def test_regular_skill_round_trip(tmp_path, monkeypatch):
+    source = tmp_path / "demo"
+    source.mkdir()
+    (source / "SKILL.md").write_bytes(b"# Demo\r\n")
+    (source / "unused.py").write_text("# not installed", encoding="utf-8")
+    monkeypatch.setattr(skills, "SKILLS_DIR", tmp_path / "installed")
+    target = skills.install_local_skill(source, approved=True)
+    assert [item["name"] for item in skills.list_skills()] == ["demo"]
+    assert skills.inspect_installed_skill("demo")["content"] == "# Demo\n"
+    assert [item.name for item in target.iterdir()] == ["SKILL.md"]
+    skills.remove_skill("demo", approved=True)
+    assert skills.list_skills() == []

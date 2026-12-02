@@ -188,9 +188,8 @@ def test_install_dependency_skips_existing_tool(monkeypatch):
     def unexpected(*args, **kwargs):
         pytest.fail("Existing dependency should not prompt for or run an installation.")
 
-    monkeypatch.setattr(environment.subprocess, "run", probe)
+    monkeypatch.setattr(environment, "run_managed_process", probe)
     monkeypatch.setattr(environment, "request_approval", unexpected)
-    monkeypatch.setattr(environment, "run_managed_process", unexpected)
     result = environment.install_dependency("git")
     assert result["already_available"] and result["verified"]
     assert not result["installed"]
@@ -279,6 +278,7 @@ def test_verify_dependency_probe_is_emergency_stop_aware(monkeypatch):
     assert calls[0][0] == ["/usr/bin/git", "--version"]
     assert calls[0][1]["timeout"] == 10
     assert calls[0][1]["capture_output"] is True
+    assert calls[0][1]["max_output_bytes"] == 4096
 
 
 def test_available_tools_standard_is_read_only():

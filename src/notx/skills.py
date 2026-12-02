@@ -5,12 +5,13 @@ runs code from that skill.
 """
 from __future__ import annotations
 
+import os
 import re
+import stat
 import shutil
-import subprocess
 import tempfile
 from urllib.parse import urlsplit
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from .config import CONFIG_DIR
 from .safety import require_running, run_managed_process
@@ -20,41 +21,87 @@ MAX_SKILL_FILE_BYTES = 256_000
 SKILL_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 
-def _valid_skill_dir(path: Path) -> tuple[str, Path]:
-    if path.is_symlink() or not path.is_dir():
+def _is_link(info: os.stat_result) -> bool:
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
+def _is_redirected(path: Path) -> bool:
+    try:
+        return _is_link(path.lstat())
+    except FileNotFoundError:
+        return False
+
+
+def _read_skill(path: Path) -> tuple[str, bytes]:
+    directory = path.lstat()
+    if _is_link(directory) or not stat.S_ISDIR(directory.st_mode):
         raise ValueError("A skill must be a regular directory.")
-    manifest = path / "SKILL.md"
-    if manifest.is_symlink() or not manifest.is_file():
-        raise ValueError("Skill is missing a regular SKILL.md file.")
-    if manifest.stat().st_size > MAX_SKILL_FILE_BYTES:
-        raise ValueError("SKILL.md exceeds the 256 KB limit.")
     name = path.name.casefold()
     if not SKILL_NAME.fullmatch(name):
         raise ValueError("Skill directory name contains unsupported characters.")
-    text = manifest.read_text(encoding="utf-8")
-    if not text.strip():
+    manifest = path / "SKILL.md"
+    try:
+        before = manifest.lstat()
+    except FileNotFoundError:
+        raise ValueError("Skill is missing a regular SKILL.md file.") from None
+    if _is_link(before) or not stat.S_ISREG(before.st_mode):
+        raise ValueError("Skill is missing a regular SKILL.md file.")
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    with os.fdopen(os.open(manifest, flags), "rb") as stream:
+        actual = os.fstat(stream.fileno())
+        current = manifest.lstat()
+        current_dir = path.lstat()
+        if (not stat.S_ISREG(actual.st_mode) or not os.path.samestat(before, actual)
+                or _is_link(current) or not os.path.samestat(current, actual)
+                or _is_link(current_dir) or not os.path.samestat(directory, current_dir)):
+            raise ValueError("Skill changed while opening SKILL.md.")
+        content = stream.read(MAX_SKILL_FILE_BYTES + 1)
+    if len(content) > MAX_SKILL_FILE_BYTES:
+        raise ValueError("SKILL.md exceeds the 256 KB limit.")
+    if not content.decode("utf-8").strip():
         raise ValueError("SKILL.md cannot be empty.")
-    return name, manifest
+    return name, content
 
 
 def list_skills() -> list[dict[str, str]]:
     # Do not follow a redirected skills root: every child would otherwise be
     # read from an operator-unapproved location outside the configured home.
-    if SKILLS_DIR.is_symlink() or not SKILLS_DIR.exists():
+    if _is_redirected(SKILLS_DIR) or not SKILLS_DIR.exists():
         return []
     found = []
     for child in sorted(SKILLS_DIR.iterdir(), key=lambda p: p.name.casefold()):
         try:
-            name, manifest = _valid_skill_dir(child)
+            name, _ = _read_skill(child)
         except (OSError, ValueError, UnicodeError):
             continue
-        found.append({"name": name, "path": str(child), "manifest": str(manifest)})
+        found.append({"name": name, "path": str(child), "manifest": str(child / "SKILL.md")})
     return found
 
 
 def inspect_skill(path: str | Path) -> dict[str, str]:
-    name, manifest = _valid_skill_dir(Path(path).expanduser())
-    return {"name": name, "path": str(manifest.parent), "content": manifest.read_text(encoding="utf-8")}
+    directory = Path(path).expanduser()
+    name, content = _read_skill(directory)
+    return {"name": name, "path": str(directory),
+            "content": content.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")}
+
+
+def inspect_installed_skill(name: str) -> dict[str, str]:
+    if not isinstance(name, str) or not SKILL_NAME.fullmatch(name):
+        raise ValueError("Invalid installed skill name.")
+    path = SKILLS_DIR / name
+    if _is_redirected(SKILLS_DIR) or _is_redirected(path):
+        raise PermissionError("Symbolic-link skills are not accepted.")
+    root = SKILLS_DIR.lstat()
+    if _is_link(root):
+        raise PermissionError("Symbolic-link skills are not accepted.")
+    item = inspect_skill(path)
+    current = SKILLS_DIR.lstat()
+    if _is_link(current) or not os.path.samestat(root, current):
+        raise PermissionError("Skills root changed while reading the installed skill.")
+    return item
 
 
 def install_local_skill(source: str | Path, *, approved: bool = False) -> Path:
@@ -62,22 +109,19 @@ def install_local_skill(source: str | Path, *, approved: bool = False) -> Path:
     require_running()
     if not approved:
         raise PermissionError("Skill installation requires explicit operator approval.")
-    original_source = Path(source).expanduser()
-    if original_source.is_symlink():
-        raise ValueError("Skill source cannot be a symbolic link.")
-    source_path = original_source.resolve()
-    name, _ = _valid_skill_dir(source_path)
+    name, content = _read_skill(Path(source).expanduser())
     require_running()
-    if SKILLS_DIR.is_symlink():
+    if _is_redirected(SKILLS_DIR):
         raise ValueError("Skills directory cannot be a symbolic link.")
     SKILLS_DIR.mkdir(parents=True, exist_ok=True)
     target = SKILLS_DIR / name
-    if target.exists():
+    if target.exists() or _is_redirected(target):
         raise FileExistsError(f"Skill already installed: {name}")
     # Copy only the validated manifest; do not import or execute arbitrary files.
     target.mkdir(mode=0o700)
     try:
-        shutil.copyfile(source_path / "SKILL.md", target / "SKILL.md")
+        with (target / "SKILL.md").open("xb") as stream:
+            stream.write(content)
     except Exception:
         shutil.rmtree(target, ignore_errors=True)
         raise
@@ -86,14 +130,14 @@ def install_local_skill(source: str | Path, *, approved: bool = False) -> Path:
 
 def remove_skill(name: str, *, approved: bool = False) -> None:
     require_running()
-    if SKILLS_DIR.is_symlink():
+    if _is_redirected(SKILLS_DIR):
         raise ValueError("Skills directory cannot be a symbolic link.")
     if not approved:
         raise PermissionError("Skill removal requires explicit operator approval.")
     if not isinstance(name, str) or not SKILL_NAME.fullmatch(name):
         raise ValueError("Invalid skill name.")
     target = SKILLS_DIR / name
-    if target.is_symlink() or not target.is_dir():
+    if _is_redirected(target) or not target.is_dir():
         raise FileNotFoundError(f"Installed skill not found: {name}")
     shutil.rmtree(target)
 
@@ -121,11 +165,13 @@ def install_github_skill(
     ):
         raise ValueError("Only public HTTPS GitHub repository URLs are supported.")
     parts = [part for part in parsed.path.strip("/").split("/") if part]
-    if len(parts) != 2 or any(part in (".", "..") for part in parts):
+    if (len(parts) != 2 or any(not re.fullmatch(r"[A-Za-z0-9_.-]+", part) for part in parts)
+            or parts[0] in (".", "..") or parts[1].removesuffix(".git") in ("", ".", "..")):
         raise ValueError("Use a GitHub URL in the form https://github.com/owner/repository.")
     if subdirectory:
         relative = Path(subdirectory)
-        if relative.is_absolute() or any(part in ("..", ".") for part in relative.parts):
+        if (relative.is_absolute() or PureWindowsPath(subdirectory).anchor or "\\" in subdirectory
+                or any(part == ".." for part in relative.parts)):
             raise ValueError("Skill subdirectory must be a safe repository-relative path.")
     with tempfile.TemporaryDirectory(prefix="notx-skill-") as temporary:
         checkout = Path(temporary) / parts[1].removesuffix(".git")
@@ -144,6 +190,8 @@ def install_github_skill(
         if result["exit_code"]:
             raise RuntimeError("GitHub skill download failed. Check the repository URL and network connection.")
         require_running()
+        if _is_redirected(checkout):
+            raise ValueError("Skill checkout cannot be a symbolic link.")
         source = checkout / subdirectory if subdirectory else checkout
         resolved_source = source.resolve()
         try:
@@ -153,6 +201,6 @@ def install_github_skill(
         cursor = checkout
         for part in Path(subdirectory).parts:
             cursor = cursor / part
-            if cursor.is_symlink():
+            if _is_redirected(cursor):
                 raise ValueError("Skill subdirectory cannot contain symbolic links.")
-        return install_local_skill(resolved_source, approved=True)
+        return install_local_skill(source, approved=True)
