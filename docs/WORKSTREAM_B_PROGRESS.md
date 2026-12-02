@@ -8,7 +8,7 @@
 
 # Workstream B requirement tracker
 
-Evidence snapshot: 2026-12-02 UTC. Implementation and local checks below refer to `9748d3013266563111aedfc1c29ef5c2a272fe60` on `coderabbit/comprehensive-codebase-fixes/a2ccda37`. <!-- coderabbit-ai-generated:v1 -->
+Evidence snapshot: 2026-12-03 UTC. The current documentation head is `b70579ff63d0df90ce09a6f45bf2bb8260a3c68c` on `coderabbit/comprehensive-codebase-fixes/a2ccda37`. The implementation/test evidence below is inherited from the staged audit branch and must not be interpreted as CI or physical-platform acceptance of this documentation head. <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:66981f614f0abb53b64e76d7752acc42be9b06409112844cb0140d14ecfa0185 -->
 
