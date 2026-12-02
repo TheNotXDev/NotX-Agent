@@ -716,7 +716,13 @@ notx skills install https://github.com/owner/repository --subdir path/to/skill
 notx skills remove my-skill
 ```
 
-Installation and removal ask for confirmation. Only the validated `SKILL.md` file is copied; skill code is not executed. Remote installation from a supplied public GitHub repository URL is supported; NotX clones without submodules and copies only the selected `SKILL.md`, without executing repository code. Search/discovery, commit pinning/signature verification, update management, and automatic skill execution are not implemented yet.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:83194aeef1e23eb947d8b56913094fbeb0c1529463251c4b10c2b152eaf901b3 -->
+
+Installation and removal ask for confirmation. Only the validated `SKILL.md` file is copied; skill code is not executed. Remote installation from a supplied public GitHub repository URL is supported; NotX clones without submodules and copies only the selected `SKILL.md`, without executing repository code. Use a full Git commit with `--revision` to pin a CLI installation. Remote catalog search, signature verification, automatic updates and executable skills are deferred. See [local operations](docs/V1_LOCAL_OPERATIONS.md).
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Deferred integrations
 
@@ -867,7 +873,13 @@ The [GitHub Actions workflow](.github/workflows/tests.yml) builds the wheel and 
 The following are future areas of work and are **not available as completed features in the current build**:
 
 - Broader permission-enforced tool catalog, browser automation, and full desktop/computer control.
-- Skill search/discovery, commit pinning, provenance/integrity verification, automatic updates, and richer skill management.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:259403ce5cef69c52a679106072e6a5802c2f55c9bdc0ee67592d7c4e7a5488a -->
+
+- Remote skill catalog search, publisher signature verification and automatic updates.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Browser automation and research workflows.
 - More advanced memory and persistent task management.
 - Broader Windows, Termux, and device-specific validation.

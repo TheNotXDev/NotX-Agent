@@ -21,7 +21,13 @@ High- and critical-risk actions always require an explicit `Approve` response. T
 
 ## Skills foundation
 
-A skill is a directory containing a `SKILL.md` instruction document. The manager can discover valid local skills, inspect a manifest, install from a local directory or a supplied public GitHub repository URL, and remove an installed skill after approval. Remote installs clone without submodules and copy only `SKILL.md`; repository code is not executed. Search/discovery, commit pinning/signature verification, automatic updates, and executable skill plugins are not implemented.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:26d0e903276aed9e0bfc4f3d1abecf9afa7b25d5b686f2c1882796b2290fb66f -->
+
+A skill is a directory containing a `SKILL.md` instruction document. The manager can discover valid local skills, inspect a manifest, install from a local directory or a supplied public GitHub repository URL, and remove an installed skill after approval. Remote installs clone without submodules and copy only `SKILL.md`; repository code is not executed. CLI installs support an explicit commit pin. See [local operations](V1_LOCAL_OPERATIONS.md) for metadata and constraints. Remote catalogs, signatures, updates and executable plugins are deferred.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Objective tool loop
 
@@ -36,7 +42,13 @@ Discord and Telegram adapters are deferred and have no V1 CLI routes. ADB suppor
 ## Not yet implemented
 
 - Broader autonomous model tool set and additional provider-specific tool-call compatibility.
-- Remote GitHub skill search/discovery, commit pinning, and provenance/integrity verification.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:75f19af0478c49951c5e23d53b064d79aba0560dc2aa30e51fa6fe9ff1809167 -->
+
+- Remote skill catalog search and publisher signature verification.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Broader environment-aware dependency installation, setup orchestration, and automatic repair.
 - Remote asynchronous approval notifications and approvals across Discord/Telegram interfaces (current reminders are synchronous terminal prompts).
 - Browser automation, ADB app workflows/screenshots/accessibility inspection, Telegram/Discord workflow automation, and broader external integrations.

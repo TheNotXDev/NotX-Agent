@@ -6,7 +6,30 @@
 
 <!-- coderabbit-ai-generated-section:v1:65041f07250b60b4118370674c55ab11418f93a5a5801f31ecf375c451236fa8 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:6b149fb2b5004e927ab9624a6e9d0e4077ff25a2233ff5ba5618217854781ce9 -->
+
 # Workstream B requirement tracker
+
+## Current PR evidence
+
+| PR | Implementation SHA | Standalone Tests run |
+|---|---|---|
+| #6 | `ee914b175764fbe6e5eb15853a7bcf7ee81d2d51` | [46968697979](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697979) |
+| #10 | `f0c0cb7e835ff36f118d6250434e713124359a4f` | [46968694297](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968694297) |
+| #11 | `b1931ddfcc2abefc2fa0b9fcac767aa689f4be0f` | [46968697539](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697539) |
+| #12 | `af8e8f4f054db8edee7ac2010bc720245bada0ca` | [46970078816](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46970078816) |
+
+All four implementation revisions above passed their own nine jobs: wheel/CLI, Ubuntu 3.11–3.14, Windows 3.11/3.14 and Intel macOS 3.11/3.14. The #10 conflict was repaired without retargeting; #11 contains this exact #10 revision and #12 contains #11. The earlier standalone #10 failure was real and is no longer present. See the [current acceptance matrix](V1_ACCEPTANCE_MATRIX.md) for the product-level limits.
+
+**FEATURE-TESTED:** process cleanup, approval serialization, standalone persistence and skill regressions; CLI round plans and verified outcomes; handler dispatch, scoped permissions, offline project wheels, pinned skill installs and local model copy/removal. **LIVE-TESTED on Linux:** model-selected read recovery and explicit local GGUF copy/removal. **BLOCKED:** hosted provider, physical Termux and native operator acceptance. **IN PROGRESS:** broader recovery, dependency replay and model compatibility. **NOT STARTED:** final terminal branding.
+
+## Historical snapshots
+
+The dates, heads, statuses and outstanding work below describe earlier revisions. Refer to the table above for current results.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Evidence snapshot: 2026-12-03 UTC. The current documentation head is `b70579ff63d0df90ce09a6f45bf2bb8260a3c68c` on `coderabbit/comprehensive-codebase-fixes/a2ccda37`. The implementation/test evidence below is inherited from the staged audit branch and must not be interpreted as CI or physical-platform acceptance of this documentation head. <!-- coderabbit-ai-generated:v1 -->
 

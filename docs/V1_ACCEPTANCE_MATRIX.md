@@ -2,38 +2,51 @@
 
 # NotX V1 acceptance matrix
 
-Implementation/test evidence recorded by the audit branch at `c758433717e4487c79f813c3198e8a37f0a979ec`. The documentation has since received research and evidence updates. The exact PR head `dccc4a2fb99bb54de178db0d8eff99f2f3460a2a` passed GitHub Actions run `46961984034` (9/9 jobs: package, Ubuntu, Windows and macOS CI matrix). This is a staged V1 candidate, not a release. PASS below applies only to the scope explicitly described. CI is not equivalent to native operator acceptance or Android/Termux device evidence.
+<!-- coderabbit-ai-generated:v1 -->
 
-| ID | Acceptance criterion | Result | Evidence or missing requirement |
-|---|---|---|---|
-| V1-01 | Fresh install and setup without config editing | PASS | Clean Linux wheel installation and both actual launchers. Numbered setup persists valid configuration; Linux PTY test exercised Up/Down, Enter, Escape, terminal recovery and cancellation without writes. In-wizard optional package/skill installation is not implemented. |
-| V1-02 | Actual provider connectivity | BLOCKED | Local model request succeeded. No owner-approved hosted model/credential with an approved budget; hosted wire tests use synthetic fixtures. |
-| V1-03 | Local model configuration | PASS | Actual llama.cpp 8681/Qwen2.5-0.5B-Instruct Q4_K_M on x86_64 Linux. NotX did not download or install the model. Automated compatibility and artifact lifecycle are unfinished. |
-| V1-04 | Real objective understood and planned | FAIL | Local inference chose real tools and completed specimen objectives. No durable pre-execution plan or explicit verification stage yet; the execution journal records attempted steps, not a plan. |
-| V1-05 | Correct tool selection and execution | PASS | Live model selected workspace read, installed instruction skill and approved file creation, with observed bytes and completed events. Handler-driven registry migration and a dedicated editing tool are unfinished. |
-| V1-06 | Approval enforcement for protected actions | PASS | Live PTY approval gate prevented creation before confirmation. Unit and integration tests cover explicit approval, denial, STOP, permission revocation and private-state boundaries. Host installs and Git skill downloads now always prompt; scoped Suggest/Ask/Trusted policy is unfinished. |
-| V1-07 | Python dependency detection and installation | FAIL | Existing Python/tool probe, allowlisted host installer, approval and verification tests passed. Project/venv package install and retry integration is absent; no real host package install was run on Termux, Windows or macOS. |
-| V1-08 | Skill discovery, installation and use | PASS | Real local skill install/read by Qwen, plus symlink and escape regressions. Instruction-only; metadata/compatibility and immutable source pinning remain unfinished. |
-| V1-09 | Persistent conversation continuation | PASS | Reopen preserves order and isolates projects; SQLite journal records attempts and cascades deletion; backup restore verified into empty state. No automatic replay or deletion. Gateway has no durable journal association; FTS and storage-pressure suggestions are unfinished. |
-| V1-10 | Emergency STOP during an active subprocess | PASS | Actual Linux terminal command returned 130 and its child PID disappeared; STOP during a local inference request also returned 130 without an accepted answer. New Windows/macOS native STOP verification is pending. |
-| V1-11 | Error detection, recovery and truthful reporting | FAIL | Independent integration test used a real exit-7 subprocess, then a real workspace read under a scripted provider, with failed/completed outcomes. <!-- coderabbit-ai-generated:v1 -->
+<!-- coderabbit-ai-generated-section:v1:2393a41f902ba5fb3d9e254983d64bbd4a57ed7dcd096dd976c359b739fe373b -->
 
-<!-- coderabbit-ai-generated-section:v1:702a9535da3d888f7d9a1692025a1a98fb1143ed3aeb6b62eaab2fb2c0c4e57d -->
+These results distinguish feature tests from operator acceptance. A scoped PASS establishes only the behavior in its evidence column. The full product has not passed acceptance.
 
-Both live recovery trials failed: Qwen stopped after the induced missing-file error on the first and skipped the intended first step on the second.
+| ID | Result | Evidence and scope |
+|---|---|---|
+| 01 Install and guided setup | PASS | Isolated wheel and installed CLI checks; numbered setup and cancellation tests. Prior Linux terminal evidence includes arrow keys and masked entry. |
+| 02 Hosted connectivity | BLOCKED | No approved hosted account/model and spending budget. Adapter fixtures do not meet this gate. |
+| 03 Local configuration | PASS | Real CPU inference with llama.cpp and Qwen2.5-0.5B-Instruct Q4_K_M. Offline GGUF import/remove tested; no automatic download or hardware recommendation. |
+| 04 Objective planning | PASS for CLI tool rounds | The CLI stores the ordered tools for the round before dispatch and verifies persisted outcomes at completion. Local model chose two workspace reads. No independent proof of broad semantic goals or durable gateway plan. |
+| 05 Tool execution | PASS | Twelve schemas dispatch through handlers after permission checks. Workspace create verifies bytes; a nonzero command exit is failure. |
+| 06 Approval | PASS | Regression suite covers denied, revoked, and interrupted work; explicit Ask/Suggest/Trusted choices restrict objective tools. Trusted read scope cannot grant a missing access permission. |
+| 07 Project dependencies | PASS for offline wheels | Real project venv creation, pip installation and repeat metadata probe. Rejection and digest mismatch cause no project installation. No general resolver or automatic replay of a failed user command. |
+| 08 Skills | PASS | Real pinned Git fixture, instruction validation, OS/Python checks, local read and install/remove. Windows junction and directory-sharing tests. Prior Linux Qwen run used an installed skill. |
+| 09 Conversation continuation | PASS | Tests cover continuation, project isolation, atomic migration, attachments, search, cascade deletion, backup and restore into empty state. Search uses escaped substring matching. No automatic deletion. |
+| 10 STOP | PASS for supervised processes | Active POSIX groups and Windows child trees tested; Ctrl-C and timeout regressions. Previously detached processes outside supervision are not covered. |
+| 11 Recovery | PASS for named local reads | Live local inference first failed reading first.txt and then read fallback.txt. The final report contained the observed fallback contents. One correction; no automatic side-effect retries or paid-model retry. |
+| 12 Physical Android ARM64 Termux | BLOCKED | No physical device was available. |
+| 13 Native operator acceptance | BLOCKED | Ubuntu sandbox with real processes and terminal. Hosted Windows/Intel macOS test execution is automated evidence only. |
+| 14 Deferred interfaces | PASS | Voice absent; Discord/Telegram have no active V1 CLI route or wheel extra. Legacy sources retained. |
+| 15 Regression coverage and docs | PASS | Actual pytest, source compilation and isolated wheel checks. See the runs below for skips per OS. |
+| 16 Dashboard/branding | NOT TESTED | Intentionally deferred until core acceptance. |
 
-<!-- /coderabbit-ai-generated:v1 --> Model-supplied prose remains distinct from observed steps. |
-| V1-12 | Android ARM64 Termux on actual hardware | BLOCKED | No physical Android ARM64 device attached. |
-| V1-13 | Native Windows, Linux and macOS install/runtime | BLOCKED | Actual Linux x86_64 runtime passed. Exact PR #12 head passed Windows and macOS CI jobs (Python 3.11 and 3.14) plus Ubuntu CI. Native interactive/operator acceptance on Windows and macOS is still not performed; CI does not prove all host-specific behavior. |
-| V1-14 | Voice and Discord absent from active V1 | PASS | No voice implementation or dependencies present; Discord and Telegram CLI routes and install extras were removed. Legacy source and config are preserved. Fresh wheel CLI check ran without messaging extras. |
-| V1-15 | Regression tests and docs updated | PASS | Real pytest on Ubuntu: **242 passed, zero failures, 1 Windows-only skip per Python 3.11, 3.12, 3.13, 3.14**; compile and wheel checks passed each. Standalone #10's Linux suite still has one stale probe failure; it is absent in the #11-based candidate. |
-| V1-16 | Terminal UI and branding | NOT TESTED | Plain guided menus and tagline exist. Dashboard and gradient remain NOT STARTED until the core acceptance gate. |
+| PR | Implementation SHA | Standalone Tests run |
+|---|---|---|
+| #6 | `ee914b175764fbe6e5eb15853a7bcf7ee81d2d51` | [46968697979](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697979) |
+| #10 | `f0c0cb7e835ff36f118d6250434e713124359a4f` | [46968694297](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968694297) |
+| #11 | `b1931ddfcc2abefc2fa0b9fcac767aa689f4be0f` | [46968697539](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697539) |
+| #12 | `af8e8f4f054db8edee7ac2010bc720245bada0ca` | [46970078816](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46970078816) |
 
-## Remaining prerequisites
+
+
+<!-- /coderabbit-ai-generated:v1 -->## Remaining prerequisites
 
 - **FEATURE-TESTED (research deliverable only):** the two supplied Hermes ZIPs were CRC-verified, found complementary with zero path overlap, and selected source modules were inspected directly. See `HERMES_SOURCE_ANALYSIS.md`. No Hermes code has been copied. ZIP commit provenance remains unverified because there is no `.git` directory. The supplied research PDF is a separate 1 Dec 2026 pinned-source report, not a substitute for the ZIP source audit.
 - **BLOCKED:** an approved hosted provider test account; native Windows, macOS and Android ARM64 Termux targets; owner-approved Web/PWA requirements.
-- **IN PROGRESS:** durable plan state, loop deadline, execution reporting, safe permission policies, registry migration, project venv/package workflow, verified recovery across model variants, revised skill metadata and trust, and local model lifecycle. See [decisions](IMPLEMENTATION_DECISIONS.md) and [source analysis](HERMES_SOURCE_ANALYSIS.md).
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a6d8ebdce2d7490d85d13460ae1ef57ec72f6db041ac5a1ae27daa806840eb0d -->
+
+- **IN PROGRESS:** whole-objective deadlines, broader model recovery, general dependency repair, local-model compatibility checks, and native acceptance. See [implementation decisions](IMPLEMENTATION_DECISIONS.md).
+
+<!-- /coderabbit-ai-generated:v1 -->
 - **NOT STARTED or deferred:** terminal branding until the core passes; voice; Discord/Telegram activation; browser automation, remote approvals and broader app integrations.
 
 For native verification use the [operator checklist](OPERATOR_ACCEPTANCE.md). Do not share credentials or trace logs containing private prompts.

@@ -59,7 +59,13 @@ The gateway is loopback-only, limits concurrent handlers and client read time, a
 
 ## Conversation storage
 
-`conversation_cli.py` and the foreground chat use `conversations.py` under the local OS account. SQLite schema v2 indexes attachment rows by conversation and ID. Foreign keys cascade message and attachment removal. Upgrading v1 adds one table and one index in a transaction. The SQLite backup includes the content. Project IDs scope chat reopening and search; they are not authentication for different people sharing an OS account. Use separate OS accounts/private state directories for separate operators. Attachments are not included in requests to the provider.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:3893e2befd0503418e81340724ae38b5897d14eb1e0fca6a35feb42a917bc07d -->
+
+`conversation_cli.py` and the foreground chat use `conversations.py` under the local OS account. SQLite schema v3 includes a tool-step journal and indexes attachment rows by conversation and ID. Foreign keys cascade message, journal and attachment removal. The migrations create the attachment and journal tables transactionally. The SQLite backup includes the content. Project IDs scope chat reopening and search; they are not authentication for different people sharing an OS account. Use separate OS accounts/private state directories for separate operators. Attachments are not included in requests to the provider.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 `provider_profiles.py` snapshots and explicitly selects validated provider settings in the locked private configuration. Dispatch uses only the active provider.
 
