@@ -2,11 +2,26 @@
 from __future__ import annotations
 import argparse,getpass,json,shlex,sys
 from . import __description__
-from .access import MODES,current_access_mode,set_access_mode,tool_is_allowed
+from .access import MODES,current_access_mode,tool_is_allowed
 from .config import CONFIG_FILE,load_config,update_config
 from .memory import add_note,clear_notes,delete_note,list_notes,search_notes
-from .providers import BUILTIN_PROVIDERS,validate_provider
-from .safety import emergency_stop,is_stopped,resume,require_running,stop_token
+from .providers import BUILTIN_PROVIDERS,configured_provider,validate_provider
+from .safety import EmergencyStop, emergency_stop,is_stopped,resume,require_running,stop_token
+
+
+def _hidden_secret(prompt):
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        try:
+            value = getpass.getpass(prompt)
+        except getpass.GetPassWarning:
+            raise ValueError("Hidden input unavailable; use a private interactive terminal.") from None
+        except EOFError:
+            raise ValueError("Secret entry cancelled.") from None
+    if not value or any(not 33 <= ord(c) <= 126 for c in value):
+        raise ValueError("Credential must contain only printable non-space ASCII characters.")
+    return value
 
 
 def _display_text(value: str) -> str:
@@ -30,6 +45,11 @@ def _parser():
     model=sub.add_parser("model",help="View or configure an AI provider")
     model.add_argument("--provider",choices=BUILTIN_PROVIDERS); model.add_argument("--name",help="Model identifier")
     model.add_argument("--base-url",default=""); model.add_argument("--verify",action="store_true",help="verify the configured provider and model with one small request")
+    profiles = sub.add_parser("profile", help="Manage saved provider settings without making requests")
+    ps = profiles.add_subparsers(dest="action", required=True)
+    ps.add_parser("list")
+    for action in ("save", "use", "remove"):
+        ps.add_parser(action).add_argument("name")
     mem=sub.add_parser("memory",help="Manage local notes"); mem.add_argument("action",nargs="?",choices=("list","add","search","delete","clear"),default="list"); mem.add_argument("text",nargs="*")
     sub.add_parser("tools",help="List registered tools")
     approval=sub.add_parser("approval",help="Configure routine action approval policy"); approval.add_argument("mode",nargs="?",choices=("always-ask","always-approval"))
@@ -88,7 +108,7 @@ def _setup():
             print(f"Setup cancelled; existing settings were not changed: {exc}", file=sys.stderr)
             return 2
         try:
-            key = "" if settings.name == "local" else getpass.getpass("API key (hidden input): ")
+            key = "" if settings.name == "local" else _hidden_secret("API key (hidden input): ")
         except (EOFError, KeyboardInterrupt):
             print("\nSetup cancelled; existing settings were not changed.", file=sys.stderr)
             return 1
@@ -159,14 +179,24 @@ def _chat(conversation_id=None, project_id=""):
             store.append_message(conversation_id, "assistant", answer)
             history.extend([{"role": "user", "content": text}, {"role": "assistant", "content": answer}])
             history = history[-12:]
-        except (RuntimeError, ValueError) as exc:
-            print(f"NotX error: {exc}", file=sys.stderr)
+        except EmergencyStop as exc:
+            print(str(exc), file=sys.stderr)
+            return 130
+        except (RuntimeError,ValueError) as exc:
+            print("NotX error: " + _display_text(str(exc)), file=sys.stderr)
+            if is_stopped(): return 130
+
 
 def main(argv=None):
     p=_parser(); args=p.parse_args(argv)
     if args.command is None: p.print_help(); return 0
     try:
-        if args.command=="setup": return _setup()
+        if args.command=="setup":
+            try:
+                return _setup()
+            except (EOFError, KeyboardInterrupt):
+                print("Setup cancelled.", file=sys.stderr)
+                return 1
         if args.command=="env":
             from .environment import detect_environment, verify_dependency
             result = detect_environment()
@@ -195,57 +225,64 @@ def main(argv=None):
             return 1 if failed else 0
         if args.command=="status":
             cfg=load_config()
+            provider = configured_provider(cfg)
             safe={"config_file":str(CONFIG_FILE),"access_mode":cfg["access"].get("mode","standard"),
-                  "provider":cfg["provider"].get("name","none"),"model":cfg["provider"].get("model",""),
+                  "provider":provider.name,"model":provider.model,
                   "memory_enabled":cfg["memory"].get("enabled",True),"emergency_stop":is_stopped(),"approval_mode":cfg.get("approval",{}).get("mode","always_ask")}
             print(json.dumps(safe,indent=2)); return 0
         if args.command=="acc":
-            if args.mode: set_access_mode(args.mode)
-            cfg=load_config()
-            if args.allow_tool:
-                if current_access_mode()!="custom":
-                    print("Switch to Custom access first: notx acc custom",file=sys.stderr); return 2
-                if args.allow_tool not in ("terminal", "mobile", "list_directory", "read_text_file", "write_text_file", "inspect_environment", "install_dependency", "list_installed_skills", "read_installed_skill", "install_github_skill"):
-                    print("Unknown tool. Available tools: terminal, mobile, list_directory, read_text_file, write_text_file",file=sys.stderr); return 2
-                def allow_tool(current):
-                    access = current.setdefault("access", {})
+            grants = {"terminal", "mobile", "list_directory", "read_text_file", "write_text_file",
+                      "inspect_environment", "install_dependency", "list_installed_skills",
+                      "read_installed_skill", "install_github_skill"}
+            for tool in (args.allow_tool, args.revoke_tool):
+                if tool is not None and tool not in grants:
+                    raise ValueError("Unknown tool. Available tools: " + ", ".join(sorted(grants)))
+            if args.mode or args.allow_tool or args.revoke_tool:
+                def change_access(current):
+                    access = current["access"]
                     if not isinstance(access, dict):
-                        raise RuntimeError("Access configuration must be a JSON object.")
-                    tools = access.setdefault("allowed_tools", [])
-                    if not isinstance(tools, list) or any(not isinstance(item, str) for item in tools):
-                        raise RuntimeError("Access tool permissions are malformed.")
-                    if args.allow_tool not in tools:
-                        tools.append(args.allow_tool)
-                update_config(allow_tool)
-            if args.revoke_tool:
-                if args.revoke_tool not in ("terminal", "mobile", "list_directory", "read_text_file", "write_text_file", "inspect_environment", "install_dependency", "list_installed_skills", "read_installed_skill", "install_github_skill"):
-                    print("Unknown tool. Available tools: terminal, mobile, list_directory, read_text_file, write_text_file, inspect_environment, install_dependency, list_installed_skills, read_installed_skill, install_github_skill",file=sys.stderr); return 2
-                def revoke_tool(current):
-                    access = current.setdefault("access", {})
-                    if not isinstance(access, dict):
-                        raise RuntimeError("Access configuration must be a JSON object.")
-                    access["allowed_tools"] = [
-                        item for item in access.get("allowed_tools", [])
-                        if isinstance(item, str) and item != args.revoke_tool
-                    ]
-                update_config(revoke_tool)
+                        raise ValueError("Access configuration must be a JSON object.")
+                    if args.mode:
+                        access["mode"] = args.mode
+                        if args.mode != "custom":
+                            access["allowed_tools"] = []
+                    allowed = access["allowed_tools"]
+                    if not isinstance(allowed, list) or not all(isinstance(t, str) for t in allowed):
+                        raise ValueError("Access tool permissions are malformed.")
+                    if args.allow_tool:
+                        if access["mode"] != "custom":
+                            raise ValueError("Switch to Custom access first: notx acc custom")
+                        if args.allow_tool not in allowed:
+                            allowed.append(args.allow_tool)
+                    if args.revoke_tool:
+                        access["allowed_tools"] = [t for t in allowed if t != args.revoke_tool]
+                update_config(change_access)
             cfg=load_config()
             mode=current_access_mode()
             print(f"Access profile: {mode}\n{MODES[mode]}")
             print("Allowed tools: "+(", ".join(cfg["access"].get("allowed_tools",[])) or "none"))
             return 0
+        if args.command == "profile":
+            from . import provider_profiles
+            if args.action == "list":
+                print(json.dumps(provider_profiles.names()))
+            else:
+                provider_profiles.change(args.action, args.name)
+                print("Provider profile updated.")
+            return 0
         if args.command=="model":
             if not args.provider:
-                cfg=load_config()["provider"]
+                current=load_config()
                 if args.verify:
                     from .providers import verify_provider
-                    print(json.dumps(verify_provider(), indent=2))
+                    print(json.dumps(verify_provider(current), indent=2))
                     return 0
-                print(f"Provider: {cfg.get('name') or 'none'}\nModel: {cfg.get('model') or 'not configured'}\nBase URL: {cfg.get('base_url') or 'default'}")
+                provider = configured_provider(current)
+                print(_display_text(f"Provider: {provider.name}\nModel: {provider.model or 'not configured'}\nBase URL: {provider.base_url or 'default'}"))
                 return 0
             if not args.name: print("--name is required.",file=sys.stderr); return 2
             settings=validate_provider(args.provider,args.name,args.base_url)
-            key="" if settings.name=="local" else getpass.getpass("API key (hidden input): ")
+            key="" if settings.name=="local" else _hidden_secret("API key (hidden input): ")
             update_config(lambda cfg: cfg.update({"provider": {
                 "name": settings.name, "model": settings.model,
                 "base_url": settings.base_url, "api_key": key or "",
@@ -265,13 +302,19 @@ def main(argv=None):
                 if not query: print("Usage: notx memory search <text>",file=sys.stderr); return 2
                 notes=search_notes(query)
                 if not notes: print("No matching notes.")
-                for note in notes: print(f"- {_display_text(note['text'])} ({note['created_at']})")
+                for note in notes: print(f"- {_display_text(note['text'])} ({_display_text(note['created_at'])})")
             elif args.action=="delete":
                 if len(args.text)!=1 or not args.text[0].isdigit():
                     print("Usage: notx memory delete <number>",file=sys.stderr); return 2
+                index = int(args.text[0])
+                notes = list_notes()
+                if not 1 <= index <= len(notes):
+                    raise ValueError("Memory note not found.")
+                expected = notes[index - 1]
+                print("Selected note:", ascii(expected["text"]))
                 if input("Delete this memory note? [y/N] ").strip().lower()!="y":
                     print("Cancelled."); return 1
-                removed=delete_note(int(args.text[0]))
+                removed=delete_note(index, expected=expected)
                 print("Deleted: "+_display_text(removed["text"]))
             elif args.action=="clear":
                 if input("Delete ALL saved memory notes? [y/N] ").strip().lower()!="y":
@@ -280,7 +323,7 @@ def main(argv=None):
             else:
                 notes=list_notes()
                 if not notes: print("No saved notes.")
-                for i,note in enumerate(notes,1): print(f"{i}. {_display_text(note['text'])} ({note['created_at']})")
+                for i,note in enumerate(notes,1): print(f"{i}. {_display_text(note['text'])} ({_display_text(note['created_at'])})")
             return 0
         if args.command=="tools":
             from .tool_runtime import available_tools
@@ -359,7 +402,7 @@ def main(argv=None):
             command=args.shell_command
             if command and command[0]=="--": command=command[1:]
             if not command: print("Usage: notx terminal -- <command>",file=sys.stderr); return 2
-            print("Command:",shlex.join(command))
+            print("Command:",_display_text(shlex.join(command)))
             from .approvals import request_approval
             if not request_approval("Execute terminal command: " + shlex.join(command), "high", config=load_config()): print("Cancelled."); return 1
             from .terminal import run_command
@@ -368,7 +411,7 @@ def main(argv=None):
             return _chat(args.conversation, args.project)
         if args.command == "discord":
             if args.configure:
-                token = getpass.getpass("Discord bot token (hidden input): ").strip()
+                token = _hidden_secret("Discord bot token (hidden input): ").strip()
                 if not token:
                     print("Token cannot be empty.", file=sys.stderr)
                     return 2
@@ -413,7 +456,7 @@ def main(argv=None):
                 print(mobile_tools.press_key(args.args[0], args.args[1])); return 0
         if args.command == "telegram":
             if args.configure:
-                token = getpass.getpass("Telegram bot token (hidden input): ").strip()
+                token = _hidden_secret("Telegram bot token (hidden input): ").strip()
                 if not token:
                     print("Token cannot be empty.", file=sys.stderr); return 2
                 users = input("Allowed Telegram user IDs (comma-separated, required): ").strip()
@@ -450,7 +493,7 @@ def main(argv=None):
             print("To update source: git pull, then reinstall with python -m pip install -e '.[dev]'.")
             return 0
     except (RuntimeError,ValueError,OSError) as exc:
-        print(f"NotX error: {exc}",file=sys.stderr); return 2
+        print("NotX error: " + _display_text(str(exc)),file=sys.stderr); return 2
     return 0
 
 if __name__=="__main__": raise SystemExit(main())

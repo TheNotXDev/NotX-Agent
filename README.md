@@ -71,7 +71,13 @@ NotX is still an evolving project. Its current terminal agent can use a bounded 
 - Python **3.11 or newer**.
 - Git.
 - Internet access to clone the repository and install Python packages.
-- A GitHub account with access to this repository. The repository is private, so authentication is required before cloning.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a7400f170a78bc492eaff5786fcf7712eda72836946561fe5a0f69a6685ab070 -->
+
+- The public repository can be cloned over HTTPS without signing in.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - An API key from a supported hosted provider, or a running local OpenAI-compatible inference server.
 
 Optional:
@@ -93,7 +99,13 @@ These instructions use **PowerShell**.
 
 ### Step 1 — Install Python and Git
 
-Install Python 3.11 or newer and Git for Windows.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:31a89a6288b027710654db3675d3369aff7b5b2a78e57e3dd3a0a9cd02a836ef -->
+
+Install Python 3.11 or newer and Git for Windows. Without winget, use the Windows installers from [Python](https://www.python.org/downloads/windows/) and [Git](https://git-scm.com/downloads/win), reopen PowerShell, and check the versions below. Install optional tools manually from their publishers, run `notx env --verify`, and use Windows Installed apps or their original package manager for removal. NotX does not uninstall host packages or download models.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 If Windows Package Manager (`winget`) is available, open PowerShell and run:
 
@@ -120,7 +132,13 @@ Python must report version 3.11 or newer. If `py` is unavailable, try `python --
 
 ### Step 2 — Sign in to GitHub
 
-Because the NotX repository is private, authenticate with an account that has repository access:
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:8c9c42525f433fcbea3aa5d26c07419dc5b76c04fe74b424c791b9d6b418b313 -->
+
+GitHub sign-in is optional for cloning. To authenticate for development:
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```powershell
 gh auth login
@@ -233,7 +251,13 @@ Python must be version 3.11 or newer.
 
 ### Step 4 — Authenticate with GitHub
 
-The NotX repository is private. Sign in with a GitHub account that has access:
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c83374dae727d998622447684789ba88428564e6f67dc17049dfdfbd3caed800 -->
+
+Sign-in is optional for public HTTPS clones. To use an authenticated GitHub CLI session:
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```sh
 gh auth login
@@ -337,7 +361,13 @@ Install GitHub CLI if you want to use it for private repository authentication. 
 
 ### Step 2 — Authenticate with GitHub
 
-The NotX repository is private. If GitHub CLI is installed:
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b03e9098b4a1de61985daf89d6f6767ec88b4b72e0b2fdcf4e61f1ade8af8dcc -->
+
+Public HTTPS clones do not require authentication. To sign in with the optional GitHub CLI:
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```sh
 gh auth login
@@ -523,10 +553,24 @@ notx chat
 Inside the session:
 
 - Enter a message to chat with the configured model.
-- Type `/clear` to clear the current conversation history.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b213c3734e8d2e7eee6fc7d8eb53a640a750e4c54a400d77e9090bc5abfcf9f8 -->
+
+- Type `/clear` to start a new conversation in the same project. The previous conversation remains on disk.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Type `/exit` to close the session.
 
-This is a foreground process. It stays active while the terminal session is running; it is not yet a managed background daemon or service.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:9555b6ddd8b6639c919bf0198a567f18906431a8bc1a5011d85566abcfe5c3cb -->
+
+Reopen with `notx run --project PROJECT --conversation ID`. Use `notx-conversations list --project PROJECT` to find the ID. To store a file locally, run `notx-conversations attach ID FILE`; list with `notx-conversations attachments ID` and export with `notx-conversations export-attachment ID ATTACHMENT_ID NEW_PATH`. Files are limited to 8 MiB each, kept out of model history, included in database backups, and removed from the active database when their conversation is deleted. Existing backups keep their copies.
+
+This is a foreground session. See [provider profiles](docs/PROVIDERS.md) for local switching and the [verification tracker](docs/WORKSTREAM_B_PROGRESS.md) for platform evidence.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## CLI command reference
 
@@ -865,7 +909,13 @@ Review the [Security model](docs/SECURITY.md) before enabling local capabilities
 
 ## Development and tests
 
-Clone the private repository and activate its virtual environment, then install development dependencies:
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ead7126e95d9bcbf7dec49c9fef18c8bf2367336b60c9110ee8426a894c5ae12 -->
+
+Clone the repository and activate its virtual environment, then install development dependencies:
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```sh
 python -m pip install -e ".[dev]"

@@ -24,15 +24,17 @@ def run_diagnostics() -> list[tuple[str, bool, str]]:
     try:
         cfg = load_config()
         checks.append(("Configuration", True, str(CONFIG_FILE)))
-        provider = cfg.get("provider", {})
-        name = provider.get("name") or "none"
-        model = provider.get("model") or ""
-        if name == "none" or not model:
-            checks.append(("AI provider", True, "not configured (optional; run: notx model)"))
+        from .providers import configured_provider
+        try:
+            provider = configured_provider(cfg)
+        except RuntimeError as exc:
+            checks.append(("AI provider", False, str(exc)))
         else:
-            checks.append(("AI provider", True, f"{name} / {model} (configured; not network-tested)"))
-    except RuntimeError as exc:
-        checks.append(("Configuration", False, str(exc)))
+            detail = ("not configured (optional; run: notx model)" if provider.name == "none"
+                      else f"{provider.name} (configured; not network-tested)")
+            checks.append(("AI provider", True, detail))
+    except (RuntimeError, OSError, ValueError):
+        checks.append(("Configuration", False, "Cannot read a valid local configuration."))
     stopped = is_stopped()
     checks.append(("Emergency stop", not stopped, "stopped" if stopped else "not stopped"))
     try:

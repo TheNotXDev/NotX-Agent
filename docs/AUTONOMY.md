@@ -43,4 +43,10 @@ Do not describe these roadmap items as working features until implementation and
 
 ## Environment and dependency installer
 
-`environment.py` detects the operating system, supported package manager, and common tools. The installer accepts only a fixed allowlist (`git`, `python`, `adb`, `curl`, `ffmpeg`), uses package-manager argument arrays, requires the configured approval policy, refuses automatic sudo/elevation, and verifies the tool is visible on PATH after installation. Unsupported OS/package mappings fail closed.
+`environment.py` detects the operating system, supported package manager, and common tools. The installer accepts only a fixed allowlist (`git`, `python`, `adb`, `curl`, `ffmpeg`), uses package-manager argument arrays, requires the configured approval policy, refuses automatic sudo/elevation, and <!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:875878cd58c31b13ea1ab29d65d50c3352ad9389d68e0932357064ce39a39895 -->
+
+probes the detected executable for a usable version after installation
+
+<!-- /coderabbit-ai-generated:v1 -->. Unsupported OS/package mappings fail closed.

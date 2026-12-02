@@ -4,6 +4,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import os
+import sqlite3
+import stat
 from pathlib import Path
 
 from . import conversations as store
@@ -28,6 +31,15 @@ def _parser() -> argparse.ArgumentParser:
     search.add_argument("--project")
     delete = sub.add_parser("delete", help="Explicitly delete a conversation and its messages")
     delete.add_argument("id")
+    attach = sub.add_parser("attach", help="Store a regular file locally with a conversation")
+    attach.add_argument("id")
+    attach.add_argument("file", type=Path)
+    files = sub.add_parser("attachments", help="List attachment metadata")
+    files.add_argument("id")
+    export = sub.add_parser("export-attachment", help="Copy an attachment to a new file")
+    export.add_argument("id")
+    export.add_argument("attachment_id", type=int)
+    export.add_argument("destination", type=Path)
     sub.add_parser("status", help="Show storage size and database integrity")
     backup = sub.add_parser("backup", help="Back up the conversation database")
     backup.add_argument("destination", type=Path)
@@ -56,12 +68,29 @@ def main(argv: list[str] | None = None) -> int:
                 print("Conversation not found.", file=sys.stderr)
                 return 2
             print("Conversation deleted.")
+        elif args.action == "attach":
+            if not args.file.is_file():
+                raise ValueError("Choose a regular file.")
+            with args.file.open("rb") as source:
+                if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                    raise ValueError("Choose a regular file.")
+                data = source.read(store.MAX_ATTACHMENT_BYTES + 1)
+            print(store.add_attachment(args.id, args.file.name, data))
+        elif args.action == "attachments":
+            print(json.dumps(store.list_attachments(args.id), indent=2))
+        elif args.action == "export-attachment":
+            data = store.read_attachment(args.id, args.attachment_id)
+            with open(args.destination, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as dest:
+                dest.write(data)
         elif args.action == "status":
             print(json.dumps(store.storage_status(), indent=2))
         elif args.action == "backup":
             print(store.backup_conversations(args.destination))
         return 0
-    except (RuntimeError, ValueError, OSError) as exc:
+    except sqlite3.Error:
+        print("Conversation database unavailable. Check storage and backup integrity.", file=sys.stderr)
+        return 2
+    except (RuntimeError, ValueError, OSError, EOFError) as exc:
         print(f"Conversation error: {exc}", file=sys.stderr)
         return 2
 

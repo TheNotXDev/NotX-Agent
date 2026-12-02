@@ -3,6 +3,10 @@ from __future__ import annotations
 
 from .config import load_config, update_config
 
+class ToolDenied(PermissionError):
+    """The operator or access profile denied this action."""
+
+
 MODES = {
     "standard": "Basic features and explicitly enabled tools.",
     "custom": "Only integrations individually selected and authorized by the operator.",
@@ -30,7 +34,7 @@ def current_access_mode() -> str:
     if not isinstance(access, dict):
         return "standard"
     mode = access.get("mode", "standard")
-    return mode if mode in MODES else "standard"
+    return mode if isinstance(mode, str) and mode in MODES else "standard"
 
 
 def tool_is_allowed(config: dict, tool_name: str) -> bool:

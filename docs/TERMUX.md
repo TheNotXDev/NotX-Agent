@@ -89,4 +89,14 @@ notx discord --configure
 notx discord
 ```
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:f510189ff5abb595f5aa704cf571d175021eef8e0f7bbab67d93019c334a41e2 -->
+
 In an allowed channel, send `!notx your message`. Leave the channel allowlist blank only if the trusted user IDs should be allowed in every channel the bot can read. Discord chat cannot run terminal commands in this build. Keep the bot token private.
+
+## Device acceptance
+
+Use a private directory on the device, record `termux-info`, `uname -m`, `python -VV`, and `git rev-parse HEAD`. Run `notx env --verify`, `notx doctor`, the full test suite, and the real model, instruction skill, attachment, and two-session STOP procedures in the [operator checklist](OPERATOR_ACCEPTANCE.md). Keep credentials, prompts with personal data and private config out of transcripts. Linux and hosted matrix results do not establish Termux compatibility.
+
+<!-- /coderabbit-ai-generated:v1 -->

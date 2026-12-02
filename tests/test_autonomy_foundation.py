@@ -154,7 +154,6 @@ def test_github_skill_install_rejects_non_github_url():
     with pytest.raises(ValueError, match="GitHub"):
         install_github_skill("https://example.com/owner/repo", approved=True)
 
-import pytest
 
 
 def test_detect_environment_reports_package_manager(monkeypatch):
@@ -462,7 +461,6 @@ def test_mobile_key_allowlist_rejects_arbitrary_keyevent(monkeypatch):
 
 
 def test_github_skill_install_rejects_symlink_escape(tmp_path, monkeypatch):
-    from types import SimpleNamespace
     from notx import skills
     monkeypatch.setattr(skills, "SKILLS_DIR", tmp_path / "installed")
     outside = tmp_path / "outside"

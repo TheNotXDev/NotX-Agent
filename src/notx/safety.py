@@ -1,11 +1,12 @@
 """Persistent emergency stop state controlled by the operator."""
 from __future__ import annotations
 
+from contextvars import ContextVar
+from functools import wraps
 import math
 import os
 import signal
 import subprocess
-import threading
 import time
 import uuid
 
@@ -15,8 +16,34 @@ from .storage import atomic_write_text, file_lock
 STOP_FILE = CONFIG_DIR / "STOP"
 
 
+_outside_operation = object()
+_epoch = ContextVar("notx_stop_epoch", default=_outside_operation)
+
+
+def _last_resume():
+    try:
+        return STOP_FILE.with_name("STOP.resumed").read_bytes()
+    except FileNotFoundError:
+        return None
+
+
 def is_stopped() -> bool:
-    return STOP_FILE.exists()
+    epoch = _epoch.get()
+    return STOP_FILE.exists() or (epoch is not _outside_operation and epoch != _last_resume())
+
+
+def supervised(operation):
+    """A resume permits new operations; it cannot revive an interrupted one."""
+    @wraps(operation)
+    def wrapped(*args, **kwargs):
+        if _epoch.get() is not _outside_operation:
+            return operation(*args, **kwargs)
+        token = _epoch.set(_last_resume())
+        try:
+            return operation(*args, **kwargs)
+        finally:
+            _epoch.reset(token)
+    return wrapped
 
 
 def stop_token() -> str | None:
@@ -46,47 +73,48 @@ def resume(expected_token: str | None = None) -> bool:
         if expected_token is not None and current != expected_token:
             return False
         try:
-            STOP_FILE.unlink()
+            STOP_FILE.replace(STOP_FILE.with_name("STOP.resumed"))
         except FileNotFoundError:
             return False
         return True
 
 
+class EmergencyStop(RuntimeError):
+    """Latched interruption of the current operation."""
+
+
 def require_running() -> None:
     if is_stopped():
-        raise RuntimeError("NotX is stopped. Run 'notx resume' and confirm twice.")
+        raise EmergencyStop("NotX is stopped. Run 'notx resume' and confirm twice.")
 
 
 
-def _terminate_process_tree(process: subprocess.Popen) -> None:
+def _terminate_process_tree(process: subprocess.Popen, *, foreground: int | None = None) -> None:
     """Terminate the managed process and its descendants on supported hosts."""
-    if process.poll() is not None:
-        return
     if os.name == "posix":
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            process.wait()
-            return
-        # Waiting only for the group leader is insufficient: a descendant may
-        # ignore SIGTERM after its parent exits. Keep checking the process
-        # group, reap the leader when possible, then force-kill survivors.
-        deadline = time.monotonic() + 2
-        while time.monotonic() < deadline:
-            process.poll()
+        groups = {process.pid}
+        if foreground and foreground > 0 and foreground != os.getpgrp():
+            groups.add(foreground)
+        for group in groups.copy():
             try:
-                os.killpg(process.pid, 0)
+                os.killpg(group, signal.SIGTERM)
             except ProcessLookupError:
-                break
-            except PermissionError:
-                # macOS may deny signal-0 probes for a live process group even
-                # when the managed child was successfully signalled. Treat the
-                # group as still present and continue to the bounded SIGKILL.
-                pass
-            time.sleep(0.05)
-        else:
+                groups.remove(group)
+        deadline = time.monotonic() + 2
+        while groups and time.monotonic() < deadline:
+            process.poll()
+            for group in groups.copy():
+                try:
+                    os.killpg(group, 0)
+                except ProcessLookupError:
+                    groups.remove(group)
+                except PermissionError:
+                    pass  # macOS can deny the existence probe for a live group.
+            if groups:
+                time.sleep(0.05)
+        for group in groups:
             try:
-                os.killpg(process.pid, signal.SIGKILL)
+                os.killpg(group, signal.SIGKILL)
             except ProcessLookupError:
                 pass
         process.wait()
@@ -95,13 +123,14 @@ def _terminate_process_tree(process: subprocess.Popen) -> None:
         # taskkill /T is the Windows process-tree mechanism. Fall back to the
         # direct child if taskkill is unavailable or cannot reach the process.
         try:
-            killer = subprocess.Popen(
+            if process.poll() is not None:
+                return
+            subprocess.run(
                 ["taskkill", "/PID", str(process.pid), "/T", "/F"],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, check=True, timeout=3,
             )
-            killer.wait(timeout=3)
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.SubprocessError):
             try:
                 process.terminate()
             except OSError:
@@ -116,11 +145,37 @@ def _terminate_process_tree(process: subprocess.Popen) -> None:
         process.wait()
 
 
+def _read_available(pipe) -> bytes | None:
+    """Read available bytes, returning None for no data yet and b'' for EOF."""
+    if os.name == "nt":
+        # Python 3.11 cannot set anonymous Windows pipes to nonblocking mode.
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes
+        count = wintypes.DWORD()
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        if not kernel.PeekNamedPipe(wintypes.HANDLE(msvcrt.get_osfhandle(pipe.fileno())),
+                                    None, 0, None, ctypes.byref(count), None):
+            error = ctypes.get_last_error()
+            if error in (109, 232, 233):  # broken, closing or disconnected pipe
+                return b""
+            raise ctypes.WinError(error)
+        if not count.value:
+            return None
+        return os.read(pipe.fileno(), min(count.value, 65536))
+    try:
+        return os.read(pipe.fileno(), 65536)
+    except BlockingIOError:
+        return None
+
+
+@supervised
 def run_managed_process(
     command: list[str],
     *,
     timeout: float,
     capture_output: bool = False,
+    cwd: str | os.PathLike | None = None,
     max_output_bytes: int = 200_000,
 ) -> dict:
     """Run an argv subprocess with STOP/timeout monitoring and bounded capture."""
@@ -140,38 +195,42 @@ def run_managed_process(
     }
     if os.name == "nt":
         options["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    process = subprocess.Popen(command, **options)
-    reader = None
-    if capture_output:
-        def drain() -> None:
-            assert process.stdout is not None
-            while True:
-                chunk = process.stdout.read(8192)
-                if not chunk:
-                    break
-                remaining = max_output_bytes + 1 - len(output)
-                if remaining > 0:
+    process = subprocess.Popen(command, cwd=cwd, **options)
+    deadline = time.monotonic() + timeout
+    stopped = timed_out = False
+    pipe = process.stdout
+    try:
+        if pipe is not None and os.name == "posix":
+            os.set_blocking(pipe.fileno(), False)
+        while True:
+            if is_stopped():
+                stopped = True
+                _terminate_process_tree(process)
+                break
+            if time.monotonic() >= deadline:
+                timed_out = True
+                _terminate_process_tree(process)
+                break
+            if pipe is not None:
+                chunk = _read_available(pipe)
+                if chunk:
+                    remaining = max_output_bytes + 1 - len(output)
                     output.extend(chunk[:remaining])
-        reader = threading.Thread(target=drain, daemon=True)
-        reader.start()
-    started = time.monotonic()
-    stopped = False
-    timed_out = False
-    while process.poll() is None:
-        if is_stopped():
-            stopped = True
-            _terminate_process_tree(process)
-            break
-        if time.monotonic() - started >= timeout:
-            timed_out = True
-            _terminate_process_tree(process)
-            break
-        time.sleep(0.1)
+                    continue
+                if chunk == b"":
+                    pipe.close()
+                    pipe = None
+            if process.poll() is not None and pipe is None:
+                break
+            time.sleep(0.02)
+    except BaseException:
+        _terminate_process_tree(process)
+        raise
+    finally:
+        if pipe is not None:
+            pipe.close()
     exit_code = int(process.wait())
-    if reader is not None:
-        reader.join(timeout=3)
-        if process.stdout is not None:
-            process.stdout.close()
+    stopped = stopped or is_stopped()
     truncated = len(output) > max_output_bytes
     return {
         "exit_code": 130 if stopped else 124 if timed_out else exit_code,

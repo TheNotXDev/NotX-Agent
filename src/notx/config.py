@@ -8,7 +8,7 @@ from typing import Any
 
 from .storage import atomic_write_text, file_lock, read_json
 
-CONFIG_DIR = Path(os.environ.get("NOTX_HOME", Path.home() / ".notx")).expanduser()
+CONFIG_DIR = Path(os.environ.get("NOTX_HOME") or Path.home() / ".notx").expanduser()
 CONFIG_FILE = CONFIG_DIR / "config.json"
 
 DEFAULT_CONFIG: dict[str, Any] = {
@@ -46,6 +46,8 @@ def load_config() -> dict[str, Any]:
     for section in ("access", "provider", "memory", "safety", "gateway", "discord", "telegram", "approval"):
         if not isinstance(merged.get(section), dict):
             raise RuntimeError("NotX config section '" + section + "' must be a JSON object.")
+    if not isinstance(merged["memory"].get("enabled"), bool):
+        raise RuntimeError("NotX memory.enabled must be a boolean.")
     approval_mode = merged["approval"].get("mode", "always_ask")
     if approval_mode not in ("always_ask", "always_approval"):
         raise RuntimeError("NotX approval.mode must be always_ask or always_approval.")

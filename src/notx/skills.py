@@ -5,6 +5,7 @@ runs code from that skill.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import os
 import re
 import stat
@@ -12,9 +13,10 @@ import shutil
 import tempfile
 from urllib.parse import urlsplit
 from pathlib import Path, PureWindowsPath
+from typing import Callable
 
 from .config import CONFIG_DIR
-from .safety import require_running, run_managed_process
+from .safety import supervised, EmergencyStop, require_running, run_managed_process
 
 SKILLS_DIR = CONFIG_DIR / "skills"
 MAX_SKILL_FILE_BYTES = 256_000
@@ -104,6 +106,15 @@ def inspect_installed_skill(name: str) -> dict[str, str]:
     return item
 
 
+@contextmanager
+def _open_dir(path, *, parent=None):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
 def install_local_skill(source: str | Path, *, approved: bool = False) -> Path:
     """Install a local skill directory after explicit caller-side approval."""
     require_running()
@@ -118,6 +129,25 @@ def install_local_skill(source: str | Path, *, approved: bool = False) -> Path:
     if target.exists() or _is_redirected(target):
         raise FileExistsError(f"Skill already installed: {name}")
     # Copy only the validated manifest; do not import or execute arbitrary files.
+    if os.name == "posix":
+        # Pin both directories throughout the write. A renamed skills root
+        # must never redirect file creation or error cleanup.
+        with _open_dir(SKILLS_DIR) as root:
+            os.mkdir(name, mode=0o700, dir_fd=root)
+            with _open_dir(name, parent=root) as child:
+                fd = os.open("SKILL.md", os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+                             0o600, dir_fd=child)
+                try:
+                    with os.fdopen(fd, "wb") as stream:
+                        stream.write(content)
+                    if not os.path.samestat(os.fstat(root), SKILLS_DIR.lstat()):
+                        raise ValueError("Skills root changed during installation.")
+                except Exception:
+                    os.unlink("SKILL.md", dir_fd=child)
+                    if os.path.samestat(os.fstat(child), os.stat(name, dir_fd=root, follow_symlinks=False)):
+                        os.rmdir(name, dir_fd=root)
+                    raise
+        return target
     target.mkdir(mode=0o700)
     try:
         with (target / "SKILL.md").open("xb") as stream:
@@ -139,14 +169,21 @@ def remove_skill(name: str, *, approved: bool = False) -> None:
     target = SKILLS_DIR / name
     if _is_redirected(target) or not target.is_dir():
         raise FileNotFoundError(f"Installed skill not found: {name}")
-    shutil.rmtree(target)
+    if os.name == "posix" and shutil.rmtree.avoids_symlink_attacks:
+        with _open_dir(SKILLS_DIR) as root:
+            shutil.rmtree(name, dir_fd=root)
+    else:
+        shutil.rmtree(target)
 
 
+
+@supervised
 def install_github_skill(
     repository_url: str,
     *,
     subdirectory: str = "",
     approved: bool = False,
+    check_grant: Callable[[], None] | None = None,
 ) -> Path:
     """Clone a public GitHub repository without running its code; copy one SKILL.md."""
     if not approved:
@@ -184,7 +221,7 @@ def install_github_skill(
             timeout=120,
         )
         if result["stopped"]:
-            raise RuntimeError("GitHub skill download was terminated by the NotX emergency STOP.")
+            raise EmergencyStop("GitHub skill download was terminated by the NotX emergency STOP.")
         if result["timed_out"]:
             raise RuntimeError("GitHub skill download timed out after 120 seconds.")
         if result["exit_code"]:
@@ -203,4 +240,8 @@ def install_github_skill(
             cursor = cursor / part
             if _is_redirected(cursor):
                 raise ValueError("Skill subdirectory cannot contain symbolic links.")
-        return install_local_skill(source, approved=True)
+        if check_grant is not None:
+            check_grant()
+        installed = install_local_skill(source, approved=True)
+        require_running()
+        return installed

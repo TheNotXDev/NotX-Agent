@@ -189,7 +189,7 @@ def test_provider_redirect_is_rejected_and_body_is_hidden(monkeypatch):
 
     monkeypatch.setattr(providers.urllib.request, "build_opener", lambda *args: FakeOpener())
     with pytest.raises(RuntimeError, match="redirected") as exc:
-        providers._post_json(
+        providers._send_http(
             "https://provider.example/v1/chat/completions",
             {"model": "test"},
             {"Authorization": "Bearer secret"},
@@ -341,7 +341,7 @@ def test_provider_response_size_is_bounded(monkeypatch):
 
     monkeypatch.setattr(providers.urllib.request, "build_opener", lambda *args: FakeOpener())
     with pytest.raises(RuntimeError, match="2 MB"):
-        providers._post_json("https://example.com/v1", {}, {}, 5)
+        providers._send_http("https://example.com/v1", {}, {}, 5)
 
 
 def test_terminal_runner_rejects_malformed_allowlist(monkeypatch):
@@ -463,7 +463,7 @@ def test_provider_url_rejects_bare_query_or_fragment_delimiter():
 
 def test_setup_invalid_provider_does_not_change_existing_settings(tmp_path, monkeypatch):
     from notx import cli
-    from notx.config import save_config, load_config
+    from notx.config import load_config
     monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
     monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
     monkeypatch.setattr(cli, "CONFIG_FILE", tmp_path / "config.json")
@@ -483,7 +483,7 @@ def test_setup_invalid_provider_does_not_change_existing_settings(tmp_path, monk
 
 def test_setup_without_provider_preserves_existing_provider(tmp_path, monkeypatch):
     from notx import cli
-    from notx.config import save_config, load_config
+    from notx.config import load_config
     monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
     monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
     monkeypatch.setattr(cli, "CONFIG_FILE", tmp_path / "config.json")
@@ -562,7 +562,6 @@ def test_terminal_runner_enforces_timeout(monkeypatch):
 
 
 def test_terminal_rejects_non_finite_or_invalid_timeouts(monkeypatch):
-    import math
     import sys
     from notx import terminal
 
@@ -716,7 +715,7 @@ def test_provider_verification_uses_saved_configuration(monkeypatch):
         return "NotX provider connection verified."
 
     monkeypatch.setattr(providers, "chat_completion", fake_completion)
-    config = {"provider": {"name": "openai", "model": "test-model"}}
+    config = {"provider": {"name": "openai", "model": "test-model", "api_key": "fixture"}}
     result = providers.verify_provider(config)
     assert result["status"] == "verified"
     assert result["provider"] == "openai"
@@ -727,7 +726,6 @@ def test_provider_verification_uses_saved_configuration(monkeypatch):
 
 @pytest.mark.skipif(__import__("os").name != "nt", reason="Windows process-tree termination only")
 def test_windows_managed_stop_terminates_descendant_process(tmp_path, monkeypatch):
-    import os
     import subprocess
     import sys
     from notx import safety
@@ -929,6 +927,63 @@ def test_objective_tool_turn_is_not_accepted_after_stop(monkeypatch):
 
     with pytest.raises(RuntimeError, match="stopped"):
         agent.run_objective("hello")
+
+
+def test_windows_tree_kill_failure_falls_back_to_direct_child(monkeypatch):
+    from notx import safety
+
+    class ManagedProcess:
+        pid = 12345
+
+        def __init__(self):
+            self.terminated = False
+
+        def poll(self):
+            return None
+
+        def terminate(self):
+            self.terminated = True
+
+        def wait(self, timeout=None):
+            return 0
+
+    def failed_taskkill(command, **kwargs):
+        assert command == ["taskkill", "/PID", "12345", "/T", "/F"]
+        assert kwargs["check"] and kwargs["timeout"] == 3
+        raise safety.subprocess.CalledProcessError(1, command)
+
+    process = ManagedProcess()
+    monkeypatch.setattr(safety.os, "name", "nt")
+    monkeypatch.setattr(safety.subprocess, "run", failed_taskkill)
+    safety._terminate_process_tree(process)
+    assert process.terminated is True
+
+
+def test_gateway_rejects_request_when_emergency_stop_is_active(monkeypatch, tmp_path):
+    from notx import gateway, safety
+
+    handler = gateway.Handler.__new__(gateway.Handler)
+    handler.path = "/v1/chat/completions"
+    handler.headers = {
+        "Authorization": "Bearer test-token",
+        "Content-Length": "44",
+    }
+    responses = []
+    handler.send_json = lambda status, payload: responses.append((status, payload))
+    monkeypatch.setattr(gateway, "load_config", lambda: {
+        "gateway": {"api_token": "test-token"},
+    })
+    marker = tmp_path / "STOP"
+    marker.touch()
+    monkeypatch.setattr(safety, "STOP_FILE", marker)
+    monkeypatch.setattr(
+        gateway,
+        "run_objective",
+        lambda *args, **kwargs: pytest.fail("Gateway executed an objective while stopped"),
+    )
+
+    handler.do_POST()
+    assert responses == [(503, {"error": "NotX is stopped"})]
 
 
 def test_environment_reports_compatibility_storage_and_optional_components():

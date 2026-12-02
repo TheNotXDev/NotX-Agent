@@ -35,4 +35,16 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - The API is local-only. TLS, remote authentication, rate limiting, and deployment hardening are not implemented.
 - Do not commit API keys, tokens, passwords, or private configuration.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:dba8ee62ec6a867d159f48d2e470026ea01b6d1a9ac0bdc9f3f20a63de3d8607 -->
+
 Run NotX without root unless a task specifically requires it. Review every command before approving it.
+
+## Limits and private storage
+
+The loopback gateway caps concurrent handlers at 16, bodies at 1,000,000 bytes, messages at 40 and each message at 50,000 characters. Header parsing and body reading each have a 10-second deadline. A provider turn has a separate timeout. A bearer token authorizes use of the local objective runner under its current permissions; it does not create a separate OS identity.
+
+POSIX skill installation pins the destination directories during manifest creation and removal. Windows checks links/reparse points, but this audit has no evidence of protection against every concurrent directory replacement on Windows. Keep the skills and state directories writable only by the operator. Configuration and database backups may contain private information; file permissions do not encrypt the contents. Removing a conversation is logical deletion and does not erase backups or guarantee forensic erasure.
+
+<!-- /coderabbit-ai-generated:v1 -->

@@ -172,3 +172,19 @@ def test_workspace_tools_keep_notx_state_private(tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         tool_runtime.execute_tool("list_directory", {"path": ".notx"})
     assert tool_runtime.execute_tool("read_text_file", {"path": "public.txt"}) == "public fixture"
+
+
+def test_workspace_read_bounds_bytes_after_open(tmp_path, monkeypatch):
+    from notx import tool_runtime
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(tool_runtime, "load_config", lambda: {"access": {"mode": "standard"}})
+    path = tmp_path / "note"
+    path.write_bytes(b"small")
+    original = tool_runtime.os.open
+    def grow(path_arg, flags, *args, **kwargs):
+        if path_arg == path:
+            path.write_bytes(b"x" * (tool_runtime.MAX_READ_BYTES + 1))
+        return original(path_arg, flags, *args, **kwargs)
+    monkeypatch.setattr(tool_runtime.os, "open", grow)
+    with pytest.raises(ValueError, match="read limit"):
+        tool_runtime.execute_tool("read_text_file", {"path": "note"})

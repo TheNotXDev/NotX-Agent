@@ -115,3 +115,26 @@ def test_regular_skill_round_trip(tmp_path, monkeypatch):
     assert [item.name for item in target.iterdir()] == ["SKILL.md"]
     skills.remove_skill("demo", approved=True)
     assert skills.list_skills() == []
+
+
+@pytest.mark.skipif(skills.os.name != "posix", reason="POSIX directory handles")
+def test_install_keeps_writes_in_the_opened_root(tmp_path, monkeypatch):
+    root = tmp_path / "installed"
+    outside = tmp_path / "outside"
+    source = tmp_path / "demo"
+    for path in (root, outside, source):
+        path.mkdir()
+    (source / "SKILL.md").write_text("local")
+    monkeypatch.setattr(skills, "SKILLS_DIR", root)
+    mkdir = skills.os.mkdir
+
+    def changed_root(path, mode=0o777, *, dir_fd=None):
+        if dir_fd is not None and path == "demo":
+            root.rename(tmp_path / "old")
+            root.symlink_to(outside, target_is_directory=True)
+        return mkdir(path, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(skills.os, "mkdir", changed_root)
+    with pytest.raises(ValueError, match="root changed"):
+        skills.install_local_skill(source, approved=True)
+    assert list(outside.iterdir()) == []

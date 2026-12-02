@@ -7,6 +7,7 @@ the operator explicitly deletes them.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -18,7 +19,8 @@ from .config import CONFIG_DIR
 from .storage import file_lock
 
 DB_PATH = CONFIG_DIR / "conversations.sqlite3"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
 MAX_TITLE_CHARS = 300
 MAX_MESSAGE_CHARS = 50_000
 
@@ -27,8 +29,18 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _private_database_file(path: Path) -> None:
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        if os.name == "posix":
+            os.fchmod(fd, 0o600)
+    finally:
+        os.close(fd)
+
+
 def _connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
+    _private_database_file(path)
     db = sqlite3.connect(str(path), timeout=15)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
@@ -98,6 +110,49 @@ def _migrate(db: sqlite3.Connection) -> None:
             INSERT INTO schema_meta(version) VALUES (1);
             COMMIT;
         """)
+
+    if version < 2:
+        db.executescript("""
+            BEGIN IMMEDIATE;
+            CREATE TABLE attachments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                data BLOB NOT NULL
+            );
+            CREATE INDEX attachment_by_conversation ON attachments(conversation_id, id);
+            UPDATE schema_meta SET version = 2;
+            COMMIT;
+        """)
+
+
+def add_attachment(conversation_id: str, name: str, data: bytes, *, db_path: Path = DB_PATH) -> int:
+    if (not isinstance(name, str) or not 1 <= len(name) <= 255 or name in (".", "..")
+            or any(c in "/\\" or not c.isprintable() for c in name)):
+        raise ValueError("Attachment name must be a printable filename.")
+    if not isinstance(data, bytes) or len(data) > MAX_ATTACHMENT_BYTES:
+        raise ValueError("Attachment must be at most 8 MiB.")
+    with _database(db_path) as db:
+        if not db.execute("SELECT 1 FROM conversations WHERE id=?", (conversation_id,)).fetchone():
+            raise ValueError("Conversation not found.")
+        return db.execute("INSERT INTO attachments(conversation_id,name,data) VALUES (?,?,?)",
+                          (conversation_id, name, data)).lastrowid
+
+
+def list_attachments(conversation_id: str, *, db_path: Path = DB_PATH) -> list[dict]:
+    with _database(db_path) as db:
+        return [dict(row) for row in db.execute(
+            "SELECT id,name,length(data) AS size_bytes FROM attachments WHERE conversation_id=? ORDER BY id",
+            (conversation_id,))]
+
+
+def read_attachment(conversation_id: str, attachment_id: int, *, db_path: Path = DB_PATH) -> bytes:
+    with _database(db_path) as db:
+        row = db.execute("SELECT data FROM attachments WHERE conversation_id=? AND id=?",
+                         (conversation_id, attachment_id)).fetchone()
+        if row is None:
+            raise ValueError("Attachment not found in this conversation.")
+        return row["data"]
 
 
 def create_conversation(title: str = "New conversation", project_id: str = "", *, db_path: Path = DB_PATH) -> str:
@@ -233,6 +288,7 @@ def backup_conversations(destination: Path, *, db_path: Path = DB_PATH) -> Path:
     with _database(db_path) as source:
         if destination.exists() and destination.samefile(db_path):
             raise ValueError("Backup destination must be a different file from the conversation database.")
+        _private_database_file(destination)
         target = sqlite3.connect(str(destination))
         try:
             source.backup(target)

@@ -3,13 +3,20 @@ from __future__ import annotations
 
 import json
 import os
+import stat
+from heapq import nsmallest
 from pathlib import Path
 from typing import Any
 
+from .access import ToolDenied
 from .approvals import request_approval
 from . import config as local_state
 from .config import load_config
-from .safety import require_running
+from .safety import supervised, EmergencyStop, require_running
+
+
+class DeniedToolResult(str):
+    """A caller can display the result, but an objective must stop here."""
 
 
 def mobile_result(value: str) -> str:
@@ -161,7 +168,7 @@ def _workspace_path(value: str, *, must_exist: bool) -> Path:
     except ValueError:
         raise PermissionError("Path is outside the configured NotX workspace.") from None
     if candidate.is_relative_to(local_state.CONFIG_DIR.resolve()):
-        raise PermissionError("NotX private state is outside workspace tool permissions.")
+        raise ToolDenied("NotX private state is outside the workspace tool permissions.")
     if must_exist and not candidate.exists():
         raise FileNotFoundError(f"Workspace path not found: {value}")
     if not must_exist and candidate.exists():
@@ -188,13 +195,19 @@ def available_tools(config: dict | None = None) -> list[dict]:
     return [schema for schema in list_schemas() if schema["function"]["name"] in read_only]
 
 
+def _require_current_grant(name: str) -> None:
+    if name not in {item["function"]["name"] for item in available_tools(load_config())}:
+        raise ToolDenied("Tool permission was revoked.")
+
+
+@supervised
 def execute_tool(name: str, arguments: dict[str, Any]) -> str:
     require_running()
     if not isinstance(arguments, dict):
         raise ValueError("Tool arguments must be a JSON object.")
     config = load_config()
     if get_tool(name) is None or name not in {item["function"]["name"] for item in available_tools(config)}:
-        raise PermissionError(f"Tool is not enabled by the current access profile: {name}")
+        raise ToolDenied(f"Tool is not enabled by the current access profile: {name}")
     if name == "list_directory":
         if set(arguments) - {"path"}:
             raise ValueError("Unexpected list_directory argument.")
@@ -202,19 +215,26 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
         if not path.is_dir():
             raise ValueError("Requested path is not a directory.")
         entries = []
-        for entry in sorted(path.iterdir(), key=lambda item: item.name.casefold())[:MAX_DIRECTORY_ENTRIES]:
+        for entry in nsmallest(MAX_DIRECTORY_ENTRIES, path.iterdir(), key=lambda item: item.name.casefold()):
             entries.append({"name": entry.name, "type": "symlink" if entry.is_symlink() else "directory" if entry.is_dir() else "file"})
         return json.dumps({"path": str(path.relative_to(workspace_root())), "entries": entries})
     if name == "read_text_file":
         if set(arguments) != {"path"}:
             raise ValueError("read_text_file requires only the path argument.")
         path = _workspace_path(arguments["path"], must_exist=True)
-        if not path.is_file() or path.is_symlink():
+        expected = path.lstat()
+        if not stat.S_ISREG(expected.st_mode):
             raise ValueError("Only regular workspace files can be read.")
-        if path.stat().st_size > MAX_READ_BYTES:
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+        with os.fdopen(os.open(path, flags), "rb") as stream:
+            actual = os.fstat(stream.fileno())
+            if not stat.S_ISREG(actual.st_mode) or not os.path.samestat(expected, actual):
+                raise ToolDenied("Workspace file changed during access.")
+            data = stream.read(MAX_READ_BYTES + 1)
+        if len(data) > MAX_READ_BYTES:
             raise ValueError("File exceeds the 200 KB read limit.")
         try:
-            return path.read_text(encoding="utf-8")
+            return data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
         except UnicodeDecodeError:
             raise ValueError("File is not valid UTF-8 text.") from None
     if name == "run_terminal_command":
@@ -225,10 +245,14 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
             "high",
             config=config,
         ):
-            return json.dumps({"cancelled": True, "reason": "High-risk approval not granted."})
+            return DeniedToolResult(json.dumps({"cancelled": True, "reason": "High-risk approval not granted."}))
         require_running()
         from .terminal import run_command_capture
         result = run_command_capture(arguments["command"], confirmed=True, cwd=workspace_root(config))
+        if result["stopped"]:
+            raise EmergencyStop("Terminal command interrupted by emergency STOP.")
+        if result["timed_out"]:
+            raise RuntimeError("Terminal command timed out.")
         return json.dumps(result, ensure_ascii=False)
     if name == "write_text_file":
         if set(arguments) != {"path", "content"} or not isinstance(arguments["content"], str):
@@ -241,8 +265,11 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
             "medium",
             config=config,
         ):
-            return json.dumps({"cancelled": True, "reason": "Approval not granted."})
+            return DeniedToolResult(json.dumps({"cancelled": True, "reason": "Approval not granted."}))
         require_running()
+        _require_current_grant(name)
+        if _workspace_path(arguments["path"], must_exist=False) != path:
+            raise ToolDenied("Workspace path changed during approval.")
         # O_EXCL prevents a race from overwriting a file created after the path check.
         try:
             descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -270,7 +297,9 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
         if set(arguments) != {"tool"}:
             raise ValueError("install_dependency requires only the tool argument.")
         from .environment import install_dependency
-        return json.dumps(install_dependency(arguments["tool"]), ensure_ascii=False)
+        outcome = install_dependency(arguments["tool"], check_grant=lambda: _require_current_grant(name))
+        text = json.dumps(outcome, ensure_ascii=False)
+        return DeniedToolResult(text) if outcome.get("cancelled") else text
     if name == "list_installed_skills":
         if arguments:
             raise ValueError("list_installed_skills takes no arguments.")
@@ -285,9 +314,13 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
         if set(arguments) - {"repository_url", "subdirectory"} or not isinstance(arguments.get("repository_url"), str) or not isinstance(arguments.get("subdirectory", ""), str):
             raise ValueError("install_github_skill requires a repository_url and optional subdirectory.")
         if not request_approval("Download and install SKILL.md from " + arguments["repository_url"] + " (repository code is not executed)", "medium", config=config):
-            return json.dumps({"cancelled": True, "reason": "Approval not granted."})
+            return DeniedToolResult(json.dumps({"cancelled": True, "reason": "Approval not granted."}))
+        _require_current_grant(name)
         from .skills import install_github_skill
-        target = install_github_skill(arguments["repository_url"], subdirectory=arguments.get("subdirectory", ""), approved=True)
+        target = install_github_skill(
+            arguments["repository_url"], subdirectory=arguments.get("subdirectory", ""),
+            approved=True, check_grant=lambda: _require_current_grant(name),
+        )
         return json.dumps({"installed": str(target)}, ensure_ascii=False)
     if name == "list_android_devices":
         if arguments:
@@ -303,6 +336,8 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
         if set(arguments) != {"serial", "x", "y"} or not isinstance(arguments["serial"], str):
             raise ValueError("android_tap requires serial, x, and y.")
         from .mobile import tap
-        return mobile_result(tap(arguments["serial"], arguments["x"], arguments["y"]))
+        outcome = tap(arguments["serial"], arguments["x"], arguments["y"])
+        text = mobile_result(outcome)
+        return DeniedToolResult(text) if outcome == "Cancelled." else text
 
     raise ValueError(f"Unknown tool: {name}")

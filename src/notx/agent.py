@@ -1,10 +1,11 @@
 """Objective-oriented chat orchestration."""
 from __future__ import annotations
 
+from .access import ToolDenied
 from .config import load_config
 from .memory import list_notes
 from .providers import chat_completion
-from .safety import require_running
+from .safety import supervised, EmergencyStop, require_running
 from .soul import read_soul
 
 SYSTEM_PROMPT = (
@@ -26,6 +27,7 @@ MAX_HISTORY_MESSAGES = 12
 MAX_HISTORY_CHARS = 50_000
 
 
+@supervised
 def respond(user_text: str, history: list[dict[str, str]] | None = None) -> str:
     require_running()
     if not isinstance(user_text, str) or not user_text.strip():
@@ -81,7 +83,7 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
         raise ValueError("Message cannot be empty.")
     if len(user_text) > MAX_INPUT_CHARS:
         raise ValueError("Message is too long.")
-    from .tool_runtime import available_tools, execute_tool
+    from .tool_runtime import DeniedToolResult, available_tools, execute_tool
     from .providers import chat_completion_turn
 
     started = time.monotonic()
@@ -121,6 +123,7 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
         require_running()
         log_event("objective.completed", component="agent", status="text_only", duration_ms=int((time.monotonic() - started) * 1000), call_count=0)
         return answer
+    offered = {schema["function"]["name"] for schema in tools}
     executed = 0
     for round_number in range(1, MAX_TOOL_ROUNDS + 1):
         require_running()
@@ -157,12 +160,21 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
                 log_event("objective.limited", component="agent", status="tool_call_limit", call_count=executed)
                 raise RuntimeError("The agent reached the maximum tool-call limit for this request.")
             tool_name = str(call.get("name", ""))
+            if tool_name not in offered:
+                raise ToolDenied("Provider requested a tool outside the offered schema.")
             try:
                 result = execute_tool(tool_name, call.get("arguments"))
+                require_running()
                 if not isinstance(result, str):
                     raise TypeError("Tool returned a non-text result.")
+                if isinstance(result, DeniedToolResult):
+                    log_event("tool.denied", component="tool_runtime", tool_name=tool_name, status="denied")
+                    raise ToolDenied("Operator approval was not granted.")
                 log_event("tool.completed", component="tool_runtime", tool_name=tool_name, status="success", round=round_number)
+            except (EmergencyStop, PermissionError):
+                raise
             except Exception as exc:
+                require_running()
                 # Convert tool failures into model-visible feedback so the agent can
                 # recover safely instead of abandoning the entire objective loop.
                 result = json.dumps(
@@ -179,6 +191,7 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
     raise RuntimeError("The agent reached the maximum tool round limit before completing the objective.")
 
 
+@supervised
 def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -> str:
     """Run an objective and record failures without leaking request content."""
     import time

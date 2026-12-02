@@ -50,4 +50,16 @@ Set `NOTX_HOME` before starting NotX to use a different data directory. Keep thi
 
 The terminal agent supports a bounded provider tool-call loop for workspace listing, reading, creating new files, and running argv-based terminal commands. Standard mode exposes read-only workspace tools; Custom mode requires explicit per-tool grants; Full mode enables all built-in tools. File creation is subject to the routine approval policy; terminal execution is always high-risk and requires explicit approval. The provider adapter normalizes OpenAI-compatible and Anthropic tool-call responses. SOUL.md supplies identity guidance only; access permissions and approval policy are enforced separately. The terminal runtime is a foreground interactive process, not a daemon manager. Discord is an optional chat-only adapter using the same agent core; it cannot execute local terminal commands. Manual terminal commands and model-requested terminal commands both require an explicit access grant and confirmation. The current tool set remains deliberately small: browser automation is not implemented, while mobile support is limited to authorized ADB device discovery, basic information, approved taps, restricted text entry, and allowlisted key events.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:91a8d58bfd1b91ca833d751ac14b457311081c0ea265ad3e231b5cd114eafd52 -->
+
 The gateway is loopback-only, limits concurrent handlers and client read time, and bounds request sizes. It is not intended for public hosting.
+
+## Conversation storage
+
+`conversation_cli.py` and the foreground chat use `conversations.py` under the local OS account. SQLite schema v2 indexes attachment rows by conversation and ID. Foreign keys cascade message and attachment removal. Upgrading v1 adds one table and one index in a transaction. The SQLite backup includes the content. Project IDs scope chat reopening and search; they are not authentication for different people sharing an OS account. Use separate OS accounts/private state directories for separate operators. Attachments are not included in requests to the provider.
+
+`provider_profiles.py` snapshots and explicitly selects validated provider settings in the locked private configuration. Dispatch uses only the active provider.
+
+<!-- /coderabbit-ai-generated:v1 -->
