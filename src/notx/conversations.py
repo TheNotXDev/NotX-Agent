@@ -1,0 +1,242 @@
+"""Local persistent conversation history with explicit, non-automatic deletion.
+
+Conversation records, messages, profile preferences, and project context are stored
+in separate SQLite tables. No retention policy is applied: records remain until
+the operator explicitly deletes them.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import uuid
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterator
+
+from .config import CONFIG_DIR
+from .storage import file_lock
+
+DB_PATH = CONFIG_DIR / "conversations.sqlite3"
+SCHEMA_VERSION = 1
+MAX_TITLE_CHARS = 300
+MAX_MESSAGE_CHARS = 50_000
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _connect(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(str(path), timeout=15)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys = ON")
+    db.execute("PRAGMA journal_mode = WAL")
+    db.execute("PRAGMA busy_timeout = 15000")
+    return db
+
+
+@contextmanager
+def _database(path: Path = DB_PATH) -> Iterator[sqlite3.Connection]:
+    # Reuse NotX's cross-process lock for schema changes and compound operations.
+    with file_lock(path):
+        db = _connect(path)
+        try:
+            _migrate(db)
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+
+def _migrate(db: sqlite3.Connection) -> None:
+    db.execute("CREATE TABLE IF NOT EXISTS schema_meta (version INTEGER NOT NULL)")
+    row = db.execute("SELECT version FROM schema_meta LIMIT 1").fetchone()
+    if row is None:
+        db.execute("INSERT INTO schema_meta(version) VALUES (0)")
+        version = 0
+    else:
+        version = int(row["version"])
+    if version > SCHEMA_VERSION:
+        raise RuntimeError("Conversation database was created by a newer NotX version.")
+    if version < 1:
+        db.executescript("""
+            CREATE TABLE conversations (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                project_id TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX conversations_project_updated
+                ON conversations(project_id, updated_at DESC);
+            CREATE TABLE messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                role TEXT NOT NULL CHECK(role IN ('user','assistant','system')),
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX messages_conversation_order
+                ON messages(conversation_id, id);
+            CREATE TABLE user_preferences (
+                preference_key TEXT PRIMARY KEY,
+                value_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE project_context (
+                project_id TEXT NOT NULL,
+                context_key TEXT NOT NULL,
+                value_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(project_id, context_key)
+            );
+        """)
+        db.execute("UPDATE schema_meta SET version = 1")
+
+
+def create_conversation(title: str = "New conversation", project_id: str = "", *, db_path: Path = DB_PATH) -> str:
+    if not isinstance(title, str) or not title.strip() or len(title) > MAX_TITLE_CHARS:
+        raise ValueError("Conversation title must be non-empty and within the supported length.")
+    if not isinstance(project_id, str):
+        raise ValueError("Project ID must be text.")
+    conversation_id = str(uuid.uuid4())
+    now = _now()
+    with _database(db_path) as db:
+        db.execute(
+            "INSERT INTO conversations(id,title,project_id,created_at,updated_at) VALUES(?,?,?,?,?)",
+            (conversation_id, title.strip(), project_id, now, now),
+        )
+    return conversation_id
+
+
+def append_message(conversation_id: str, role: str, content: str, *, db_path: Path = DB_PATH) -> dict[str, str | int]:
+    if role not in ("user", "assistant", "system"):
+        raise ValueError("Message role must be user, assistant, or system.")
+    if not isinstance(content, str) or not content.strip() or len(content) > MAX_MESSAGE_CHARS:
+        raise ValueError("Message content must be non-empty and within the supported length.")
+    now = _now()
+    with _database(db_path) as db:
+        exists = db.execute("SELECT 1 FROM conversations WHERE id=?", (conversation_id,)).fetchone()
+        if exists is None:
+            raise ValueError("Conversation not found.")
+        cur = db.execute(
+            "INSERT INTO messages(conversation_id,role,content,created_at) VALUES(?,?,?,?)",
+            (conversation_id, role, content, now),
+        )
+        db.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, conversation_id))
+        return {"id": int(cur.lastrowid), "role": role, "content": content, "created_at": now}
+
+
+def get_conversation(conversation_id: str, *, db_path: Path = DB_PATH) -> dict:
+    with _database(db_path) as db:
+        row = db.execute("SELECT * FROM conversations WHERE id=?", (conversation_id,)).fetchone()
+        if row is None:
+            raise ValueError("Conversation not found.")
+        messages = db.execute(
+            "SELECT id,role,content,created_at FROM messages WHERE conversation_id=? ORDER BY id",
+            (conversation_id,),
+        ).fetchall()
+        return {"id": row["id"], "title": row["title"], "project_id": row["project_id"],
+                "created_at": row["created_at"], "updated_at": row["updated_at"],
+                "messages": [dict(item) for item in messages]}
+
+
+def list_conversations(project_id: str | None = None, *, limit: int = 100, db_path: Path = DB_PATH) -> list[dict]:
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
+        raise ValueError("Conversation limit must be between 1 and 1000.")
+    with _database(db_path) as db:
+        if project_id is None:
+            rows = db.execute("SELECT * FROM conversations ORDER BY updated_at DESC LIMIT ?", (limit,)).fetchall()
+        else:
+            rows = db.execute("SELECT * FROM conversations WHERE project_id=? ORDER BY updated_at DESC LIMIT ?", (project_id, limit)).fetchall()
+        return [dict(row) for row in rows]
+
+
+def search_conversations(query: str, project_id: str | None = None, *, limit: int = 100, db_path: Path = DB_PATH) -> list[dict]:
+    if not isinstance(query, str) or not query.strip():
+        raise ValueError("Search query is required.")
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1000:
+        raise ValueError("Search limit must be between 1 and 1000.")
+    pattern = "%" + query.strip().replace("%", "\\%").replace("_", "\\_") + "%"
+    with _database(db_path) as db:
+        sql = """SELECT DISTINCT c.* FROM conversations c
+                 JOIN messages m ON m.conversation_id=c.id
+                 WHERE m.content LIKE ? ESCAPE '\\'"""
+        args: list[object] = [pattern]
+        if project_id is not None:
+            sql += " AND c.project_id=?"
+            args.append(project_id)
+        sql += " ORDER BY c.updated_at DESC LIMIT ?"
+        args.append(limit)
+        return [dict(row) for row in db.execute(sql, args).fetchall()]
+
+
+def delete_conversation(conversation_id: str, *, db_path: Path = DB_PATH) -> bool:
+    with _database(db_path) as db:
+        cur = db.execute("DELETE FROM conversations WHERE id=?", (conversation_id,))
+        return cur.rowcount == 1
+
+
+def set_user_preference(key: str, value: object, *, db_path: Path = DB_PATH) -> None:
+    if not isinstance(key, str) or not key.strip():
+        raise ValueError("Preference key is required.")
+    encoded = json.dumps(value, ensure_ascii=False)
+    with _database(db_path) as db:
+        db.execute("""INSERT INTO user_preferences VALUES(?,?,?)
+                      ON CONFLICT(preference_key) DO UPDATE SET value_json=excluded.value_json,
+                      updated_at=excluded.updated_at""", (key, encoded, _now()))
+
+
+def get_user_preferences(*, db_path: Path = DB_PATH) -> dict:
+    with _database(db_path) as db:
+        return {row["preference_key"]: json.loads(row["value_json"])
+                for row in db.execute("SELECT preference_key,value_json FROM user_preferences")}
+
+
+def set_project_context(project_id: str, key: str, value: object, *, db_path: Path = DB_PATH) -> None:
+    if not isinstance(project_id, str) or not project_id or not isinstance(key, str) or not key:
+        raise ValueError("Project ID and context key are required.")
+    with _database(db_path) as db:
+        db.execute("""INSERT INTO project_context VALUES(?,?,?,?)
+                      ON CONFLICT(project_id,context_key) DO UPDATE SET value_json=excluded.value_json,
+                      updated_at=excluded.updated_at""", (project_id, key, json.dumps(value, ensure_ascii=False), _now()))
+
+
+def get_project_context(project_id: str, *, db_path: Path = DB_PATH) -> dict:
+    with _database(db_path) as db:
+        return {row["context_key"]: json.loads(row["value_json"])
+                for row in db.execute("SELECT context_key,value_json FROM project_context WHERE project_id=?", (project_id,))}
+
+
+def storage_status(*, db_path: Path = DB_PATH) -> dict:
+    if not db_path.exists():
+        return {"path": str(db_path), "exists": False, "size_bytes": 0, "integrity": "not_created"}
+    with _database(db_path) as db:
+        integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
+        counts = {
+            "conversations": db.execute("SELECT COUNT(*) FROM conversations").fetchone()[0],
+            "messages": db.execute("SELECT COUNT(*) FROM messages").fetchone()[0],
+        }
+    return {"path": str(db_path), "exists": True, "size_bytes": db_path.stat().st_size,
+            "integrity": integrity, **counts}
+
+
+def backup_conversations(destination: Path, *, db_path: Path = DB_PATH) -> Path:
+    destination = Path(destination).expanduser()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with _database(db_path) as source:
+        target = sqlite3.connect(str(destination))
+        try:
+            source.backup(target)
+        finally:
+            target.close()
+    try:
+        destination.chmod(0o600)
+    except OSError:
+        pass
+    return destination
