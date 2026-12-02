@@ -929,3 +929,67 @@ def test_objective_tool_turn_is_not_accepted_after_stop(monkeypatch):
 
     with pytest.raises(RuntimeError, match="stopped"):
         agent.run_objective("hello")
+
+
+def test_windows_tree_kill_failure_falls_back_to_direct_child(monkeypatch):
+    from notx import safety
+
+    class ManagedProcess:
+        pid = 12345
+
+        def __init__(self):
+            self.terminated = False
+
+        def poll(self):
+            return None
+
+        def terminate(self):
+            self.terminated = True
+
+        def wait(self, timeout=None):
+            return 0
+
+    class FailedTaskkill:
+        returncode = None
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def wait(self, timeout=None):
+            self.returncode = 1
+            return 1
+
+    process = ManagedProcess()
+    monkeypatch.setattr(safety.os, "name", "nt")
+    monkeypatch.setattr(safety.subprocess, "Popen", FailedTaskkill)
+    safety._terminate_process_tree(process)
+    assert process.terminated is True
+
+
+def test_gateway_rejects_request_when_emergency_stop_is_active(monkeypatch):
+    from notx import gateway
+
+    handler = gateway.Handler.__new__(gateway.Handler)
+    handler.path = "/v1/chat/completions"
+    handler.headers = {
+        "Authorization": "Bearer test-token",
+        "Content-Length": "44",
+    }
+    responses = []
+    handler.send_json = lambda status, payload: responses.append((status, payload))
+    monkeypatch.setattr(gateway, "load_config", lambda: {
+        "gateway": {"api_token": "test-token"},
+    })
+    monkeypatch.setattr(
+        gateway,
+        "require_running",
+        lambda: (_ for _ in ()).throw(RuntimeError("NotX is stopped")),
+    )
+    monkeypatch.setattr(
+        gateway,
+        "run_objective",
+        lambda *args, **kwargs: pytest.fail("Gateway executed an objective while stopped"),
+    )
+
+    handler.do_POST()
+    assert responses == [(503, {"error": "NotX is stopped"})]
