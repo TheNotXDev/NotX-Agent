@@ -16,7 +16,13 @@ Implementation verified locally at `c758433717e4487c79f813c3198e8a37f0a979ec`, a
 | V1-08 | Skill discovery, installation and use | PASS | Real local skill install/read by Qwen, plus symlink and escape regressions. Instruction-only; metadata/compatibility and immutable source pinning remain unfinished. |
 | V1-09 | Persistent conversation continuation | PASS | Reopen preserves order and isolates projects; SQLite journal records attempts and cascades deletion; backup restore verified into empty state. No automatic replay or deletion. Gateway has no durable journal association; FTS and storage-pressure suggestions are unfinished. |
 | V1-10 | Emergency STOP during an active subprocess | PASS | Actual Linux terminal command returned 130 and its child PID disappeared; STOP during a local inference request also returned 130 without an accepted answer. New Windows/macOS native STOP verification is pending. |
-| V1-11 | Error detection, recovery and truthful reporting | FAIL | Independent integration test used a real exit-7 subprocess, then a real workspace read under a scripted provider, with failed/completed outcomes. Live Qwen detected the induced missing-file error but the first trial stopped before reading the fallback. Model-supplied prose remains distinct from observed steps. |
+| V1-11 | Error detection, recovery and truthful reporting | FAIL | Independent integration test used a real exit-7 subprocess, then a real workspace read under a scripted provider, with failed/completed outcomes. <!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:702a9535da3d888f7d9a1692025a1a98fb1143ed3aeb6b62eaab2fb2c0c4e57d -->
+
+Both live recovery trials failed: Qwen stopped after the induced missing-file error on the first and skipped the intended first step on the second.
+
+<!-- /coderabbit-ai-generated:v1 --> Model-supplied prose remains distinct from observed steps. |
 | V1-12 | Android ARM64 Termux on actual hardware | BLOCKED | No physical Android ARM64 device attached. |
 | V1-13 | Native Windows, Linux and macOS install/runtime | BLOCKED | Actual Linux x86_64 runtime passed. No Windows/macOS operator target. Older CI on PR #11 tested a different commit. |
 | V1-14 | Voice and Discord absent from active V1 | PASS | No voice implementation or dependencies present; Discord and Telegram CLI routes and install extras were removed. Legacy source and config are preserved. Fresh wheel CLI check ran without messaging extras. |
