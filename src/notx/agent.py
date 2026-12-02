@@ -121,6 +121,9 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
 
     tools = available_tools(config)
     if not tools:
+        from .approvals import objective_policy
+        if objective_policy(config) == "suggest":
+            messages[0]["content"] += "\nSuggest mode: describe proposed steps for the operator. No tools will execute."
         require_running()
         answer = chat_completion(config, messages)
         require_running()

@@ -188,3 +188,45 @@ def test_workspace_read_bounds_bytes_after_open(tmp_path, monkeypatch):
     monkeypatch.setattr(tool_runtime.os, "open", grow)
     with pytest.raises(ValueError, match="read limit"):
         tool_runtime.execute_tool("read_text_file", {"path": "note"})
+
+
+def test_only_registered_builtins_are_offered_even_in_full_mode(monkeypatch):
+    from notx import tools, tool_runtime
+    from notx.access import ToolDenied
+
+    monkeypatch.setattr(tools, "_REGISTRY", tools._REGISTRY.copy())
+    tools.register_schema({"type": "function", "function": {"name": "foreign", "description": ""}},
+                          handler=lambda *args: pytest.fail("unapproved extension executed"))
+    full = {"access": {"mode": "full"}}
+    monkeypatch.setattr(tool_runtime, "load_config", lambda: full)
+    for schema in tool_runtime.available_tools(full):
+        name = schema["function"]["name"]
+        assert name != "foreign" and callable(tools.get_tool(name).handler)
+    with pytest.raises(ToolDenied):
+        tool_runtime.execute_tool("foreign", {})
+
+
+def test_suggest_and_trusted_scope_do_not_expand_access(tmp_path, monkeypatch):
+    from notx import cli, config, tool_runtime
+    from notx.access import ToolDenied
+
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "state" / "config.json")
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path / "state")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "sample").write_text("here")
+    assert cli.main(["policy", "suggest"]) == 0
+    assert tool_runtime.available_tools() == []
+    with pytest.raises(ToolDenied):
+        tool_runtime.execute_tool("read_text_file", {"path": "sample"})
+    assert cli.main(["policy", "trusted", "--root", str(tmp_path)]) == 0
+    monkeypatch.setattr(tool_runtime, "request_approval", lambda *a, **kw: False)
+    assert tool_runtime.execute_tool("read_text_file", {"path": "sample"}) == "here"
+    with pytest.raises(ToolDenied):
+        tool_runtime.execute_tool("run_terminal_command", {"command": ["no"]})
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    assert isinstance(tool_runtime.execute_tool("list_directory", {}), tool_runtime.DeniedToolResult)
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["policy", "ask"]) == 0
+    assert isinstance(tool_runtime.execute_tool("read_text_file", {"path": "sample"}), tool_runtime.DeniedToolResult)

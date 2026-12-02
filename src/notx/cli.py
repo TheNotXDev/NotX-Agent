@@ -55,6 +55,9 @@ def _parser():
     mem=sub.add_parser("memory",help="Manage local notes"); mem.add_argument("action",nargs="?",choices=("list","add","search","delete","clear"),default="list"); mem.add_argument("text",nargs="*")
     sub.add_parser("tools",help="List registered tools")
     approval=sub.add_parser("approval",help="Configure routine action approval policy"); approval.add_argument("mode",nargs="?",choices=("always-ask","always-approval"))
+    policy = sub.add_parser("policy", help="Scope objective tools independently of the access profile")
+    policy.add_argument("mode", nargs="?", choices=("suggest", "ask", "trusted"))
+    policy.add_argument("--root", help="Existing workspace trusted only for reading files and listing directories")
     soul=sub.add_parser("soul",help="View the active SOUL.md identity file"); soul.add_argument("action",nargs="?",choices=("show","path","edit"),default="show")
     skills=sub.add_parser("skills",help="Manage local SKILL.md instruction packs"); skills.add_argument("action",nargs="?",choices=("list","inspect","install","remove"),default="list"); skills.add_argument("target",nargs="?"); skills.add_argument("--subdir",default="")
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
@@ -343,6 +346,12 @@ def main(argv=None):
         if args.command=="tools":
             from .tool_runtime import available_tools
             print(json.dumps(available_tools(load_config()),indent=2)); return 0
+        if args.command == "policy":
+            from .approvals import objective_policy, set_objective_policy
+            if args.mode:
+                set_objective_policy(args.mode, args.root)
+            print("Objective policy: " + objective_policy(load_config()))
+            return 0
         if args.command=="approval":
             from .approvals import approval_mode, set_approval_mode
             if args.mode:
