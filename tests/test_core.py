@@ -116,7 +116,7 @@ def test_custom_access_can_allow_terminal_with_confirmation(monkeypatch):
     monkeypatch.setattr(cli, "load_config", lambda: cfg)
     monkeypatch.setattr("notx.access.load_config", lambda: cfg)
     monkeypatch.setattr(cli, "require_running", lambda: None)
-    monkeypatch.setattr("builtins.input", lambda _: "n")
+    monkeypatch.setattr("notx.approvals._readline_timeout", lambda _: "n")
     assert cli.main(["terminal", "--", "echo", "hello"]) == 1
 
 
@@ -437,3 +437,98 @@ def test_discord_settings_rejects_boolean_ids(monkeypatch):
     monkeypatch.delenv("NOTX_DISCORD_TOKEN", raising=False)
     with pytest.raises(RuntimeError, match="valid positive numeric"):
         discord_bot._discord_settings()
+
+
+def test_new_emergency_stop_cannot_be_cleared_by_stale_resume(tmp_path, monkeypatch):
+    from notx import safety
+    monkeypatch.setattr(safety, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(safety, "STOP_FILE", tmp_path / "STOP")
+    first = safety.emergency_stop()
+    assert safety.stop_token() == first
+    second = safety.emergency_stop()
+    assert second != first
+    assert not safety.resume(expected_token=first)
+    assert safety.is_stopped()
+    assert safety.resume(expected_token=second)
+    assert not safety.is_stopped()
+
+
+def test_provider_url_rejects_bare_query_or_fragment_delimiter():
+    with pytest.raises(ValueError, match="valid HTTP"):
+        validate_provider("custom", "model", "https://example.com/v1?")
+    with pytest.raises(ValueError, match="valid HTTP"):
+        validate_provider("custom", "model", "https://example.com/v1#")
+
+
+def test_setup_invalid_provider_does_not_change_existing_settings(tmp_path, monkeypatch):
+    from notx import cli
+    from notx.config import save_config, load_config
+    monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(cli, "CONFIG_FILE", tmp_path / "config.json")
+    save_config({
+        "access": {"mode": "custom", "allowed_tools": ["read_text_file"]},
+        "provider": {"name": "openai", "model": "old-model", "base_url": "", "api_key": "old-secret"},
+    })
+    answers = iter(["full", "y", "y", "not-a-provider", "model", ""])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    assert cli._setup() == 2
+    config = load_config()
+    assert config["access"]["mode"] == "custom"
+    assert config["access"]["allowed_tools"] == ["read_text_file"]
+    assert config["provider"]["model"] == "old-model"
+    assert config["provider"]["api_key"] == "old-secret"
+
+
+def test_setup_without_provider_preserves_existing_provider(tmp_path, monkeypatch):
+    from notx import cli
+    from notx.config import save_config, load_config
+    monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(cli, "CONFIG_FILE", tmp_path / "config.json")
+    save_config({
+        "access": {"mode": "custom", "allowed_tools": ["read_text_file"]},
+        "provider": {"name": "openai", "model": "keep-me", "base_url": "", "api_key": "secret"},
+    })
+    answers = iter(["standard", "n"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    assert cli._setup() == 0
+    config = load_config()
+    assert config["access"]["mode"] == "standard"
+    assert config["provider"]["model"] == "keep-me"
+    assert config["provider"]["api_key"] == "secret"
+
+
+def test_cli_display_escapes_terminal_control_sequences():
+    from notx.cli import _display_text
+    assert _display_text("hello\x1b[2Jworld\x07") == r"hello\x1b[2Jworld\x07"
+
+
+def test_gateway_body_reader_uses_single_total_deadline(monkeypatch):
+    from notx.gateway import _read_request_body
+    class Stream:
+        def __init__(self):
+            self.parts = [b"abc", b"def"]
+        def read1(self, size):
+            return self.parts.pop(0) if self.parts else b""
+    class Connection:
+        def __init__(self):
+            self.timeouts = []
+        def settimeout(self, value):
+            self.timeouts.append(value)
+    connection = Connection()
+    body = _read_request_body(Stream(), connection, 6, 10)
+    assert body == b"abcdef"
+    assert len(connection.timeouts) == 3
+
+
+def test_gateway_returns_safe_error_on_local_storage_failure(monkeypatch):
+    from notx import gateway
+    handler = gateway.Handler.__new__(gateway.Handler)
+    handler.path = "/v1/chat/completions"
+    handler.headers = {}
+    responses = []
+    handler.send_json = lambda status, payload: responses.append((status, payload))
+    monkeypatch.setattr(gateway, "load_config", lambda: (_ for _ in ()).throw(PermissionError("secret path detail")))
+    handler.do_POST()
+    assert responses == [(503, {"error": "local_storage_unavailable"})]

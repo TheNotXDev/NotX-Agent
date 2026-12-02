@@ -25,13 +25,20 @@ The current build provides:
 - A persistent emergency stop and confirmed resume flow.
 - An authenticated localhost HTTP API.
 - An optional allowlisted Discord chat interface.
+- An optional allowlisted Telegram chat interface.
+- A permission-gated ADB mobile-control foundation.
+- An editable `SOUL.md` identity profile.
+- A local `SKILL.md` discovery and installation foundation.
+- A bounded objective tool loop with workspace file operations, environment inspection, allowlisted dependency installation, local/GitHub skill installation, and permission-gated ADB device discovery/info/tap actions.
+- Configurable routine-action approval mode, with explicit approval always required for high-risk actions. Always Approval never disables high-risk confirmation.
 - Automated tests and a GitHub Actions test workflow.
 
-NotX is still an evolving project. Its current agent can chat through the configured provider, use saved notes as context, and expose selected interfaces. **It does not yet autonomously choose and execute tools, control a browser, or perform unrestricted device automation.** Those capabilities must not be assumed to exist just because they are part of the longer-term direction.
+NotX is still an evolving project. Its current terminal agent can use a bounded tool loop for workspace files, environment inspection, allowlisted dependency installation, SKILL.md management, and permission-gated ADB actions. Host installs and skill downloads require approval in the default mode; terminal commands and Android interaction always require explicit high-risk approval. Discord and Telegram are allowlisted chat-only interfaces. Browser automation, unrestricted device automation, and remote approval workflows are not implemented. Those capabilities must not be assumed to exist just because they are part of the longer-term direction.
 
 ## Contents
 
 - [Requirements](#requirements)
+- [Environment detection and dependency installation](#environment-detection-and-dependency-installation)
 - [Installation](#installation)
   - [1. Windows](#1-windows)
   - [2. Android with Termux](#2-android-with-termux)
@@ -42,7 +49,12 @@ NotX is still an evolving project. Its current agent can chat through the config
 - [CLI command reference](#cli-command-reference)
 - [Access profiles and terminal permissions](#access-profiles-and-terminal-permissions)
 - [Memory](#memory)
+- [SOUL.md identity](#soulmd-identity)
+- [Approval policy](#approval-policy)
+- [Local skills](#local-skills)
+- [Android mobile control (ADB)](#android-mobile-control-adb)
 - [Discord interface](#discord-interface)
+- [Telegram interface](#telegram-interface)
 - [Local API gateway](#local-api-gateway)
 - [Emergency stop and resume](#emergency-stop-and-resume)
 - [Configuration and data locations](#configuration-and-data-locations)
@@ -63,6 +75,7 @@ NotX is still an evolving project. Its current agent can chat through the config
 Optional:
 - GitHub CLI (`gh`) makes private-repository authentication and cloning easier.
 - Discord interface: a Discord bot application and the optional `discord.py` dependency.
+- Telegram interface: a Telegram bot token and the optional `python-telegram-bot` dependency.
 
 > **Important:** A ChatGPT subscription does not include API credits for OpenAI or other hosted providers. Provider API usage and billing are separate.
 
@@ -390,6 +403,24 @@ To exit the interactive chat, type `/exit`.
 
 ---
 
+## Environment detection and dependency installation
+
+Inspect the host before installing anything:
+
+```sh
+notx env
+notx doctor
+```
+
+The current allowlist is `git`, `python`, `adb`, `curl`, and `ffmpeg`. Install one supported dependency with:
+
+```sh
+notx install git
+notx install adb
+```
+
+NotX detects Termux, APT, DNF, Pacman, Homebrew, or Windows winget where available. It uses fixed package mappings and argument arrays, not shell command strings. The default approval mode asks before installation; Always Approval can skip routine package prompts after the operator explicitly enables it. NotX will not invoke `sudo` or silently elevate privileges. Some packages/platform combinations are intentionally unsupported and must be installed by the operator.
+
 ## First-time setup
 
 The setup wizard saves your local access preference and can optionally configure an AI provider:
@@ -501,25 +532,44 @@ This is a foreground process. It stays active while the terminal session is runn
 |---|---|
 | `notx --help` | Show available commands and help |
 | `notx setup` | Run first-time setup |
-| `notx status` | Show safe local status without printing API keys |
+| `notx status` | Show safe local status, including approval mode, without printing API keys |
 | `notx doctor` | Check the local environment and configuration |
+| `notx env` | Detect OS, package manager, and common tools |
+| `notx install TOOL` | Install an allowlisted dependency after approval |
 | `notx acc` | Show the current access profile |
 | `notx acc standard` | Select Standard access |
 | `notx acc custom` | Select Custom access |
 | `notx acc full` | Select Full System preference |
 | `notx acc --allow-tool terminal` | Allow the terminal tool in Custom mode |
+| `notx acc --allow-tool mobile` | Allow ADB mobile controls in Custom mode |
 | `notx acc --revoke-tool terminal` | Revoke terminal permission in Custom mode |
 | `notx model` | Show provider settings |
 | `notx model --provider NAME --name MODEL` | Configure a provider |
 | `notx run` | Start the persistent terminal chat |
 | `notx discord --configure` | Configure the optional Discord interface |
 | `notx discord` | Start the Discord chat interface |
+| `notx telegram --configure` | Configure the optional Telegram interface |
+| `notx telegram` | Start the Telegram chat interface |
+| `notx mobile devices` | List connected/authorized Android devices |
+| `notx mobile info SERIAL` | Read basic Android device information |
+| `notx mobile tap SERIAL X Y` | Tap screen coordinates after high-risk approval |
+| `notx mobile text SERIAL TEXT` | Type restricted text after high-risk approval |
+| `notx mobile key SERIAL KEY` | Send an allowlisted key event after high-risk approval |
 | `notx memory list` | List saved notes |
 | `notx memory add "TEXT"` | Save a note |
 | `notx memory search WORDS` | Search saved notes |
 | `notx memory delete NUMBER` | Delete one note after confirmation |
 | `notx memory clear` | Delete all notes after confirmation |
 | `notx tools` | List registered tools |
+| `notx soul` | Show active SOUL.md instructions |
+| `notx soul path` | Show the active SOUL.md file path |
+| `notx approval` | Show current approval mode |
+| `notx approval always-ask` | Require approval for routine actions |
+| `notx approval always-approval` | Enable automatic approval for routine low/medium-risk actions after confirmation |
+| `notx skills list` | List installed local skills |
+| `notx skills inspect PATH` | Inspect a local SKILL.md file |
+| `notx skills install PATH` | Install a local skill manifest after confirmation |
+| `notx skills remove NAME` | Remove an installed skill after confirmation |
 | `notx terminal -- COMMAND` | Run one explicitly confirmed local command |
 | `notx gateway` | Start the authenticated localhost API |
 | `notx stop` | Enable the persistent emergency stop |
@@ -534,10 +584,18 @@ NotX provides three access-profile settings:
 - **Custom** — enables only tools that the operator explicitly allows.
 - **Full System** — records the operator's preference for broader local access and enables the terminal command interface. It does not grant root or administrator privileges and does not override operating-system permissions.
 
-To enable terminal execution in Custom mode:
+To enable selected workspace tools in Custom mode:
 
 ```sh
 notx acc custom
+notx acc --allow-tool list_directory
+notx acc --allow-tool read_text_file
+notx acc --allow-tool write_text_file
+```
+
+To enable the separate manual terminal command runner:
+
+```sh
 notx acc --allow-tool terminal
 ```
 
@@ -559,7 +617,7 @@ On Windows, use a command available in the current Windows environment, for exam
 notx terminal -- whoami
 ```
 
-NotX displays the command and asks for confirmation before executing it. Terminal execution is separate from normal chat. Model responses cannot automatically invoke or execute registered tools in this build.
+NotX displays the command and asks for confirmation before executing it. The terminal agent can also request terminal commands through its tool loop when the terminal permission is enabled; those requests always require the exact high-risk `Approve` confirmation. The terminal agent uses a bounded provider tool-call loop. It can list workspace directories, read UTF-8 files, create new files without overwriting, and request argv-based terminal commands. Standard mode exposes read-only workspace tools, environment inspection, and installed skill listing; Custom mode requires explicit grants; Full mode exposes all built-in tools. Model-requested terminal commands always require terminal permission and an explicit high-risk `Approve` response; they are never passed through a shell.
 
 ## Memory
 
@@ -579,6 +637,47 @@ notx memory clear
 ```
 
 Deletion and clearing require confirmation. Notes are stored locally and can be added to the agent's context. This is not yet an autonomous, self-organizing long-term memory system.
+
+## SOUL.md identity
+
+NotX loads its default identity instructions from the repository's `SOUL.md`. An operator-owned override takes precedence at `~/.notx/SOUL.md` (or `$NOTX_HOME/SOUL.md`). View the active instructions and path:
+
+```sh
+notx soul
+notx soul path
+```
+
+Edit the local file with your preferred text editor. SOUL.md controls identity and working style only; it cannot grant permissions, approve actions, bypass the emergency stop, or override security controls.
+
+## Approval policy
+
+The default is `always_ask`: routine actions require approval. To enable automatic approval for routine low- and medium-risk actions:
+
+```sh
+notx approval always-approval
+```
+
+The CLI asks you to confirm enabling this mode. To restore the default:
+
+```sh
+notx approval always-ask
+```
+
+High- and critical-risk actions always require an explicit `Approve` response, even in Always Approval mode. In the terminal interface, unanswered approval prompts are repeated after five minutes, up to three reminders (four total attempts), then automatically cancelled. This is not yet a remote asynchronous notification service. No response is never treated as consent.
+
+## Local skills
+
+A skill is an instruction directory containing a `SKILL.md` file. The current foundation supports listing, inspecting, installing from a local directory, and removing installed skills:
+
+```sh
+notx skills list
+notx skills inspect /path/to/my-skill
+notx skills install /path/to/my-skill
+notx skills install https://github.com/owner/repository --subdir path/to/skill
+notx skills remove my-skill
+```
+
+Installation and removal ask for confirmation. Only the validated `SKILL.md` file is copied; skill code is not executed. Remote installation from a supplied public GitHub repository URL is supported; NotX clones without submodules and copies only the selected `SKILL.md`, without executing repository code. Search/discovery, commit pinning/signature verification, update management, and automatic skill execution are not implemented yet.
 
 ## Discord interface
 
@@ -621,6 +720,59 @@ In an allowed channel, send:
 ```
 
 Keep the bot token private. Do not commit it to Git or share it in screenshots. Discord access is controlled by the configured user and channel allowlists.
+
+## Android mobile control (ADB)
+
+NotX includes a restricted ADB control foundation. Enable Android Developer Options and USB debugging on the phone, connect it, unlock it, and accept the device authorization prompt. NotX cannot bypass Android's authorization or app sandbox.
+
+Grant mobile access:
+
+```sh
+notx acc custom
+notx acc --allow-tool mobile
+```
+
+Or use Full System access (which still does not grant Android root):
+
+```sh
+notx acc full
+```
+
+List devices and inspect one:
+
+```sh
+notx mobile devices
+notx mobile info DEVICE_SERIAL
+```
+
+Supported interactions:
+
+```sh
+notx mobile tap DEVICE_SERIAL 500 800
+notx mobile text DEVICE_SERIAL hello
+notx mobile key DEVICE_SERIAL HOME
+```
+
+Screen taps, text input, and key events always require high-risk `Approve` confirmation, even in Always Approval mode. Text input and key events use strict allowlists. This is not yet full phone automation: app-specific workflows, screenshots, accessibility-tree inspection, remote wireless pairing, and background device management remain future work.
+
+## Telegram interface
+
+The optional Telegram adapter lets allowlisted Telegram users chat with the same NotX response core. It is chat-only and cannot run local tools or terminal commands.
+
+Install the optional dependency:
+
+```sh
+python -m pip install -e ".[telegram]"
+```
+
+Create a Telegram bot using BotFather, then configure its token and trusted user IDs:
+
+```sh
+notx telegram --configure
+notx telegram
+```
+
+The bot accepts normal text messages from configured users. Chat IDs are optional; when configured, messages are accepted only from those chats. Keep the bot token private. Remote terminal control and remote approval notifications are not enabled.
 
 ## Local API gateway
 
@@ -689,7 +841,7 @@ NotX is designed to operate within permissions granted by its operator. AI infer
 - Provider URLs are validated; redirects are rejected and unsafe endpoint configurations are restricted.
 - Configuration and memory updates use locked, atomic writes and restrictive file permissions where supported.
 - The API gateway binds to loopback by default and requires a bearer token for chat requests.
-- Gateway request sizes, message counts, client read time, and concurrent handlers are bounded.
+- Gateway request sizes, message counts, total body-read time, and concurrent handlers are bounded; local storage failures return safe errors.
 - Terminal commands are passed as argument arrays rather than through a shell and require explicit confirmation.
 - Terminal access is disabled in Standard mode; Custom mode requires a per-tool grant.
 - The emergency stop blocks new NotX requests and the terminal runner monitors the stop state.
@@ -698,14 +850,14 @@ NotX is designed to operate within permissions granted by its operator. AI infer
 
 ### Important limitations
 
-- **No autonomous tool calling:** the model cannot select and execute registered tools automatically.
+- **Limited autonomous tools:** the terminal agent can list/read workspace files, create new files, and request argv-based terminal commands. Terminal commands always require high-risk approval; this is not unrestricted computer control.
 - **No browser automation:** browser control and web-research automation are not implemented.
-- **No Android phone-control engine:** ADB/device automation and unrestricted mobile control are not implemented.
-- **No advanced integrations:** Telegram and other service integrations are not available in this build.
+- **Limited Android controls:** ADB can inspect authorized devices and perform approved taps, restricted text entry, and allowlisted key events. App workflows, screenshots, accessibility inspection, and full device automation are not implemented.
+- **Limited messaging integrations:** allowlisted Discord and Telegram chat adapters are available, but neither can execute local tools or send remote approval prompts. Messaging automations are not implemented.
 - **No always-on service manager:** `notx run` and the Discord adapter are foreground processes, not managed daemons.
 - **Full System is not root:** it does not bypass OS, Android sandbox, or account permissions.
 - **Local API only:** the gateway is not hardened for public internet deployment.
-- **Platform validation:** Linux CI does not guarantee that Windows or Termux behavior has been tested on every device and configuration.
+- **Platform validation:** a Windows/Linux CI matrix is configured, but the latest GitHub Actions jobs have not completed yet. Termux still requires testing on a real Android installation.
 
 Review the [Security model](docs/SECURITY.md) before enabling local capabilities. See [Architecture](docs/ARCHITECTURE.md) for the runtime flow and module responsibilities.
 
@@ -724,19 +876,21 @@ python -m compileall -q src
 pytest -q
 ```
 
-The GitHub Actions workflow runs compilation and tests on Linux with Python 3.11, 3.12, 3.13, and 3.14. Run tests on the actual target operating system as well; Linux CI alone does not verify Windows or Android Termux behavior.
+The GitHub Actions workflow is configured to run compilation and tests on Windows and Linux with Python 3.11, 3.12, 3.13, and 3.14. Termux is not covered by that matrix and must be tested on a real Android installation.
 
 ## Roadmap
 
 The following are future areas of work and are **not available as completed features in the current build**:
 
-- Permission-enforced autonomous tool calling and a fuller tool execution loop.
-- More extensive skill discovery, installation, management, and verification.
+- Broader permission-enforced tool catalog, browser automation, and full desktop/computer control.
+- Remote asynchronous approval notifications and decisions through Telegram/Discord; current reminders are local terminal prompts.
+- Skill search/discovery, commit pinning, provenance/integrity verification, automatic updates, and richer skill management.
 - Browser automation and research workflows.
-- Additional messaging and service integrations, including Telegram.
+- Telegram/Discord workflow automations and additional service integrations (current adapters are chat-only).
 - More advanced memory and persistent task management.
 - Broader Windows, Termux, and device-specific validation.
-- More capable local environment diagnostics and setup assistance.
+- More capable local environment diagnostics, automatic dependency installation, and guided repair.
+- ADB-based mobile automation, browser control, and Telegram integration.
 
 ## Troubleshooting
 

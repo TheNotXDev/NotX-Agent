@@ -6,7 +6,23 @@ from .access import MODES,current_access_mode,set_access_mode,tool_is_allowed
 from .config import CONFIG_FILE,load_config,update_config
 from .memory import add_note,clear_notes,delete_note,list_notes,search_notes
 from .providers import BUILTIN_PROVIDERS,validate_provider
-from .safety import emergency_stop,is_stopped,resume,require_running
+from .safety import emergency_stop,is_stopped,resume,require_running,stop_token
+
+
+_ACCESS_TOOL_GRANTS = (
+    "terminal", "mobile", "list_directory", "read_text_file", "write_text_file",
+    "inspect_environment", "install_dependency", "list_installed_skills",
+    "read_installed_skill", "install_github_skill",
+)
+
+
+def _display_text(value: str) -> str:
+    """Render untrusted text without terminal control-sequence injection."""
+    return "".join(
+        char if char in ("\n", "\t") or (ord(char) >= 32 and not 127 <= ord(char) <= 159)
+        else f"\\x{ord(char):02x}"
+        for char in str(value)
+    )
 
 
 def _parser():
@@ -14,6 +30,8 @@ def _parser():
     sub=p.add_subparsers(dest="command")
     sub.add_parser("status",help="Show local configuration and stop status")
     sub.add_parser("doctor",help="Check local environment and configuration")
+    sub.add_parser("env",help="Show detected host tools and package manager")
+    install=sub.add_parser("install",help="Install an allowlisted host dependency after approval"); install.add_argument("tool",choices=("git","python","adb","curl","ffmpeg"))
     sub.add_parser("setup",help="Run first-time setup")
     acc=sub.add_parser("acc",help="View or change access profile"); acc.add_argument("mode",nargs="?",choices=tuple(MODES)); acc.add_argument("--allow-tool"); acc.add_argument("--revoke-tool")
     model=sub.add_parser("model",help="View or configure an AI provider")
@@ -21,9 +39,14 @@ def _parser():
     model.add_argument("--base-url",default="")
     mem=sub.add_parser("memory",help="Manage local notes"); mem.add_argument("action",nargs="?",choices=("list","add","search","delete","clear"),default="list"); mem.add_argument("text",nargs="*")
     sub.add_parser("tools",help="List registered tools")
+    approval=sub.add_parser("approval",help="Configure routine action approval policy"); approval.add_argument("mode",nargs="?",choices=("always-ask","always-approval"))
+    soul=sub.add_parser("soul",help="View the active SOUL.md identity file"); soul.add_argument("action",nargs="?",choices=("show","path"),default="show")
+    skills=sub.add_parser("skills",help="Manage local SKILL.md instruction packs"); skills.add_argument("action",nargs="?",choices=("list","inspect","install","remove"),default="list"); skills.add_argument("target",nargs="?"); skills.add_argument("--subdir",default="")
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
     sub.add_parser("run",aliases=["start","chat"],help="Run the persistent interactive NotX terminal agent")
     discord=sub.add_parser("discord",help="Run or configure the optional Discord interface"); discord.add_argument("--configure",action="store_true")
+    telegram=sub.add_parser("telegram",help="Run or configure the optional Telegram interface"); telegram.add_argument("--configure",action="store_true")
+    mobile=sub.add_parser("mobile",help="Inspect and control an authorized Android device through ADB"); mobile.add_argument("action",choices=("devices","info","tap","text","key")); mobile.add_argument("args",nargs="*")
     gateway=sub.add_parser("gateway",help="Start the local authenticated API"); gateway.add_argument("--host",default="127.0.0.1"); gateway.add_argument("--port",type=int,default=8765)
     sub.add_parser("stop",help="Emergency-stop NotX requests")
     sub.add_parser("resume",help="Resume NotX after two confirmations")
@@ -33,37 +56,58 @@ def _parser():
 
 def _setup():
     print("NOTX — I don't just process commands. I understand objectives.")
-    mode=input("Access profile [standard/custom/full] (standard): ").strip().lower() or "standard"
+    mode = input("Access profile [standard/custom/full] (standard): ").strip().lower() or "standard"
     if mode not in MODES:
-        print("Invalid access profile.",file=sys.stderr); return 2
-    if mode=="full":
-        print("WARNING: Full System enables the terminal command interface. Every command still requires confirmation.")
-        if input("Enable Full System mode? [y/N] ").strip().lower()!="y":
-            mode="standard"
-    set_access_mode(mode)
-    if input("Configure an AI provider now? [y/N] ").strip().lower()=="y":
-        print("Providers:",", ".join(BUILTIN_PROVIDERS))
-        name=input("Provider: ").strip().lower()
-        model=input("Model identifier: ").strip()
-        base=input("API base URL (required for custom; optional otherwise): ").strip()
+        print("Invalid access profile.", file=sys.stderr)
+        return 2
+    if mode == "full":
+        print("WARNING: Full System enables the terminal command interface. High-risk actions still require explicit approval.")
+        if input("Enable Full System mode? [y/N] ").strip().lower() != "y":
+            mode = "standard"
+
+    # Collect and validate every requested setting before changing saved state.
+    provider_update = None
+    if input("Configure an AI provider now? [y/N] ").strip().lower() == "y":
+        print("Providers:", ", ".join(BUILTIN_PROVIDERS))
+        name = input("Provider: ").strip().lower()
+        model = input("Model identifier: ").strip()
+        base = input("API base URL (required for custom; optional otherwise): ").strip()
         try:
-            settings=validate_provider(name,model,base)
+            settings = validate_provider(name, model, base)
         except ValueError as exc:
-            print(f"Provider not configured: {exc}",file=sys.stderr)
-        else:
-            key="" if name=="local" else getpass.getpass("API key (hidden input; leave blank to skip): ")
-            update_config(lambda cfg: cfg.update({"provider": {
-                "name": settings.name, "model": settings.model,
-                "base_url": settings.base_url, "api_key": key,
-            }}))
-            print(f"Saved provider settings for {settings.name}.")
+            print(f"Setup cancelled; existing settings were not changed: {exc}", file=sys.stderr)
+            return 2
+        try:
+            key = "" if settings.name == "local" else getpass.getpass("API key (hidden input): ")
+        except (EOFError, KeyboardInterrupt):
+            print("\nSetup cancelled; existing settings were not changed.", file=sys.stderr)
+            return 1
+        if settings.name != "local" and not key.strip():
+            print("Setup cancelled; hosted provider API key cannot be empty. Existing settings were not changed.", file=sys.stderr)
+            return 2
+        provider_update = {
+            "name": settings.name,
+            "model": settings.model,
+            "base_url": settings.base_url,
+            "api_key": key,
+        }
+
+    def save_setup(current):
+        access = current.setdefault("access", {})
+        access["mode"] = mode
+        if mode != "custom":
+            access["allowed_tools"] = []
+        if provider_update is not None:
+            current["provider"] = provider_update
+
+    update_config(save_setup)
     print(f"Configuration saved: {CONFIG_FILE}")
-    print("Start chatting with: notx chat")
+    print("Start chatting with: notx run")
     return 0
 
 def _chat():
     require_running()
-    from .agent import respond
+    from .agent import run_objective
     history=[]
     print("NotX chat started. Type /exit to quit; /clear clears conversation history.")
     while True:
@@ -73,8 +117,8 @@ def _chat():
         if text=="/clear": history=[]; print("Conversation history cleared."); continue
         if not text: continue
         try:
-            answer=respond(text,history)
-            print("\nNotX> "+answer)
+            answer=run_objective(text,history)
+            print("\nNotX> "+_display_text(answer))
             history.extend([{"role":"user","content":text},{"role":"assistant","content":answer}])
             history=history[-12:]
         except (RuntimeError,ValueError) as exc: print(f"NotX error: {exc}",file=sys.stderr)
@@ -85,6 +129,13 @@ def main(argv=None):
     if args.command is None: p.print_help(); return 0
     try:
         if args.command=="setup": return _setup()
+        if args.command=="env":
+            from .environment import detect_environment
+            print(json.dumps(detect_environment(), indent=2)); return 0
+        if args.command=="install":
+            from .environment import install_dependency
+            result = install_dependency(args.tool)
+            print(json.dumps(result, indent=2)); return 0 if not result.get("cancelled") else 1
         if args.command=="doctor":
             from .doctor import run_diagnostics
             failed=False
@@ -97,7 +148,7 @@ def main(argv=None):
             cfg=load_config()
             safe={"config_file":str(CONFIG_FILE),"access_mode":cfg["access"].get("mode","standard"),
                   "provider":cfg["provider"].get("name","none"),"model":cfg["provider"].get("model",""),
-                  "memory_enabled":cfg["memory"].get("enabled",True),"emergency_stop":is_stopped()}
+                  "memory_enabled":cfg["memory"].get("enabled",True),"emergency_stop":is_stopped(),"approval_mode":cfg.get("approval",{}).get("mode","always_ask")}
             print(json.dumps(safe,indent=2)); return 0
         if args.command=="acc":
             if args.mode: set_access_mode(args.mode)
@@ -105,8 +156,8 @@ def main(argv=None):
             if args.allow_tool:
                 if current_access_mode()!="custom":
                     print("Switch to Custom access first: notx acc custom",file=sys.stderr); return 2
-                if args.allow_tool != "terminal":
-                    print("Unknown tool. Available tool: terminal",file=sys.stderr); return 2
+                if args.allow_tool not in _ACCESS_TOOL_GRANTS:
+                    print("Unknown tool. Available tools: " + ", ".join(_ACCESS_TOOL_GRANTS),file=sys.stderr); return 2
                 def allow_tool(current):
                     access = current.setdefault("access", {})
                     if not isinstance(access, dict):
@@ -118,8 +169,8 @@ def main(argv=None):
                         tools.append(args.allow_tool)
                 update_config(allow_tool)
             if args.revoke_tool:
-                if args.revoke_tool != "terminal":
-                    print("Unknown tool. Available tool: terminal",file=sys.stderr); return 2
+                if args.revoke_tool not in _ACCESS_TOOL_GRANTS:
+                    print("Unknown tool. Available tools: " + ", ".join(_ACCESS_TOOL_GRANTS),file=sys.stderr); return 2
                 def revoke_tool(current):
                     access = current.setdefault("access", {})
                     if not isinstance(access, dict):
@@ -157,14 +208,14 @@ def main(argv=None):
                 if not query: print("Usage: notx memory search <text>",file=sys.stderr); return 2
                 notes=search_notes(query)
                 if not notes: print("No matching notes.")
-                for note in notes: print(f"- {note['text']} ({note['created_at']})")
+                for note in notes: print(f"- {_display_text(note['text'])} ({note['created_at']})")
             elif args.action=="delete":
                 if len(args.text)!=1 or not args.text[0].isdigit():
                     print("Usage: notx memory delete <number>",file=sys.stderr); return 2
                 if input("Delete this memory note? [y/N] ").strip().lower()!="y":
                     print("Cancelled."); return 1
                 removed=delete_note(int(args.text[0]))
-                print("Deleted: "+removed["text"])
+                print("Deleted: "+_display_text(removed["text"]))
             elif args.action=="clear":
                 if input("Delete ALL saved memory notes? [y/N] ").strip().lower()!="y":
                     print("Cancelled."); return 1
@@ -172,11 +223,54 @@ def main(argv=None):
             else:
                 notes=list_notes()
                 if not notes: print("No saved notes.")
-                for i,note in enumerate(notes,1): print(f"{i}. {note['text']} ({note['created_at']})")
+                for i,note in enumerate(notes,1): print(f"{i}. {_display_text(note['text'])} ({note['created_at']})")
             return 0
         if args.command=="tools":
-            from .tools import list_tools
-            print(json.dumps(list_tools(),indent=2)); return 0
+            from .tool_runtime import available_tools
+            print(json.dumps(available_tools(load_config()),indent=2)); return 0
+        if args.command=="approval":
+            from .approvals import approval_mode, set_approval_mode
+            if args.mode:
+                mode = args.mode.replace("-", "_")
+                if mode == "always_approval" and input("Enable Always Approval for routine actions? High-risk actions will still require approval. [y/N] ").strip().casefold() not in ("y", "yes"):
+                    print("Approval policy unchanged."); return 1
+                set_approval_mode(mode)
+            print("Approval mode: " + approval_mode(load_config()))
+            print("High- and critical-risk actions always require explicit approval.")
+            return 0
+        if args.command=="soul":
+            from .soul import read_soul, soul_path
+            if args.action == "path": print(soul_path())
+            else: print(_display_text(read_soul()) or "No SOUL.md found.")
+            return 0
+        if args.command=="skills":
+            from .skills import inspect_skill, install_github_skill, install_local_skill, list_skills, remove_skill
+            if args.action == "list":
+                found = list_skills()
+                if not found: print("No valid local skills installed.")
+                for item in found: print("- " + item["name"] + ": " + item["path"])
+                return 0
+            if not args.target:
+                print("Usage: notx skills " + args.action + " <path-or-name>", file=sys.stderr); return 2
+            if args.action == "inspect":
+                item = inspect_skill(args.target); print(_display_text(item["content"])); return 0
+            if args.action == "install":
+                from .approvals import request_approval
+                remote = args.target.startswith("https://")
+                action = ("Download and install SKILL.md from " if remote else "Install local skill from ") + args.target + " (skill code is not executed)"
+                if not request_approval(action, "medium", config=load_config()):
+                    print("Cancelled."); return 1
+                if remote:
+                    target = install_github_skill(args.target, subdirectory=args.subdir, approved=True)
+                else:
+                    target = install_local_skill(args.target, approved=True)
+                print("Installed skill: " + str(target)); return 0
+            if args.action == "remove":
+                from .approvals import request_approval
+                if not request_approval("Remove installed skill " + args.target, "high", config=load_config()):
+                    print("Cancelled."); return 1
+                remove_skill(args.target, approved=True); print("Skill removed."); return 0
+            return 0
         if args.command=="terminal":
             require_running()
             cfg=load_config()
@@ -187,7 +281,8 @@ def main(argv=None):
             if command and command[0]=="--": command=command[1:]
             if not command: print("Usage: notx terminal -- <command>",file=sys.stderr); return 2
             print("Command:",shlex.join(command))
-            if input("Run this command on this machine? [y/N] ").strip().lower()!="y": print("Cancelled."); return 1
+            from .approvals import request_approval
+            if not request_approval("Execute terminal command: " + shlex.join(command), "high", config=load_config()): print("Cancelled."); return 1
             from .terminal import run_command
             return run_command(command, confirmed=True)
         if args.command in ("run", "start", "chat"):
@@ -220,15 +315,58 @@ def main(argv=None):
             from .discord_bot import run_discord_bot
             run_discord_bot()
             return 0
+        if args.command == "mobile":
+            from . import mobile as mobile_tools
+            if args.action == "devices":
+                if args.args: print("Usage: notx mobile devices", file=sys.stderr); return 2
+                print(json.dumps(mobile_tools.list_devices(), indent=2)); return 0
+            if args.action == "info":
+                if len(args.args) != 1: print("Usage: notx mobile info SERIAL", file=sys.stderr); return 2
+                print(json.dumps(mobile_tools.device_info(args.args[0]), indent=2)); return 0
+            if args.action == "tap":
+                if len(args.args) != 3: print("Usage: notx mobile tap SERIAL X Y", file=sys.stderr); return 2
+                print(mobile_tools.tap(args.args[0], int(args.args[1]), int(args.args[2]))); return 0
+            if args.action == "text":
+                if len(args.args) < 2: print("Usage: notx mobile text SERIAL TEXT", file=sys.stderr); return 2
+                print(mobile_tools.type_text(args.args[0], " ".join(args.args[1:]))); return 0
+            if args.action == "key":
+                if len(args.args) != 2: print("Usage: notx mobile key SERIAL KEY", file=sys.stderr); return 2
+                print(mobile_tools.press_key(args.args[0], args.args[1])); return 0
+        if args.command == "telegram":
+            if args.configure:
+                token = getpass.getpass("Telegram bot token (hidden input): ").strip()
+                if not token:
+                    print("Token cannot be empty.", file=sys.stderr); return 2
+                users = input("Allowed Telegram user IDs (comma-separated, required): ").strip()
+                chats = input("Allowed chat IDs (comma-separated; blank allows any chat for allowed users): ").strip()
+                try:
+                    user_ids = sorted({int(value.strip()) for value in users.split(",") if value.strip()})
+                    chat_ids = sorted({int(value.strip()) for value in chats.split(",") if value.strip()})
+                    if not user_ids or any(value <= 0 for value in user_ids) or any(value == 0 for value in chat_ids):
+                        raise ValueError
+                except ValueError:
+                    print("Telegram requires at least one positive user ID; chat IDs must be nonzero integers.", file=sys.stderr)
+                    return 2
+                update_config(lambda cfg: cfg.update({"telegram": {
+                    "token": token, "allowed_user_ids": user_ids, "allowed_chat_ids": chat_ids,
+                }}))
+                print("Telegram settings saved in the private local NotX configuration.")
+                return 0
+            from .telegram_bot import run_telegram_bot
+            run_telegram_bot()
+            return 0
         if args.command=="gateway":
             from .gateway import serve
             serve(args.host,args.port); return 0
         if args.command=="stop": emergency_stop(); print("NotX emergency stop enabled. New chat/API requests are blocked."); return 0
         if args.command=="resume":
-            if not is_stopped(): print("NotX is not stopped."); return 0
+            token = stop_token()
+            if token is None: print("NotX is not stopped."); return 0
             if input("Are you sure you want to resume NotX? [y/N] ").strip().lower()!="y": print("Still stopped."); return 1
             if input("Second confirmation: resume NotX now? [y/N] ").strip().lower()!="y": print("Still stopped."); return 1
-            resume(); print("NotX resumed."); return 0
+            if not resume(expected_token=token):
+                print("A newer emergency stop was issued. NotX remains stopped."); return 1
+            print("NotX resumed."); return 0
         if args.command=="update":
             print("To update source: git pull, then reinstall with python -m pip install -e '.[dev]'.")
             return 0
