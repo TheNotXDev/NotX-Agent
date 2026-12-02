@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import stat
 import tempfile
 import threading
 from pathlib import Path
@@ -84,3 +85,32 @@ def read_json(path: Path, default: Any) -> Any:
 
 def write_json(path: Path, value: Any) -> None:
     atomic_write_text(path, json.dumps(value, indent=2, ensure_ascii=False) + "\n")
+
+
+@contextlib.contextmanager
+def pin_windows_directory(path: Path):
+    """Deny writes and renames of the directory itself during child access."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    open_dir = kernel.CreateFileW
+    open_dir.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                         wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+    open_dir.restype = wintypes.HANDLE
+    close = kernel.CloseHandle
+    close.argtypes = (wintypes.HANDLE,)
+    close.restype = wintypes.BOOL
+    # FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES (metadata-only handles do not enforce sharing); share read only; OPEN_EXISTING;
+    # BACKUP_SEMANTICS | OPEN_REPARSE_POINT (open the link, not its target).
+    handle = open_dir(str(path), 0x81, 1, None, 3, 0x02200000, None)
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        info = path.lstat()
+        if (getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                or not stat.S_ISDIR(info.st_mode)):
+            raise ValueError("Directory cannot be a symbolic link or reparse point.")
+        yield
+    finally:
+        close(handle)

@@ -168,3 +168,32 @@ def test_windows_skill_directory_cannot_be_renamed_while_in_use(tmp_path):
         with pytest.raises(PermissionError):
             target.rename(tmp_path / "displaced")
     target.rename(tmp_path / "displaced")
+
+
+def test_pinned_install_uses_old_revision_and_checks_metadata(tmp_path, monkeypatch):
+    import subprocess
+    repo = tmp_path / "source"
+    repo.mkdir()
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+    git("init")
+    manifest = repo / "SKILL.md"
+    manifest.write_text('+++\nname="demo"\npython_min="3.11"\n+++\nOld instructions.')
+    git("add", ".")
+    git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "first")
+    first = git("rev-parse", "HEAD")
+    manifest.write_text("# New")
+    git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-am", "second")
+    url = "https://github.com/example/demo"
+    run = skills.run_managed_process
+    monkeypatch.setattr(skills, "run_managed_process", lambda cmd, **kw:
+                        run([str(repo) if arg == url else arg for arg in cmd], **kw))
+    monkeypatch.setattr(skills, "SKILLS_DIR", tmp_path / "installed")
+    skills.install_github_skill(url, revision=first, approved=True)
+    item = skills.inspect_installed_skill("demo")
+    assert item["content"].endswith("Old instructions.") and item["metadata"]["name"] == "demo"
+    with pytest.raises(ValueError, match="full Git commit"):
+        skills.install_github_skill(url, revision="HEAD", approved=True)
+    manifest.write_text('+++\nplatforms=["never-supported"]\n+++\nDo something.')
+    with pytest.raises(ValueError, match="incompatible"):
+        skills.install_local_skill(repo, approved=True)

@@ -50,6 +50,13 @@ def _parser():
     model=sub.add_parser("model",help="View or configure an AI provider")
     model.add_argument("--provider",choices=BUILTIN_PROVIDERS); model.add_argument("--name",help="Model identifier")
     model.add_argument("--base-url",default=""); model.add_argument("--verify",action="store_true",help="verify the configured provider and model with one small request")
+    files = sub.add_parser("model-file", help="Manage verified local GGUF copies (no downloads)")
+    operations = files.add_subparsers(dest="operation", required=True)
+    add = operations.add_parser("import")
+    add.add_argument("file")
+    add.add_argument("--sha256", required=True)
+    add.add_argument("--license", required=True, help="Operator-reviewed license reference")
+    operations.add_parser("remove").add_argument("sha256")
     profiles = sub.add_parser("profile", help="Manage saved provider settings without making requests")
     ps = profiles.add_subparsers(dest="action", required=True)
     ps.add_parser("list")
@@ -62,7 +69,7 @@ def _parser():
     policy.add_argument("mode", nargs="?", choices=("suggest", "ask", "trusted"))
     policy.add_argument("--root", help="Existing workspace trusted only for reading files and listing directories")
     soul=sub.add_parser("soul",help="View the active SOUL.md identity file"); soul.add_argument("action",nargs="?",choices=("show","path","edit"),default="show")
-    skills=sub.add_parser("skills",help="Manage local SKILL.md instruction packs"); skills.add_argument("action",nargs="?",choices=("list","inspect","install","remove"),default="list"); skills.add_argument("target",nargs="?"); skills.add_argument("--subdir",default="")
+    skills=sub.add_parser("skills",help="Manage local SKILL.md instruction packs"); skills.add_argument("action",nargs="?",choices=("list","inspect","install","remove"),default="list"); skills.add_argument("target",nargs="?"); skills.add_argument("--subdir",default=""); skills.add_argument("--revision", default="", help="Pin a GitHub skill to its full commit SHA")
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
     run=sub.add_parser("run",aliases=["start","chat"],help="Run the persistent interactive NotX terminal agent")
     run.add_argument("--conversation", help="Reopen an existing conversation by ID")
@@ -296,6 +303,15 @@ def main(argv=None):
                 provider_profiles.change(args.action, args.name)
                 print("Provider profile updated.")
             return 0
+        if args.command == "model-file":
+            from .model_files import import_model, remove_model
+            from pathlib import Path
+            if args.operation == "import":
+                print(json.dumps(import_model(Path(args.file), args.sha256, args.license), indent=2))
+            else:
+                remove_model(args.sha256)
+                print("Managed copy removed.")
+            return 0
         if args.command=="model":
             if not args.provider:
                 current=load_config()
@@ -407,15 +423,18 @@ def main(argv=None):
             if not args.target:
                 print("Usage: notx skills " + args.action + " <path-or-name>", file=sys.stderr); return 2
             if args.action == "inspect":
-                item = inspect_skill(args.target); print(_display_text(item["content"])); return 0
+                item = inspect_skill(args.target); print("SHA-256:", item["sha256"]); print(_display_text(item["content"])); return 0
             if args.action == "install":
                 from .approvals import request_approval
                 remote = args.target.startswith("https://")
                 action = ("Download and install SKILL.md from " if remote else "Install local skill from ") + args.target + " (skill code is not executed)"
+                if args.revision:
+                    if not remote: raise ValueError("--revision requires a GitHub source.")
+                    action += " at revision " + args.revision
                 if not request_approval(action, "high" if remote else "medium", config=load_config()):
                     print("Cancelled."); return 1
                 if remote:
-                    target = install_github_skill(args.target, subdirectory=args.subdir, approved=True)
+                    target = install_github_skill(args.target, subdirectory=args.subdir, revision=args.revision, approved=True)
                 else:
                     target = install_local_skill(args.target, approved=True)
                 print("Installed skill: " + str(target)); return 0

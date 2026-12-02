@@ -7,6 +7,10 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import os
+import hashlib
+import platform
+import sys
+import tomllib
 import re
 import stat
 import shutil
@@ -16,6 +20,7 @@ from pathlib import Path, PureWindowsPath
 from typing import Callable
 
 from .config import CONFIG_DIR
+from .storage import pin_windows_directory as _pin_windows_directory
 from .safety import supervised, EmergencyStop, require_running, run_managed_process
 
 SKILLS_DIR = CONFIG_DIR / "skills"
@@ -34,6 +39,35 @@ def _is_redirected(path: Path) -> bool:
         return _is_link(path.lstat())
     except FileNotFoundError:
         return False
+
+
+def _metadata(content: bytes, name: str) -> dict:
+    """Optional TOML header surrounded by +++; plain instruction packs remain valid."""
+    lines = content.decode("utf-8").splitlines()
+    if lines[:1] != ["+++"]:
+        return {}
+    try:
+        end = lines.index("+++", 1)
+        data = tomllib.loads("\n".join(lines[1:end]))
+    except (ValueError, RecursionError):
+        raise ValueError("Invalid skill metadata header.") from None
+    if set(data) - {"name", "platforms", "python_min"} or data.get("name", name) != name:
+        raise ValueError("Unknown skill metadata or mismatched skill name.")
+    if not "\n".join(lines[end+1:]).strip():
+        raise ValueError("Skill metadata must be followed by instructions.")
+    if "platforms" in data:
+        platforms = data["platforms"]
+        if (not isinstance(platforms, list) or not platforms
+                or not all(isinstance(x, str) for x in platforms)
+                or platform.system().lower() not in platforms):
+            raise ValueError("Skill is incompatible with this operating system.")
+    if "python_min" in data:
+        minimum = data["python_min"]
+        if not isinstance(minimum, str) or not re.fullmatch(r"[0-9]{1,2}\.[0-9]{1,2}", minimum):
+            raise ValueError("Invalid minimum Python version.")
+        if sys.version_info[:2] < tuple(map(int, minimum.split("."))):
+            raise ValueError("Skill requires a newer Python version.")
+    return data
 
 
 def _read_skill(path: Path) -> tuple[str, bytes]:
@@ -65,35 +99,8 @@ def _read_skill(path: Path) -> tuple[str, bytes]:
         raise ValueError("SKILL.md exceeds the 256 KB limit.")
     if not content.decode("utf-8").strip():
         raise ValueError("SKILL.md cannot be empty.")
+    _metadata(content, name)
     return name, content
-
-
-@contextmanager
-def _pin_windows_directory(path: Path):
-    """Deny writes and renames of the directory itself during child access."""
-    import ctypes
-    from ctypes import wintypes
-
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    open_dir = kernel.CreateFileW
-    open_dir.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
-                         wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
-    open_dir.restype = wintypes.HANDLE
-    close = kernel.CloseHandle
-    close.argtypes = (wintypes.HANDLE,)
-    close.restype = wintypes.BOOL
-    # FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES (metadata-only handles do not enforce sharing); share read only; OPEN_EXISTING;
-    # BACKUP_SEMANTICS | OPEN_REPARSE_POINT (open the link, not its target).
-    handle = open_dir(str(path), 0x81, 1, None, 3, 0x02200000, None)
-    if handle == wintypes.HANDLE(-1).value:
-        raise ctypes.WinError(ctypes.get_last_error())
-    try:
-        info = path.lstat()
-        if _is_link(info) or not stat.S_ISDIR(info.st_mode):
-            raise ValueError("Skills directory cannot be a symbolic link or reparse point.")
-        yield
-    finally:
-        close(handle)
 
 
 def list_skills() -> list[dict[str, str]]:
@@ -119,10 +126,11 @@ def list_skills() -> list[dict[str, str]]:
     return found
 
 
-def inspect_skill(path: str | Path) -> dict[str, str]:
+def inspect_skill(path: str | Path) -> dict:
     directory = Path(path).expanduser()
     name, content = _read_skill(directory)
-    return {"name": name, "path": str(directory),
+    return {"name": name, "path": str(directory), "sha256": hashlib.sha256(content).hexdigest(),
+            "metadata": _metadata(content, name),
             "content": content.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")}
 
 
@@ -229,6 +237,7 @@ def install_github_skill(
     repository_url: str,
     *,
     subdirectory: str = "",
+    revision: str = "",
     approved: bool = False,
     check_grant: Callable[[], None] | None = None,
 ) -> Path:
@@ -259,20 +268,27 @@ def install_github_skill(
             raise ValueError("Skill subdirectory must be a safe repository-relative path.")
     with tempfile.TemporaryDirectory(prefix="notx-skill-") as temporary:
         checkout = Path(temporary) / parts[1].removesuffix(".git")
-        result = run_managed_process(
-            [
-                "git", "-c", "credential.helper=", "clone",
-                "--depth", "1", "--no-tags", "--filter=blob:none",
-                "--no-recurse-submodules", repository_url.strip(), str(checkout),
-            ],
-            timeout=120,
-        )
-        if result["stopped"]:
-            raise EmergencyStop("GitHub skill download was terminated by the NotX emergency STOP.")
-        if result["timed_out"]:
-            raise RuntimeError("GitHub skill download timed out after 120 seconds.")
-        if result["exit_code"]:
-            raise RuntimeError("GitHub skill download failed. Check the repository URL and network connection.")
+        if not isinstance(revision, str) or (revision and not re.fullmatch("[0-9a-fA-F]{40}", revision)):
+            raise ValueError("Skill revision must be a full Git commit SHA.")
+        git = ["git", "-c", "credential.helper=", "-c", f"core.hooksPath={temporary}/no-hooks"]
+        if revision:
+            commands = [
+                [*git, "init", "--template=", str(checkout)],
+                [*git, "-C", str(checkout), "fetch", "--no-tags", "--depth", "1", repository_url.strip(), revision],
+                [*git, "-C", str(checkout), "checkout", "--detach", revision],
+            ]
+        else:
+            commands = [[*git, "clone", "--template=", "--depth", "1", "--no-tags", "--filter=blob:none",
+                         "--no-recurse-submodules", repository_url.strip(), str(checkout)]]
+        for command in commands:
+            require_running()
+            result = run_managed_process(command, timeout=120)
+            if result["stopped"]:
+                raise EmergencyStop("GitHub skill download was terminated by the NotX emergency STOP.")
+            if result["timed_out"]:
+                raise RuntimeError("GitHub skill download timed out after 120 seconds.")
+            if result["exit_code"]:
+                raise RuntimeError("GitHub skill download failed. Check the repository URL, revision and network connection.")
         require_running()
         if _is_redirected(checkout):
             raise ValueError("Skill checkout cannot be a symbolic link.")
