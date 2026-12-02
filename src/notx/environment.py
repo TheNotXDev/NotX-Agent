@@ -6,6 +6,7 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 
 from .approvals import request_approval
 from .config import load_config
