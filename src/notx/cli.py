@@ -154,7 +154,7 @@ def _chat(conversation_id=None, project_id=""):
             continue
         try:
             store.append_message(conversation_id, "user", text)
-            answer = run_objective(text, history)
+            answer = run_objective(text, list(history))
             print("\nNotX> " + _display_text(answer))
             store.append_message(conversation_id, "assistant", answer)
             history.extend([{"role": "user", "content": text}, {"role": "assistant", "content": answer}])
