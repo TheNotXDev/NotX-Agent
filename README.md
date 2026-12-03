@@ -496,7 +496,8 @@ This is a foreground session. See [provider profiles](docs/PROVIDERS.md) for loc
 | `notx status` | Show safe local status, including approval mode, without printing API keys |
 | `notx doctor` | Check the local environment and configuration |
 | `notx env` | Detect OS, package manager, and common tools |
-| `notx install TOOL` | Install an allowlisted dependency after approval |
+| `notx env --verify` | Probe installed runtime versions |
+| `notx install git/python/adb/curl/ffmpeg` | Install one allowlisted host dependency after approval |
 | `notx acc` | Show the current access profile |
 | `notx acc standard` | Select Standard access |
 | `notx acc custom` | Select Custom access |
@@ -512,7 +513,9 @@ This is a foreground session. See [provider profiles](docs/PROVIDERS.md) for loc
 | `notx model-file import PATH.gguf --sha256 DIGEST --license REF` | Import a verified local GGUF copy; does not download or run it |
 | `notx model-file remove DIGEST` | Remove a managed GGUF copy after approval |
 | `notx project-install PATH.whl --sha256 DIGEST` | Install a reviewed offline wheel into the workspace environment |
-| `notx policy suggest/ask/trusted` | Set the objective-tool interaction policy |
+| `notx policy suggest` | Suggest actions without dispatching objective tools |
+| `notx policy ask` | Require approval for objective tool actions |
+| `notx policy trusted --root PATH` | Allow only already-permitted workspace reads/listing without a prompt |
 | `notx run` | Start the persistent terminal chat |
 | `notx mobile devices` | List connected/authorized Android devices |
 | `notx mobile info SERIAL` | Read basic Android device information |
@@ -526,15 +529,14 @@ This is a foreground session. See [provider profiles](docs/PROVIDERS.md) for loc
 | `notx memory clear` | Delete all notes after confirmation |
 | `notx tools` | List registered tools |
 | `notx approval` | Show the routine-action approval mode |
-| `notx approval always-ask/always-approval` | Configure routine-action approval mode |
+| `notx approval always-ask` | Require approval for routine actions |
+| `notx approval always-approval` | Enable routine low/medium-risk auto-approval after confirmation |
 | `notx soul` | Show active SOUL.md instructions |
 | `notx soul path` | Show the active SOUL.md file path |
-| `notx approval` | Show current approval mode |
-| `notx approval always-ask` | Require approval for routine actions |
-| `notx approval always-approval` | Enable automatic approval for routine low/medium-risk actions after confirmation |
 | `notx skills list` | List installed local skills |
 | `notx skills inspect PATH` | Inspect a local SKILL.md file |
 | `notx skills install PATH` | Install a local skill manifest after confirmation |
+| `notx skills install URL --revision SHA --subdir PATH` | Install a pinned instruction skill from a public GitHub repository |
 | `notx skills remove NAME` | Remove an installed skill after confirmation |
 | `notx terminal -- COMMAND` | Run one explicitly confirmed local command |
 | `notx gateway` | Start the authenticated localhost API |
