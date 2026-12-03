@@ -174,3 +174,28 @@ def test_restore_requires_attachment_deletion_contract(tmp_path):
     with pytest.raises(ValueError, match="schema"):
         restore_conversations(backup, db_path=destination)
     assert not destination.exists()
+
+def test_storage_status_and_delete_cascade_cover_attachments_and_tool_steps(tmp_path):
+    from notx import conversations
+
+    db = tmp_path / "history.sqlite3"
+    conversation_id = create_conversation("Storage metrics", db_path=db)
+    message = append_message(conversation_id, "assistant", "persisted", db_path=db)
+    conversations.add_attachment(conversation_id, "evidence.txt", b"private bytes", db_path=db)
+    with conversations._database(db) as connection:
+        connection.execute(
+            "INSERT INTO tool_steps(conversation_id,message_id,tool,status,started_at) "
+            "VALUES(?,?,?,?,?)",
+            (conversation_id, message["id"], "read_text_file", "pending", "2026-12-03T00:00:00+00:00"),
+        )
+
+    before = storage_status(db_path=db)
+    assert before["integrity"] == "ok"
+    assert before["size_bytes"] > 0
+    assert before["free_bytes"] > 0
+    assert (before["conversations"], before["messages"], before["attachments"], before["tool_steps"]) == (1, 1, 1, 1)
+
+    assert delete_conversation(conversation_id, db_path=db)
+    after = storage_status(db_path=db)
+    assert (after["conversations"], after["messages"], after["attachments"], after["tool_steps"]) == (0, 0, 0, 0)
+
