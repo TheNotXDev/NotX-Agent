@@ -740,7 +740,7 @@ The chat endpoint expects a JSON request body with a `messages` array containing
 
 Stop the gateway with `Ctrl+C`.
 
-**Do not expose this gateway directly to the public internet.** Remote authentication, TLS termination, production rate limiting, and deployment hardening are not implemented.
+**Do not expose this gateway directly to the public internet.** The gateway is loopback-only; public deployment, TLS termination, remote authentication, production rate limiting and deployment hardening are outside the NotX product plan.
 
 ## Emergency stop and resume
 
