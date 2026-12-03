@@ -5,7 +5,7 @@ from .access import ToolDenied
 from .config import load_config
 from .memory import list_notes
 from .providers import chat_completion
-from .safety import supervised, EmergencyStop, require_running
+from .safety import supervised, EmergencyStop, ObjectiveDeadline, objective_deadline, require_running
 from .soul import read_soul
 
 SYSTEM_PROMPT = (
@@ -67,12 +67,13 @@ def respond(user_text: str, history: list[dict[str, str]] | None = None) -> str:
     return answer
 
 
+OBJECTIVE_TIMEOUT_SECONDS = 300
 MAX_TOOL_ROUNDS = 6
 MAX_TOOL_CALLS = 12
 MAX_TOOL_RESULT_CHARS = 200_000
 
 
-def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) -> str:
+def _run_objective(user_text: str, history: list[dict[str, str]] | None = None, *, expect_text=None) -> str:
     """Run a bounded model/tool loop using only tools enabled by the access profile."""
     import json
     import time
@@ -120,6 +121,19 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
     messages.append({"role": "user", "content": user_text})
 
     tools = available_tools(config)
+    check = None
+    if expect_text is not None:
+        from .objective_check import text_condition
+        check = text_condition(expect_text, config, tools)
+
+    def finish(answer):
+        if check is not None:
+            answer = check(answer, journal)
+        if journal:
+            journal.verify()
+        require_running()
+        return answer
+
     if not tools:
         from .approvals import objective_policy
         if objective_policy(config) == "suggest":
@@ -170,12 +184,10 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
                         f"Available explicitly named alternatives: {sorted(alternatives)!r}. Otherwise report that the result could not be verified."})
                     continue
                 answer = "The last read failed; no recovery result was verified."
-            if journal:
-                journal.verify()
-            require_running()
+            answer = finish(answer)
             log_event("objective.completed", component="agent", status="completed", duration_ms=int((time.monotonic() - started) * 1000), call_count=executed, round=round_number)
             return answer
-        if len(calls) > MAX_TOOL_CALLS - executed:
+        if len(calls) > MAX_TOOL_CALLS - executed - int(check is not None):
             log_event("objective.limited", component="agent", status="tool_call_limit", call_count=executed)
             raise RuntimeError("The agent reached the maximum tool-call limit for this request.")
         assistant_calls = []
@@ -216,7 +228,7 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
                 if isinstance(result, DeniedToolResult):
                     log_event("tool.denied", component="tool_runtime", tool_name=tool_name, status="denied")
                     raise ToolDenied("Operator approval was not granted.")
-            except (EmergencyStop, KeyboardInterrupt, PermissionError) as exc:
+            except (EmergencyStop, ObjectiveDeadline, KeyboardInterrupt, PermissionError) as exc:
                 if journal:
                     journal.finish_step(step_id, tool_name, "blocked" if isinstance(exc, PermissionError) else "interrupted")
                 raise
@@ -240,12 +252,10 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
                     journal.finish_step(step_id, tool_name, "completed")
                 log_event("tool.completed", component="tool_runtime", tool_name=tool_name, status="success", round=round_number)
                 if recovery_paths and len(calls) == 1:
-                    if journal:
-                        journal.verify()
-                    require_running()
+                    answer = finish(f"Earlier read failed. Verified read of {call['arguments']['path']}: {result}")
                     log_event("objective.completed", component="agent", status="completed",
                               duration_ms=int((time.monotonic()-started)*1000), call_count=executed, round=round_number)
-                    return f"Earlier read failed. Verified read of {call['arguments']['path']}: {result}"
+                    return answer
             messages.append({
                 "role": "tool",
                 "tool_call_id": str(call.get("id", "")),
@@ -257,14 +267,17 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
 
 
 @supervised
-def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -> str:
+def run_objective(user_text: str, history: list[dict[str, str]] | None = None, *, expect_text=None) -> str:
     """Run an objective and record failures without leaking request content."""
     import time
     from .audit import log_event
 
     started = time.monotonic()
     try:
-        return _run_objective(user_text, history)
+        with objective_deadline(OBJECTIVE_TIMEOUT_SECONDS):
+            answer = _run_objective(user_text, history, expect_text=expect_text)
+            require_running()
+            return answer
     except Exception as exc:
         log_event(
             "objective.failed",

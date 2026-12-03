@@ -30,7 +30,13 @@ For system installs and remote skill downloads, this deliberately tightens the o
 - Install operator-supplied, hash-checked offline wheels only in the project venv with approval, then repeat the package probe. Import GGUF copies explicitly after a hash, license reference and disk-space check; do not launch a server or fetch weights. A license reference is operator input, not license verification.
 - Keep instruction-only skills backward-compatible. Offer an explicit full Git commit pin and compatibility metadata; unpinned installs remain possible. Disk-pressure cleanup only suggests old conversations; it never deletes them.
 
-See the [operator commands](V1_LOCAL_OPERATIONS.md). Whole-objective deadlines, general repair and dependency resolution, FTS, and model hardware assessment are unfinished. Web/PWA requires owner-approved requirements.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:14712d8aed4e03f373589b2ad7219308ac662d86913c750a5a7974cde328a0ed -->
+
+Use one 300-second monotonic budget per CLI or gateway objective. Provider polling, approval polling, managed subprocesses and result acceptance check it. An expired turn cannot resume or return a late answer. Kernel I/O, storage locks and cleanup can delay the return to the caller; this is not a hard response-time guarantee. General dependency resolution, FTS and model hardware assessment remain unfinished. See the [operator commands](V1_LOCAL_OPERATIONS.md).
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

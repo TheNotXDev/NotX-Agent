@@ -46,6 +46,35 @@ def _turn(name="list_directory", args=None):
     return {"tool_calls": [{"id": "one", "name": name, "arguments": args or {}}]}
 
 
+def test_one_shot_checks_operator_condition_before_saving_success(state, monkeypatch, capsys):
+    import hashlib
+    monkeypatch.chdir(state)
+    monkeypatch.setattr(providers, "chat_completion_turn", lambda *a: {"content": "I completed the task."})
+    digest = hashlib.sha256(b"verified\n").hexdigest()
+    args = ["run", "--objective", "Check the receipt", "--expect-text", "receipt.txt", digest]
+    (state / "receipt.txt").write_bytes(b"wrong")
+    assert cli.main(args) != 0
+    captured = capsys.readouterr()
+    assert "I completed" not in captured.out and "did not match" in captured.err
+    (state / "receipt.txt").write_bytes(b"verified\r\n")
+    assert cli.main(args) == 0
+    assert "Verified text condition" in capsys.readouterr().out
+
+
+def test_one_shot_verification_cannot_override_suggest(state, monkeypatch):
+    config.update_config(lambda c: c["approval"].update(policy="suggest"))
+    monkeypatch.setattr(providers, "chat_completion_turn", lambda *a: pytest.fail("provider charged"))
+    monkeypatch.setattr(agent, "chat_completion", lambda *a: pytest.fail("provider charged"))
+    assert cli.main(["run", "--objective", "Check", "--expect-text", "a", "0"*64]) != 0
+
+
+def test_final_text_check_reserves_a_tool_call(state, monkeypatch):
+    monkeypatch.setattr(agent, "MAX_TOOL_CALLS", 1)
+    monkeypatch.setattr(providers, "chat_completion_turn", lambda *a: _turn())
+    monkeypatch.setattr(tool_runtime, "execute_tool", lambda *a: pytest.fail("exceeded budget"))
+    with pytest.raises(RuntimeError, match="tool-call limit"):
+        agent.run_objective("check", expect_text=["receipt.txt", "0"*64])
+
 def test_tool_step_is_persisted_before_dispatch_and_cascade_deleted(state, monkeypatch):
     cid = conversations.create_conversation(project_id="sample")
     mid = conversations.append_message(cid, "user", "Inspect the directory")["id"]

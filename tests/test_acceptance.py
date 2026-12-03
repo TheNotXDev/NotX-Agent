@@ -579,7 +579,8 @@ def test_late_stop_cleans_up_after_leader_exit(private, monkeypatch):
     checks = iter([False, False, True])
     cleanup = []
     monkeypatch.setattr(safety, "is_stopped", lambda: next(checks))
-    monkeypatch.setattr(safety.subprocess, "Popen", lambda *a, **kw: child)
+    from contextlib import nullcontext
+    monkeypatch.setattr(safety, "managed_child", lambda *a, **kw: nullcontext(child))
     monkeypatch.setattr(safety, "_terminate_process_tree", cleanup.append)
     assert safety.run_managed_process(["unused"], timeout=5)["exit_code"] == 130
     assert cleanup == [child]

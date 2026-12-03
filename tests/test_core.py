@@ -1092,3 +1092,29 @@ def test_env_verify_exit_code_reflects_dependency_probe(monkeypatch, capsys, pro
     assert cli.main(["env", "--verify"]) == expected_exit
     output = json.loads(capsys.readouterr().out)
     assert output["verification"]["git"]["verified"] is probe_ok
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="Windows job containment")
+def test_windows_timeout_cleans_descendant_after_parent_exit(tmp_path):
+    import ctypes
+    import sys
+    from ctypes import wintypes
+    from notx import safety
+
+    pid_file = tmp_path / "child.pid"
+    child = "import os,pathlib,sys,time;pathlib.Path(sys.argv[1]).write_text(str(os.getpid()));time.sleep(120)"
+    parent = "import subprocess,sys;subprocess.Popen([sys.executable,'-c',*sys.argv[1:]])"
+    result = safety.run_managed_process([sys.executable, "-c", parent, child, str(pid_file)],
+                                        timeout=3, capture_output=True)
+    assert result["timed_out"] and result["exit_code"] == 124
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    handle = kernel.OpenProcess(0x00100000, False, int(pid_file.read_text()))
+    if handle:
+        try:
+            assert kernel.WaitForSingleObject(wintypes.HANDLE(handle), 3000) == 0
+        finally:
+            kernel.CloseHandle(wintypes.HANDLE(handle))
+    else:
+        assert ctypes.get_last_error() == 87  # No such process.

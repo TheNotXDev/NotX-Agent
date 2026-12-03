@@ -1,7 +1,9 @@
 """Persistent emergency stop state controlled by the operator."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from contextvars import ContextVar
+from time import monotonic as _clock
 from functools import wraps
 import math
 import os
@@ -83,14 +85,44 @@ class EmergencyStop(RuntimeError):
     """Latched interruption of the current operation."""
 
 
+class ObjectiveDeadline(RuntimeError):
+    """The current objective exhausted its wall-clock budget."""
+
+
+_deadline: ContextVar[float | None] = ContextVar("notx_objective_deadline", default=None)
+
+
+@contextmanager
+def objective_deadline(seconds: float):
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise ValueError("Objective duration must be finite and positive.")
+    end = _clock() + seconds
+    outer = _deadline.get()
+    token = _deadline.set(end if outer is None else min(outer, end))
+    try:
+        yield
+    finally:
+        _deadline.reset(token)
+
+
+def _check_deadline() -> None:
+    end = _deadline.get()
+    if end is not None and _clock() >= end:
+        raise ObjectiveDeadline("Objective time limit reached; completion was not verified.")
+
+
 def require_running() -> None:
     if is_stopped():
         raise EmergencyStop("NotX is stopped. Run 'notx resume' and confirm twice.")
+    _check_deadline()
 
 
 
 def _terminate_process_tree(process: subprocess.Popen, *, foreground: int | None = None) -> None:
     """Terminate the managed process and its descendants on supported hosts."""
+    if getattr(process, "terminate_job", None) is not None:
+        process.terminate_job()
+        return
     if os.name == "posix":
         groups = {process.pid}
         if foreground and foreground > 0 and foreground != os.getpgrp():
@@ -169,6 +201,16 @@ def _read_available(pipe) -> bytes | None:
         return None
 
 
+@contextmanager
+def managed_child(command, **options):
+    if os.name == "nt":
+        from .windows_job import contained_child
+        with contained_child(command, options) as process:
+            yield process
+    else:
+        yield subprocess.Popen(command, **options)
+
+
 @supervised
 def run_managed_process(
     command: list[str],
@@ -195,7 +237,11 @@ def run_managed_process(
     }
     if os.name == "nt":
         options["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    process = subprocess.Popen(command, cwd=cwd, **options)
+    with managed_child(command, cwd=cwd, **options) as process:
+        return _monitor(process, timeout, max_output_bytes, output)
+
+
+def _monitor(process, timeout, max_output_bytes, output):
     deadline = time.monotonic() + timeout
     stopped = timed_out = False
     pipe = process.stdout
@@ -207,6 +253,7 @@ def run_managed_process(
                 stopped = True
                 _terminate_process_tree(process)
                 break
+            _check_deadline()
             if time.monotonic() >= deadline:
                 timed_out = True
                 _terminate_process_tree(process)

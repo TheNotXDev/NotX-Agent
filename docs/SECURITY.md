@@ -16,7 +16,13 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - The API gateway binds to loopback and requires a bearer token for chat requests.
 - Gateway request bodies and message counts are bounded, a total body-read deadline is enforced, concurrent client handlers are capped, and local storage errors return safe generic responses.
 - Terminal commands are passed as argument arrays, not through a shell, and require confirmation. They are disabled in Standard mode; Custom mode requires an explicit per-tool grant, while Full System mode enables the terminal command interface.
-- The persistent emergency STOP marker blocks new chat/API requests. The supervised terminal runner and shared managed-process runner monitor active child processes; on POSIX they start a new process session, send SIGTERM to the process group, then SIGKILL remaining group members after a grace period. On Windows they request tree termination with `taskkill /T /F`, with direct-child fallback.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:540e81270ae78e9232d668dc689f8e49cfdc8f80f52848299b7bc167013002b3 -->
+
+- Emergency STOP blocks new chat and API requests. POSIX commands run in managed process groups; NotX escalates from SIGTERM to SIGKILL when needed. On Windows, NotX creates the child suspended, assigns it to a job and then resumes it. If containment cannot be established the command does not start running.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Autonomous workspace tools are restricted to the configured workspace, enforce file-size limits, refuse overwrites, and never execute file contents.
 - Manual terminal commands use argv arrays without a shell, require terminal access and confirmation, and have a 300-second default timeout. Model-requested terminal commands use argv arrays without a shell, require terminal access, have a 60-second default timeout and bounded captured output, and always require high-risk approval.
 - ADB mobile interactions are limited to approved tap, restricted text, and allowlisted key events. The device must be authorized by Android; NotX does not bypass the OS sandbox. These interactions always require high-risk approval.
@@ -42,7 +48,13 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 
 <!-- coderabbit-ai-generated-section:v1:8446322c5df9eab34f1dbf230fdb835673b05bb95a5bbf5255519d2c60ba6ec6 -->
 
-- The package, Git, ADB and model-requested terminal paths use the managed subprocess runner. A STOP result carries exit code 130 and the stopped flag; the tool dispatcher treats it as an interruption. The manual terminal also returns 130. On POSIX, managed groups that ignore SIGTERM are escalated to SIGKILL. Windows uses taskkill /T /F and can fall back to terminating only the direct child. Detached processes are outside this guarantee. Native Windows CI for the earlier PR heads does not verify the latest audit branch.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:788e03c5fd81ae6913fc9e94c85d800af39619e35f7a586a21494e6bc8db06f5 -->
+
+- Package, Git, ADB and objective terminal commands share the supervisor. Both manual and managed commands report STOP with exit code 130. On Windows the job remains identifiable after its process leader exits, and closing the supervisor’s job handle terminates remaining members. A process outside the managed group/job is outside this guarantee.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 - The API is local-only. TLS, remote authentication, rate limiting, and deployment hardening are not implemented.

@@ -44,7 +44,13 @@ These results distinguish feature tests from operator acceptance. A scoped PASS 
 
 <!-- coderabbit-ai-generated-section:v1:a6d8ebdce2d7490d85d13460ae1ef57ec72f6db041ac5a1ae27daa806840eb0d -->
 
-- **IN PROGRESS:** whole-objective deadlines, broader model recovery, general dependency repair, local-model compatibility checks, and native acceptance. See [implementation decisions](IMPLEMENTATION_DECISIONS.md).
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:fae595abde9181abbe0121e741fe530599f8e4e2b74c4703ca68e49fdf57bec6 -->
+
+- **IMPLEMENTED:** a shared 300-second budget for objective execution, project dependency verification after installation, and Windows job containment before starting commands. General dependency repair, broader model recovery, model hardware assessment and native acceptance remain open.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 - **NOT STARTED or deferred:** terminal branding until the core passes; voice; Discord/Telegram activation; browser automation, remote approvals and broader app integrations.

@@ -44,6 +44,9 @@ def _parser():
     project = sub.add_parser("project-install", help="Install and verify an offline wheel inside the workspace .venv")
     project.add_argument("wheel")
     project.add_argument("--sha256", required=True)
+    verify = sub.add_parser("project-verify", help="Verify a local distribution and project requirements without reinstalling")
+    verify.add_argument("distribution")
+    verify.add_argument("version")
     setup = sub.add_parser("setup", help="Run first-time setup")
     setup.add_argument("--line", action="store_true", help="Use numbered choices instead of arrow keys")
     acc=sub.add_parser("acc",help="View or change access profile"); acc.add_argument("mode",nargs="?",choices=tuple(MODES)); acc.add_argument("--allow-tool"); acc.add_argument("--revoke-tool")
@@ -72,6 +75,9 @@ def _parser():
     skills=sub.add_parser("skills",help="Manage local SKILL.md instruction packs"); skills.add_argument("action",nargs="?",choices=("list","inspect","install","remove"),default="list"); skills.add_argument("target",nargs="?"); skills.add_argument("--subdir",default=""); skills.add_argument("--revision", default="", help="Pin a GitHub skill to its full commit SHA")
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
     run=sub.add_parser("run",aliases=["start","chat"],help="Run the persistent interactive NotX terminal agent")
+    run.add_argument("--objective", help="Execute one objective and return its exit status")
+    run.add_argument("--expect-text", nargs=2, metavar=("PATH", "SHA256"),
+                     help="For one objective, verify the final UTF-8 file text (LF line endings) against this digest")
     run.add_argument("--conversation", help="Reopen an existing conversation by ID")
     run.add_argument("--project", default="", help="Associate a new conversation with a project ID")
     mobile=sub.add_parser("mobile",help="Inspect and control an authorized Android device through ADB"); mobile.add_argument("action",choices=("devices","info","tap","text","key")); mobile.add_argument("args",nargs="*")
@@ -158,12 +164,16 @@ def _setup(*, line=False):
     print("Start an objective with: notx run")
     return 0
 
-def _chat(conversation_id=None, project_id=""):
+def _chat(conversation_id=None, project_id="", *, objective=None, expect_text=None):
     require_running()
     from .agent import run_objective
     from .execution_journal import record_execution
     from . import conversations as store
 
+    if expect_text is not None and objective is None:
+        raise ValueError("--expect-text requires --objective.")
+    if objective is not None and not objective.strip():
+        raise ValueError("Objective cannot be empty.")
     if conversation_id:
         conversation = store.get_conversation(conversation_id)
         if project_id and conversation["project_id"] != project_id:
@@ -181,16 +191,17 @@ def _chat(conversation_id=None, project_id=""):
 
     history = load_history(conversation_id)
     print(f"NotX chat started. Conversation: {conversation_id}")
-    print("Type /exit to quit; /clear starts a new conversation and keeps the old one.")
+    if objective is None:
+        print("Type /exit to quit; /clear starts a new conversation and keeps the old one.")
     while True:
         try:
-            text = input("\nYou> ").strip()
+            text = input("\nYou> ").strip() if objective is None else objective
         except (EOFError, KeyboardInterrupt):
             print("\nChat closed.")
             return 0
-        if text == "/exit":
+        if objective is None and text == "/exit":
             return 0
-        if text == "/clear":
+        if objective is None and text == "/clear":
             conversation_id = store.create_conversation(project_id=project_id)
             history = []
             print(f"Started a new conversation: {conversation_id}")
@@ -200,12 +211,15 @@ def _chat(conversation_id=None, project_id=""):
         try:
             message = store.append_message(conversation_id, "user", text)
             with record_execution(conversation_id, message["id"]) as journal:
-                answer = run_objective(text, list(history))
+                options = {"expect_text": expect_text} if expect_text is not None else {}
+                answer = run_objective(text, list(history), **options)
             print("\nNotX> " + _display_text(answer))
             store.append_message(conversation_id, "assistant", answer)
             if journal.outcomes:
                 print("Observed tool results:\n" + journal.summary())
             history.extend([{"role": "user", "content": text}, {"role": "assistant", "content": answer}])
+            if objective is not None:
+                return 0
             history = history[-12:]
         except EmergencyStop as exc:
             print(str(exc), file=sys.stderr)
@@ -213,6 +227,7 @@ def _chat(conversation_id=None, project_id=""):
         except (RuntimeError,ValueError) as exc:
             print("NotX error: " + _display_text(str(exc)), file=sys.stderr)
             if is_stopped(): return 130
+            if objective is not None: return 2
 
 
 def main(argv=None):
@@ -239,6 +254,10 @@ def main(argv=None):
                 or all(item.get("verified") is True for item in result["verification"].values())
             )
             return 0 if compatible and verification_ok else 1
+        if args.command == "project-verify":
+            from .project_packages import verify_project
+            print(json.dumps(verify_project(args.distribution, args.version), indent=2))
+            return 0
         if args.command == "project-install":
             from .project_packages import install_wheel
             from pathlib import Path
@@ -459,6 +478,8 @@ def main(argv=None):
             from .terminal import run_command
             return run_command(command, confirmed=True)
         if args.command in ("run", "start", "chat"):
+            if args.objective is not None or args.expect_text is not None:
+                return _chat(args.conversation, args.project, objective=args.objective, expect_text=args.expect_text)
             return _chat(args.conversation, args.project)
         if args.command == "mobile":
             from . import mobile as mobile_tools
