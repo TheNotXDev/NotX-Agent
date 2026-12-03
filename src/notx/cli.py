@@ -508,13 +508,15 @@ def main(argv=None):
                 print(json.dumps(mobile_tools.device_info(args.args[0]), indent=2)); return 0
             if args.action == "tap":
                 if len(args.args) != 3: print("Usage: notx mobile tap SERIAL X Y", file=sys.stderr); return 2
-                print(mobile_tools.tap(args.args[0], int(args.args[1]), int(args.args[2]))); return 0
+                result = mobile_tools.tap(args.args[0], int(args.args[1]), int(args.args[2]))
             elif args.action == "text":
                 if len(args.args) < 2: print("Usage: notx mobile text SERIAL TEXT", file=sys.stderr); return 2
-                print(mobile_tools.type_text(args.args[0], " ".join(args.args[1:]))); return 0
+                result = mobile_tools.type_text(args.args[0], " ".join(args.args[1:]))
             elif args.action == "key":
                 if len(args.args) != 2: print("Usage: notx mobile key SERIAL KEY", file=sys.stderr); return 2
-                print(mobile_tools.press_key(args.args[0], args.args[1])); return 0
+                result = mobile_tools.press_key(args.args[0], args.args[1])
+            print(result)
+            return 1 if result == "Cancelled." else 0
         if args.command=="gateway":
             if args.configure_token:
                 try:
