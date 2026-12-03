@@ -19,7 +19,7 @@ Evidence snapshot: 2026-12-03. This matrix separates implementation evidence, CI
 | 13 | Local inference compatibility | PARTIAL / LIVE-TESTED NARROWLY | One llama.cpp/Qwen CPU configuration was exercised. Compatibility across other local servers, models, formats and devices is not established. |
 | 14 | Local API gateway | IMPLEMENTED ON PR #12 BASE; INTEGRATION TEST PENDING | Authenticated loopback gateway, bounded request size/concurrency, objective execution and durable journal lifecycle. It is not hardened for public internet deployment. |
 | 15 | Android ADB and Termux | IMPLEMENTED NARROWLY; PLATFORM BLOCKED | Authorized device listing, basic device info, approved taps, restricted text and allowlisted key events. No physical Android ARM64 Termux acceptance run exists. |
-| 16 | Excluded interfaces | NEGATIVE-SCOPE CHECK | Voice/STT/TTS, Discord/Telegram bots, executable plugins, scheduler, browser/computer use, remote approvals, Web/PWA and advanced phone automation are excluded from the NotX product plan. |
+| 16 | Excluded interfaces | NEGATIVE-SCOPE CHECK | Voice/STT/TTS, graphical desktop/Web/PWA UI, Discord/Telegram bots, executable plugins, scheduler, browser/computer use, remote approvals, autonomous self-improvement/self-modifying code and advanced phone automation are excluded from V1. |
 | 17 | Integrated regression and packaging | BLOCKED ON THIS BRANCH | PR #12 base passed 9/9 at [workflow 47132001748](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47132001748). The integration branch has new code/docs and must pass one complete workflow on its own exact final SHA. |
 | 18 | Native operator acceptance | BLOCKED | Separate native Windows, macOS, Linux and Android ARM64 Termux sessions are still required. Hosted CI is not native operator acceptance. |
 
@@ -44,7 +44,8 @@ These are not V1 features and have no implied V2/V3/V4 roadmap commitment:
 - Scheduler, recurring tasks and background automation services.
 - Browser automation, web research automation and remote computer use.
 - Desktop/computer control and advanced Android app workflows, screenshots or accessibility automation.
-- Web/PWA dashboard and gradient dashboard branding.
+- Graphical desktop UI, Web/PWA dashboard and gradient dashboard branding.
+- Autonomous self-improvement and self-modifying code.
 
 Legacy source files may remain inert for compatibility or negative tests only. They must not be installed, activated, exposed in CLI help, described as available features, or treated as planned future work.
 
