@@ -80,7 +80,7 @@ def test_windows_failed_lock_acquisition_does_not_unlock(tmp_path, monkeypatch):
         raise OSError("Windows lock busy")
     # Exercise the Windows branch without changing pathlib's host platform.
     monkeypatch.setattr(storage, "os", SimpleNamespace(name="nt", open=os.open, SEEK_END=os.SEEK_END))
-    monkeypatch.setitem(sys.modules, "msvcrt", SimpleNamespace(LK_LOCK=1, LK_UNLCK=2, locking=locking))
+    monkeypatch.setitem(sys.modules, "msvcrt", SimpleNamespace(LK_NBLCK=1, LK_UNLCK=2, locking=locking))
     with pytest.raises(OSError, match="Windows lock busy"), storage.file_lock(tmp_path / "state"):
         pytest.fail("lock was not acquired")
     assert operations == [1]
