@@ -6,7 +6,7 @@ Record the revision under test, date, operator, environment and exit status. Pre
 
 ## Clean checkout on Android
 
-Use a supported Termux installation on a real device. In Bash use a fresh private directory and a clean operator account. Authenticate Git separately if needed. Replace EXPECTED with the **published candidate SHA** supplied by the owner; a mismatch stops the run. Keep the phone awake during process tests.
+Use a supported Termux installation on a real Android device. The repository is public; GitHub CLI and GitHub sign-in are not required for cloning. Use a fresh private working directory and a clean operator account. Replace EXPECTED with the exact **published candidate SHA** supplied by the owner; a mismatch stops the run. Keep the phone awake during process tests.
 
 ```bash
 pkg install -y git python
@@ -21,10 +21,11 @@ run getprop ro.build.version.sdk
 run getprop ro.product.model
 run termux-info
 run python --version
-run git clone --single-branch --branch fix/pr5-ci-regressions https://github.com/TheNotXDev/NotX-Agent.git source
+run git clone https://github.com/TheNotXDev/NotX-Agent.git source
 cd source
-run git rev-parse HEAD
 read -rp 'Expected published candidate SHA: ' EXPECTED
+run git checkout --detach "$EXPECTED"
+run git rev-parse HEAD
 test "$(git rev-parse HEAD)" = "$EXPECTED" || exit 1
 run python -m venv .venv
 source .venv/bin/activate
