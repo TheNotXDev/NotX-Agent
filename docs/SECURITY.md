@@ -44,11 +44,6 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 
 <!-- coderabbit-ai-generated-section:v1:6a39453e12180105969158919d2087f6ac04658416768337fb41854ef4c9fafc -->
 
-## Limitations recorded for the earlier candidate
-
-The taskkill fallback described below applies to the pre-job runner through `280b990`. See the current Windows containment guarantee above.
-
-<!-- /coderabbit-ai-generated:v1 -->
 - The Full System profile is a saved preference, not an OS permission escalation.
 - The autonomous tool set is limited to workspace operations, explicitly approved argv-based terminal commands, environment/skill management, and limited ADB interactions; browser automation and broad computer/application control are outside the NotX product plan.
 - The terminal runtime is an interactive foreground session; managed daemon/service operation is outside the NotX product plan.
@@ -56,7 +51,7 @@ The taskkill fallback described below applies to the pre-job runner through `280
 
 <!-- coderabbit-ai-generated-section:v1:8446322c5df9eab34f1dbf230fdb835673b05bb95a5bbf5255519d2c60ba6ec6 -->
 
-- The package, Git, ADB and model-requested terminal paths use the managed subprocess runner. A STOP result carries exit code 130 and the stopped flag; the tool dispatcher treats it as an interruption. The manual terminal also returns 130. On POSIX, managed groups that ignore SIGTERM are escalated to SIGKILL. Windows uses taskkill /T /F and can fall back to terminating only the direct child. Detached processes are outside this guarantee. Native Windows CI for the earlier PR heads does not verify the latest audit branch.
+- The package, Git, ADB and model-requested terminal paths use the managed subprocess runner. A STOP result carries exit code 130 and a stopped flag; the tool dispatcher records the step as interrupted and does not report success. The manual terminal also returns 130. On POSIX, managed groups that ignore SIGTERM are escalated to SIGKILL. On Windows, children are created suspended and assigned to a kill-on-close Job Object before release; STOP and timeout terminate the job, including descendants after the leader exits. Detached processes created outside the supervisor are not covered.
 
 <!-- /coderabbit-ai-generated:v1 -->
 - The API is intentionally loopback-only. Public deployment, TLS termination, remote authentication, production rate limiting and deployment hardening are outside the NotX product plan.
