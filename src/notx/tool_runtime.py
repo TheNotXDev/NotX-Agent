@@ -136,10 +136,9 @@ def workspace_root(config: dict | None = None) -> Path:
     return root.resolve()
 
 
-def _workspace_path(value: str, *, must_exist: bool) -> Path:
+def _workspace_path(value: str, *, root: Path, must_exist: bool) -> Path:
     if not isinstance(value, str) or not value or "\x00" in value:
         raise ValueError("A valid workspace-relative path is required.")
-    root = workspace_root()
     candidate = Path(value).expanduser()
     if candidate.is_absolute() and candidate.is_symlink():
         raise PermissionError("Symbolic-link paths are not accepted by workspace tools.")
@@ -215,19 +214,20 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
 def _list_directory(arguments, config):
     if set(arguments) - {"path"}:
         raise ValueError("Unexpected list_directory argument.")
-    path = _workspace_path(arguments.get("path", "."), must_exist=True)
+    root = workspace_root(config)
+    path = _workspace_path(arguments.get("path", "."), root=root, must_exist=True)
     if not path.is_dir():
         raise ValueError("Requested path is not a directory.")
     entries = []
     for entry in nsmallest(MAX_DIRECTORY_ENTRIES, path.iterdir(), key=lambda item: item.name.casefold()):
         entries.append({"name": entry.name, "type": "symlink" if entry.is_symlink() else "directory" if entry.is_dir() else "file"})
-    return json.dumps({"path": str(path.relative_to(workspace_root())), "entries": entries})
+    return json.dumps({"path": str(path.relative_to(root)), "entries": entries})
 
 
 def _read_text_file(arguments, config):
     if set(arguments) != {"path"}:
         raise ValueError("read_text_file requires only the path argument.")
-    path = _workspace_path(arguments["path"], must_exist=True)
+    path = _workspace_path(arguments["path"], root=workspace_root(config), must_exist=True)
     expected = path.lstat()
     if not stat.S_ISREG(expected.st_mode):
         raise ValueError("Only regular workspace files can be read.")
@@ -272,7 +272,8 @@ def _write_text_file(arguments, config):
         raise ValueError("write_text_file requires path and text content.")
     if len(arguments["content"]) > MAX_WRITE_CHARS:
         raise ValueError("File content exceeds the 100,000-character limit.")
-    path = _workspace_path(arguments["path"], must_exist=False)
+    root = workspace_root(config)
+    path = _workspace_path(arguments["path"], root=root, must_exist=False)
     if not request_approval(
         "Create new workspace file " + str(path),
         "medium",
@@ -281,7 +282,7 @@ def _write_text_file(arguments, config):
         return DeniedToolResult(json.dumps({"cancelled": True, "reason": "Approval not granted."}))
     require_running()
     _require_current_grant("write_text_file")
-    if _workspace_path(arguments["path"], must_exist=False) != path:
+    if workspace_root(load_config()) != root or _workspace_path(arguments["path"], root=root, must_exist=False) != path:
         raise ToolDenied("Workspace path changed during approval.")
     # O_EXCL prevents a race from overwriting a file created after the path check.
     try:
@@ -305,7 +306,7 @@ def _write_text_file(arguments, config):
         except OSError:
             pass
         raise
-    return json.dumps({"created": str(path.relative_to(workspace_root()))})
+    return json.dumps({"created": str(path.relative_to(root))})
 
 
 def _inspect_environment(arguments, config):

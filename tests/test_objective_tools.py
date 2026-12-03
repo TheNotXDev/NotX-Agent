@@ -243,3 +243,19 @@ def test_created_file_is_verified_before_dispatch_reports_success(tmp_path, monk
     with pytest.raises(OSError, match="read-back verification"):
         tool_runtime.execute_tool("write_text_file", {"path": "new", "content": "expected"})
     assert not (tmp_path / "new").exists()
+
+
+def test_trusted_read_uses_the_workspace_named_in_the_authorization(tmp_path, monkeypatch):
+    from notx import tool_runtime
+
+    first, second = tmp_path / "first", tmp_path / "second"
+    for root in (first, second):
+        root.mkdir()
+        (root / "note").write_text(root.name)
+    original = {"access": {"mode": "standard"}, "workspace": {"root": str(first)},
+                "approval": {"policy": "trusted", "trusted_root": str(first)}}
+    changed = {**original, "workspace": {"root": str(second)}}
+    snapshots = iter([original, original])
+    monkeypatch.setattr(tool_runtime, "load_config", lambda: next(snapshots, changed))
+    result = tool_runtime.execute_tool("read_text_file", {"path": "note"})
+    assert result == "first"
