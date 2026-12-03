@@ -211,13 +211,16 @@ def test_doctor_treats_missing_provider_as_optional(tmp_path, monkeypatch):
     assert "optional" in checks["AI provider"][1]
 
 
-def test_gateway_forwards_previous_chat_history(monkeypatch):
+def test_gateway_forwards_previous_chat_history(monkeypatch, tmp_path):
     import http.client
     import json
     import threading
     from http.server import ThreadingHTTPServer
     from notx import gateway
 
+    from notx import conversations
+    original = conversations._database
+    monkeypatch.setattr(conversations, "_database", lambda *args: original(tmp_path / "history.sqlite3"))
     captured = {}
     monkeypatch.setattr(gateway, "load_config", lambda: {"gateway": {"api_token": "test-token"}})
     monkeypatch.setattr(gateway, "require_running", lambda: None)
@@ -247,6 +250,8 @@ def test_gateway_forwards_previous_chat_history(monkeypatch):
         connection.close()
         assert response.status == 200
         assert payload["choices"][0]["message"]["content"] == "reply"
+        run_id = response.getheader("X-NotX-Run-ID")
+        assert conversations.get_conversation(run_id)["messages"][-1]["content"] == "completed"
         assert captured["text"] == "follow up"
         assert captured["history"] == [
             {"role": "user", "content": "first"},

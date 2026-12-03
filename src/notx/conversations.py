@@ -227,14 +227,29 @@ def create_conversation(title: str = "New conversation", project_id: str = "", *
         raise ValueError("Conversation title must be non-empty and within the supported length.")
     if not isinstance(project_id, str):
         raise ValueError("Project ID must be text.")
-    conversation_id = str(uuid.uuid4())
-    now = _now()
     with _database(db_path) as db:
-        db.execute(
-            "INSERT INTO conversations(id,title,project_id,created_at,updated_at) VALUES(?,?,?,?,?)",
-            (conversation_id, title.strip(), project_id, now, now),
-        )
+        return _insert_conversation(db, title.strip(), project_id, _now())
+
+
+def _insert_conversation(db, title, project_id, now):
+    conversation_id = str(uuid.uuid4())
+    db.execute(
+        "INSERT INTO conversations(id,title,project_id,created_at,updated_at) VALUES(?,?,?,?,?)",
+        (conversation_id, title, project_id, now, now),
+    )
     return conversation_id
+
+
+def start_gateway_objective() -> tuple[str, int]:
+    """Reserve a journal and its objective marker together, without request text."""
+    with _database() as db:
+        now = _now()
+        cid = _insert_conversation(db, "Gateway objective", "", now)
+        row = db.execute(
+            "INSERT INTO messages(conversation_id,role,content,created_at) VALUES(?,?,?,?)",
+            (cid, "user", "Gateway objective accepted", now),
+        )
+        return cid, row.lastrowid
 
 
 def append_message(conversation_id: str, role: str, content: str, *, db_path: Path = DB_PATH) -> dict[str, str | int]:

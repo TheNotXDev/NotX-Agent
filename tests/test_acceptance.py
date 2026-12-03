@@ -29,6 +29,9 @@ def serving(handler, kind=ThreadingHTTPServer):
 
 @pytest.fixture
 def private(tmp_path, monkeypatch):
+    from notx import conversations
+    original = conversations._database
+    monkeypatch.setattr(conversations, "_database", lambda *args: original(tmp_path / "gateway.sqlite3"))
     monkeypatch.setattr(config, "CONFIG_DIR", tmp_path / "state")
     monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "state" / "config.json")
     monkeypatch.setattr(safety, "STOP_FILE", tmp_path / "STOP")

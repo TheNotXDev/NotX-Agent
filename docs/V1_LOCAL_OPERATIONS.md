@@ -52,7 +52,13 @@ Inspect the files named by the operator and report which ones were readable.
 
 <!-- coderabbit-ai-generated-section:v1:5888ee1612bec52d320a273b86d2ddbf060977dee73a926b166c4fbc27bc56cd -->
 
-The bounded CLI objective loop records planned tool names before the round starts and verifies saved outcomes before reporting. A loopback model can receive one read-only correction when a named file fails and the operator already named an alternative. Arbitrary failed commands are never replayed. Gateway requests currently have no durable conversation association.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:0c813f2a785e8d1e439d611c8f5f785069523e9cd274b8854844c225a30a3b7b -->
+
+The bounded CLI objective loop records planned tool names before the round starts and verifies saved outcomes before reporting. A loopback model can receive one read-only correction when a named file fails and the operator already named an alternative. Arbitrary failed commands are never replayed. Gateway requests previously had no journal. After authentication and validation, each accepted objective now gets a local run ID returned in the `X-NotX-Run-ID` response header. The conversation store saves a fixed acceptance marker, planned tool names and outcomes, and a terminal status. It does not save API messages, arguments, model answers or tool output. A crash can leave an accepted run without a terminal status; that is not a successful completion. Inspect it with `notx-conversations steps RUN_ID` and use normal conversation deletion to remove it. The client still supplies any conversation history on each request.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 For a single objective with a testable outcome, use `notx run --objective "Check the receipt" --expect-text receipt.txt EXPECTED_SHA256`. Supply the digest of the expected UTF-8 text with LF line endings. The final authorized read counts against the tool budget. A mismatch, failed read, missing permission, or expired deadline prevents a successful answer. A match verifies this file condition only. Objectives supplied on the command line may be visible in shell history or the process list; use interactive input for private prompts.
 
