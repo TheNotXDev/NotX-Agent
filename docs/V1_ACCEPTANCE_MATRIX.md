@@ -6,7 +6,7 @@
 
 <!-- coderabbit-ai-generated-section:v1:2393a41f902ba5fb3d9e254983d64bbd4a57ed7dcd096dd976c359b739fe373b -->
 
-Evidence snapshot: 2026-12-03 UTC. PR #6, #10, #11, #12 and #13 heads and workflows were re-fetched from GitHub. PR #6–#12 evidence is green on the exact heads below; PR #13 documentation cleanup workflow is queued at the latest fetch. These results distinguish feature tests from operator acceptance. A scoped PASS establishes only the behavior in its evidence column. The full product has not passed acceptance.
+Evidence snapshot: 2026-12-03 UTC. PR #6, #10, #11 and #12 heads and workflows were re-fetched from GitHub. PR #6–#12 evidence is green on the exact heads below. PR #13 is the separate repository-wide documentation and deferred-integration cleanup; verify its latest head and workflow directly before acceptance. These results distinguish feature tests from operator acceptance. A scoped PASS establishes only the behavior in its evidence column. The full product has not passed acceptance.
 
 | ID | Result | Evidence and scope |
 |---|---|---|
@@ -33,7 +33,6 @@ Evidence snapshot: 2026-12-03 UTC. PR #6, #10, #11, #12 and #13 heads and workfl
 | #10 | `f0c0cb7e835ff36f118d6250434e713124359a4f` | [46968694297](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968694297) |
 | #11 | `b1931ddfcc2abefc2fa0b9fcac767aa689f4be0f` | [46968697539](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697539) |
 | #12 | `280b990cdb2fa77664183eb1eff9d100c615f869` | [46970989563](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46970989563) |
-| #13 | `8bb9c25214c7f78df0b3fcce5f9624846c0c3737` | [47051260845](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47051260845) — queued at snapshot |
 
 
 
