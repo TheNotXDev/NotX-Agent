@@ -31,7 +31,7 @@ Create a private state directory outside the checkout. Use the same absolute `NO
 POSIX:
 
 ```sh
-python -m venv .venv
+python3 -m venv .venv
 . .venv/bin/activate
 mkdir -p "$HOME/.notx-acceptance"
 chmod 700 "$HOME/.notx-acceptance"
@@ -50,7 +50,7 @@ notx env --verify
 Windows PowerShell:
 
 ```powershell
-py -3.12 -m venv .venv
+py -3.11 -m venv .venv  # or substitute another installed Python 3.11+ version
 .\.venv\Scripts\Activate.ps1
 $env:NOTX_HOME = "$HOME\.notx-acceptance"
 python -m pip install --upgrade pip
@@ -99,19 +99,23 @@ notx acc --allow-tool terminal
 notx terminal -- python -c "import os,time; print(os.getpid(), flush=True); time.sleep(120)"
 ```
 
-In session B:
+In session A, wait until the command prints its PID and confirm that it is still running. Do not issue STOP after the command has already exited.
+
+In session B, issue STOP while the process is still running:
 
 ```sh
 notx stop
 ```
 
-Record the first command's exit status and verify its PID is no longer running. Resume only after two separate confirmations:
+The first session must report exit status `130`. Verify that the printed PID no longer exists (for example, `kill -0 PID` must fail on POSIX). An exit status of `0`, or a process that had already exited before STOP, is a failed test.
+
+Resume only after the operator provides two separate confirmations when prompted:
 
 ```sh
 notx resume
 ```
 
-Repeat during a long model request. A provider may continue billing for a request already received; do not claim remote cancellation.
+For model interruption, start a sufficiently long objective and confirm through the operator-controlled endpoint/provider dashboard that the request is still pending before issuing `notx stop` from the second session. Verify that the objective is marked failed/interrupted and that no final assistant response is accepted after STOP. A response that completes before STOP is not an interruption pass. A provider may continue processing or billing for a request it has already received; STOP does not remotely cancel that provider-side request.
 
 ## Product-scope exclusions: negative acceptance
 
