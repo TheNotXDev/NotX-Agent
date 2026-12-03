@@ -28,7 +28,8 @@ GitHub CLI and GitHub sign-in are not required for this public HTTPS repository.
 cd ~
 git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
-git switch --detach 993aecb6ce5c210a1317aec7e337f1452317955a
+git fetch origin pull/14/head:refs/remotes/origin/pr/14
+git switch --detach refs/remotes/origin/pr/14
 git rev-parse HEAD
 ```
 
@@ -81,9 +82,9 @@ Use a disposable workspace and non-secret marker files.
 - Ask NotX to read a known marker; verify the exact result and recorded tool outcome.
 - Exit with `/exit`; reopen using `notx run --project alpha --conversation CONVERSATION_ID`.
 - Confirm the conversation cannot be reopened under another project.
-- Test supported instruction skills with `notx skills install PATH`, `notx skills list`, and `notx skills inspect NAME`.
+- Test supported instruction skills with `notx skills install PATH`, then `notx skills list`; pass the installed skill directory path shown by that command to `notx skills inspect PATH_TO_INSTALLED_SKILL`.
 - Test attachment import, listing, export, conversation deletion, backup, and restore into a fresh empty state directory using the `notx-conversations` CLI.
-- Deny a file-write approval and confirm no file appears; approve a second disposable write and verify its bytes.
+- In Custom access, grant `write_text_file` before testing file writes. Deny one approval and confirm no file appears; approve a second disposable write and verify its bytes.
 
 ## 7. Emergency STOP
 
