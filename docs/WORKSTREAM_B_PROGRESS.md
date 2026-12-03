@@ -2,7 +2,7 @@
 
 Evidence snapshot: 2026-12-03. Integration branch: `integration/v1-final-candidate`, created from the latest PR #12 head `c44e1c648c0e6f40ac857ffb0aac07a6b060a814`. PR #14 was not a safe integration base: it had diverged from the latest PR #13 and omitted four newer PR #12 commits, including objective deadline, gateway journaling and Windows Job Object supervision. The integration branch selectively ports PR #14 workspace and restore hardening while preserving those PR #12 capabilities.
 
-**Integrated CI:** PR #15 workflow [47150375232](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47150375232) passed 9/9 on SHA `7d8579414a262b6dfd48aa46b82faffe81ba6399`. Check [PR #15 checks](https://github.com/TheNotXDev/NotX-Agent/pull/15/checks) for the current exact HEAD; any later commit requires a new successful workflow.
+**Integrated CI:** PR #15 workflow [47151501962](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47151501962) passed 9/9 on SHA `a0f39e0df22610c16ef79e077c2740a10428541d`. Check [PR #15 checks](https://github.com/TheNotXDev/NotX-Agent/pull/15/checks) for the current exact HEAD; any later commit requires a new successful workflow.
 
 ## Feature status
 
@@ -15,7 +15,7 @@ Evidence snapshot: 2026-12-03. Integration branch: `integration/v1-final-candida
 | Completion verification | IMPLEMENTED with a bounded guarantee | Durable tool-step outcomes are compared with the saved journal. Optional operator-specified SHA-256 text condition provides an explicit final-state check. This does not claim arbitrary semantic verification of every objective. |
 | Tool registry and access | IMPLEMENTED; base CI-tested | Twelve built-in tool schemas, shared metadata registry, explicit dispatcher, Standard/Custom/Full profiles and per-tool grants. |
 | Approvals | IMPLEMENTED; base CI-tested | Routine Ask/Suggest/Trusted policy, exact high-risk approval, bounded reminders, revocation checks and serialized prompt handling. Concurrent approval attempts that cannot acquire the prompt lock fail closed. |
-| Emergency STOP and process supervision | IMPLEMENTED; base CI-tested | Persistent STOP/resume, POSIX process groups, bounded capture, and Windows Job Object containment before child execution. Native OS acceptance remains required. |
+| Emergency STOP and process supervision | IMPLEMENTED; base CI-tested | Persistent STOP/resume, POSIX process groups, bounded capture, and Windows Job Object containment before child execution, plus bounded Windows cross-process storage-lock retry. Native OS acceptance remains required. |
 | Conversations and attachments | IMPLEMENTED; PR #15 CI-TESTED | SQLite persistence, continuation, project scope, search, explicit deletion, attachment import/list/export, backup/restore, migrations and recorded tool steps. Restore validation and workspace path-race hardening are ported. Storage monitoring reports DB size, free disk, conversations, messages, attachments and tool steps; regression coverage verifies attachment/tool-step cascade deletion. Different human users sharing one OS account are not isolated; use separate OS accounts/private state directories. |
 | Skills | IMPLEMENTED; base CI-tested | Local and pinned GitHub instruction-only SKILL.md installation, compatibility metadata, inspection/removal and symlink/path protections. Skill code is not executed. |
 | Dependencies | IMPLEMENTED within bounded V1 scope | Allowlisted host dependencies and hash-verified offline wheel installation into a project virtual environment. A universal package manager or arbitrary automatic repair is not a V1 requirement. |
@@ -39,7 +39,7 @@ Evidence snapshot: 2026-12-03. Integration branch: `integration/v1-final-candida
 | #12 | Open, draft, unmerged | Guided setup, objective deadline, explicit final text condition, execution journal, Windows Job Object supervision and restore work. Head `c44e1c648c0e6f40ac857ffb0aac07a6b060a814`; [47132001748](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47132001748), 9/9. |
 | #13 | Open, draft, unmerged | Documentation cleanup and disabled messaging adapters. Its three documentation findings are corrected on PR #15; original review threads remain formally unresolved. Standalone workflow [47051808995](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47051808995), 9/9. |
 | #14 | Open, draft, stale integration branch | Head `d9a6803d3ff6cfc3160a02760ed171e40c534f99` diverged from current PR #13 and omitted newer PR #12 runtime work. Its workspace and restore hardening have been selectively ported to PR #15. |
-| #15 | Open, draft, integration candidate | Based on latest PR #12 head. Exact-head workflow [47150375232](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47150375232) passed 9/9 on SHA `7d8579414a262b6dfd48aa46b82faffe81ba6399`. Check latest PR checks after any new commit. |
+| #15 | Open, draft, integration candidate | Based on latest PR #12 head. Exact-head workflow [47151501962](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47151501962) passed 9/9 on SHA `a0f39e0df22610c16ef79e077c2740a10428541d`. Check latest PR checks after any new commit. |
 
 PR #15 is the current integration candidate. PR #8 and #9 are superseded by PR #10; keep them open only until the Project Owner decides whether to close them. Do not merge any stacked PR independently.
 
