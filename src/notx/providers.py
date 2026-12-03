@@ -165,6 +165,10 @@ def _anthropic_text(block: dict) -> str:
 def chat_completion(config: dict, messages: list[dict[str, str]], timeout: int = 90) -> str:
     if timeout <= 0:
         raise ValueError("Provider timeout must be positive.")
+    from .safety import remaining_objective_seconds
+    remaining = remaining_objective_seconds()
+    if remaining is not None:
+        timeout = min(timeout, remaining)
     settings = configured_provider(config)
     name, model, key = settings.name, settings.model, settings.api_key
     if name == "none":
@@ -226,6 +230,10 @@ def chat_completion_turn(
     """Return assistant text and normalized tool calls for supported providers."""
     if timeout <= 0:
         raise ValueError("Provider timeout must be positive.")
+    from .safety import remaining_objective_seconds
+    remaining = remaining_objective_seconds()
+    if remaining is not None:
+        timeout = min(timeout, remaining)
     settings = configured_provider(config)
     name, model, key = settings.name, settings.model, settings.api_key
     if name == "none":
