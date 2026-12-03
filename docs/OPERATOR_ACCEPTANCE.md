@@ -9,6 +9,7 @@ The repository is public; GitHub CLI and sign-in are not required.
 ```sh
 git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
+git fetch origin refs/pull/12/head:refs/remotes/origin/pr/12
 git switch --detach 280b990cdb2fa77664183eb1eff9d100c615f869
 git rev-parse HEAD
 ```
