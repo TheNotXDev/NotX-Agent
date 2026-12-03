@@ -1,89 +1,69 @@
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:bfc5bd5b92034f83b45db145c124553986eb0b3f6d27541b13a88f3e9d811a61 -->
-
 # NotX V1 workstream progress
 
-## Remaining-work register — reconciliation on the PR #13 stack
+Evidence snapshot: 2026-12-03. Current integration candidate: PR #14, branch `fix/v1-public-install-reconciliation`. At the start of this documentation reconciliation, its head was `3a3c754a0b65c7a693eb4a50ef5c09adfa6eb050`; exact-head workflow [47051908290](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47051908290) completed successfully with 9/9 jobs. Later documentation commits require a fresh exact-head workflow. This is CI evidence only, not Owner acceptance or a release declaration.
 
-<!-- coderabbit-ai-generated:v1 -->
+## Implemented and CI-tested foundations
 
-<!-- coderabbit-ai-generated-section:v1:9de1d49e4a67af4131da482fd5c8bbd60a0b4d4e496d151464930ec35d0fd85e -->
-
-Recovery and restore changes at `354954deea14c3ca0cfa66574ec1fe99168e738d`; public installation snapshot `993aecb6ce5c210a1317aec7e337f1452317955a` passed [all nine jobs](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47042839770). Current candidate runs are [listed by branch](https://github.com/TheNotXDev/NotX-Agent/actions/workflows/tests.yml?query=branch%3Afix%2Fv1-public-install-reconciliation); a green result on another SHA is insufficient.
-
-| ID / priority | Modules | Evidence | Next action or limit |
-|---|---|---|---|
-| R1 P0 | conversations, restore tests | IMPLEMENTED — reject orphan SQLite sidecars and incorrect table/foreign key layouts. Four new regressions failed before the change and passed after. | Preserve damaged state separately; restore into a fresh directory. |
-| R2 P0 | agent, V1 workflow tests | LIVE-TESTED — real local Qwen read a named alternative after an induced read failure. Two regressions prevent multiple corrective calls and repeated attempts after another failure. | No automatic replay of side effects or paid-model retries. |
-| R3 P1 | README, security, acceptance and Termux guides | IMPLEMENTED — ordinary public clone; candidate instructions select an explicit revision. | Confirm candidate SHA before operator testing. |
-| R4 P1 | regression/package matrix; tool_runtime and objective tests | CI-TESTED — Implementation revision `636bf638eb09a6e40f33c4bb82fa62e5e46c7f55`: [standalone nine-job CI](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47051352706). On Ubuntu, each of Python 3.11–3.14 ran 274 tests successfully with five Windows-only skips; the narrower boundary review ran 68 tests successfully with three Windows-only skips. The wheel and both installed CLI entry points passed. | The authorized workspace snapshot is reused; directory handles pin file operations. Hosted runs and operator acceptance are distinct. |
-| R5 P1 | hosted provider, ACLs, native runtime | BLOCKED — no owner-approved paid account/budget or physical/native operator sessions. | Operator: use the native checklist, inspect Windows ACLs, record Termux ARM64 installation, active STOP and real provider results; do not send secrets. |
-| R6 P1 | dependency manager, plans, supervisor | IMPLEMENTED — inherited offline venv wheel verification and ordered CLI tool-round journal. | General dependency repair, whole-objective verification, gateway journaling and Windows descendants after a leader exits remain unverified or unfinished. |
-| R7 future | messaging, voice, plugins, scheduler, browser, Web/PWA, desktop control, remote approvals | DEFERRED | No activation or implementation in this milestone. |
-
-
-
-<!-- /coderabbit-ai-generated:v1 -->Earlier evidence below refers to the indicated revisions.
-
-
-<!-- /coderabbit-ai-generated:v1 -->
-
-Evidence snapshot: 2026-12-03 UTC. This tracker records the currently verified PR heads and distinguishes implementation, automated CI, live tests, and operator acceptance. It is not a declaration that V1 is complete.
-
-## Current PR evidence
-
-All four PRs were re-fetched from GitHub. Each is open, draft, mergeable, and unmerged. Each current head has a successful nine-job workflow (wheel/package plus Ubuntu, Windows, and Intel macOS Python matrix).
-
-| PR | Current head | Workflow run | Jobs |
-|---|---|---|---|
-| [#6 Objective safety](https://github.com/TheNotXDev/NotX-Agent/pull/6) | `ee914b175764fbe6e5eb15853a7bcf7ee81d2d51` | [46968697979](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697979) | 9/9 passed |
-| [#10 Conversation persistence](https://github.com/TheNotXDev/NotX-Agent/pull/10) | `f0c0cb7e835ff36f118d6250434e713124359a4f` | [46968694297](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968694297) | 9/9 passed |
-| [#11 Skill storage](https://github.com/TheNotXDev/NotX-Agent/pull/11) | `b1931ddfcc2abefc2fa0b9fcac767aa689f4be0f` | [46968697539](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697539) | 9/9 passed |
-| [#12 V1 candidate](https://github.com/TheNotXDev/NotX-Agent/pull/12) | `280b990cdb2fa77664183eb1eff9d100c615f869` | [46970989563](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46970989563) | 9/9 passed |
-
-A green workflow proves only the jobs run on that commit. It does not resolve review threads, prove native operator acceptance, or establish every V1 product requirement. The CodeRabbit report says PR #6 still has 16 formally unresolved review threads; those require explicit reviewer resolution. No PR has been merged.
-
-## Workstream status
-
-| IDs | Area | Current status and remaining limit |
+| Area | Current evidence | Remaining limitation |
 |---|---|---|
-| B-01–03 | Objective loop, tool registry, access profiles and permissions | Implemented and CI-tested. Live Linux evidence exists for bounded tool use and approved workspace actions. Continue adversarial review of policy boundaries. |
-| B-04 | Emergency STOP and subprocess supervision | Implemented and CI-tested; Linux live STOP evidence exists. Native Windows/macOS/Termux operator verification remains required. Detached processes and remote billing cancellation are outside the guarantee. |
-| B-05–09 | Conversation history, continuation, projects, backup and integrity | Implemented and CI-tested through persistence work. Verify the final integrated candidate on native targets; user separation requires separate OS accounts/private state, not merely project IDs. |
-| B-10 | Attachments and cleanup | Implemented and CI-tested; attachment index, export, cascade deletion and backup/restore have test evidence. Confirm on native operator targets. |
-| B-11–14 | Providers, profiles, local models, retry/fallback behavior | Provider configuration and adapter fixtures are implemented. Local llama.cpp/Qwen inference has Linux live evidence. Hosted-provider live verification is still blocked on an owner-approved account/model and spending limit. General hardware/model compatibility is not established. |
-| B-15–16 | Voice/STT/TTS and messaging voice | Deferred and not part of the current V1 scope. No voice runtime, providers, or setup/install steps should be exposed as available V1 functionality. |
-| B-17 | Instruction skills | Implemented and CI-tested, including pinned installs and path/symlink protections. Native filesystem/reparse-point acceptance remains useful. |
-| B-18 | Executable plugin lifecycle | Deferred. The current registry and built-in handlers are not an executable third-party plugin system. Do not advertise plugin installation or lifecycle commands. |
-| B-19 | Scheduler and recurring tasks | Deferred. Conversation history and audit records are not a scheduler. Do not expose scheduler setup or commands as V1 functionality. |
-| B-20 | Setup, diagnostics and optional dependencies | Guided setup and allowlisted dependency checks/install are implemented and CI-tested. The public install guide must not require GitHub CLI, Discord/Telegram extras, or model downloads. Native install/uninstall behavior remains operator-tested only. |
-| B-21 | Android ARM64 Termux | Blocked pending a real Android/Termux operator run. See [Termux guide](TERMUX.md) and [operator acceptance](OPERATOR_ACCEPTANCE.md). |
-| B-22–23 | CLI and messaging adapters | CLI is the supported V1 interface. Discord/Telegram activation, setup, extras and bot commands are deferred. Legacy adapter source/config may remain for future restoration, but must not be installed, advertised, imported as a runtime dependency, or exposed through V1 commands. |
-| B-24 | Web/PWA | Deferred pending explicit Owner-approved requirements. No implementation or acceptance claim. |
-| B-25 | Private state, migration and recovery | Local state, locking, backup and restore have implementation/test evidence. Credentials are locally stored, not encrypted. Native ACL/permissions and recovery behavior still need operator verification. |
-| B-26 | Documentation and licensing | Scope/install docs are being reconciled to actual V1 commands and features. Hermes source research is documented; no Hermes code was copied. NotX repository licensing remains an Owner decision. |
+| CLI, setup and onboarding | Guided setup, config, diagnostics, installed wheel/CLI and setup cancellation tests. | Native installation/operator acceptance remains open. |
+| Providers and model profiles | OpenAI, Anthropic, xAI, custom OpenAI-compatible and local provider configuration; saved profiles and mocked adapter tests. | Live hosted-provider check is blocked on Owner-approved credentials/model/budget. Broader local-model compatibility is not established. |
+| Objective loop and tool registry | Bounded CLI tool loop, twelve built-in tool schemas, explicit dispatch, access-profile filtering and outcome journal for CLI tool rounds. | Whole-objective deadline/verification and durable gateway execution journaling remain incomplete. |
+| Access and approvals | Standard, Custom and Full System profiles; tool grants/revocation; Ask/Suggest/Trusted policy; explicit high-risk approval. | Continue final adversarial review and close current review findings. |
+| STOP and process supervision | Persistent STOP/resume, managed subprocess handling, Linux live evidence and Windows CI coverage. | Native operator checks remain open; Windows descendants after leader exit need verification. |
+| Conversations and memory | SQLite conversation persistence, continuation, project scope, saved notes, search, explicit deletion and migrations. | Different users sharing one OS account must use separate OS accounts/private state. |
+| Attachments and recovery | Attachment import/list/export, cascade deletion, backup/restore, restore schema/sidecar validation and bounded single-alternative read recovery. | Native restore/locking acceptance remains open. |
+| Skills | Instruction-only local and pinned GitHub installs, list/inspect/remove, compatibility metadata and path/symlink protections. | Native Windows/Termux filesystem behavior still needs operator acceptance. |
+| Dependencies and local artifacts | Allowlisted host dependency install, offline hash-checked wheel install in project venv, explicit GGUF import/remove. | General dependency repair and broad model hardware assessment are not established; decide only the bounded V1 work required. |
+| Gateway and runtime | Authenticated loopback gateway and objective execution entry point. | Durable gateway objective journal/lifecycle association and whole-objective deadlines remain unfinished. |
+| Documentation and packaging | Public HTTPS clone, wheel/CLI CI, V1 installation and acceptance documentation. | Re-run all integrated checks on the final post-edit candidate SHA. |
 
-## V1 acceptance blockers
+## Current integration and review status
 
-1. Resolve PR #6's 16 outstanding review threads and independently inspect any remaining findings on #10, #11 and #12.
-2. Run the exact candidate on a physical Android ARM64 Termux device and record the full checklist.
-3. Complete native operator sessions on Windows and macOS; hosted CI alone is insufficient.
-4. Complete a live hosted-provider verification with explicit Owner-approved credentials and budget.
-5. Repeat local-model recovery trials and broaden model compatibility evidence; do not claim general dependency repair or automatic side-effect replay.
-6. Reconcile README, CLI reference, setup, installation, roadmap and package contents so deferred voice/messaging/plugins/scheduler/browser features are not presented as current V1 capabilities.
-7. Run the complete integrated test suite and wheel/installed-CLI checks on the final release candidate, then obtain explicit Owner acceptance.
+| PR | Purpose | Status |
+|---|---|---|
+| #6 | Objective runtime, tool registry, approvals, STOP and provider foundation | Open/draft/unmerged; 16 review threads were reported unresolved in the last review snapshot. Revalidate each against current code and resolve valid findings. |
+| #10 | Persistent conversations and interactive continuation | Open/draft/unmerged; its standalone CI passed 9/9 on the recorded head. |
+| #11 | Skill-root symlink protection | Open/draft/unmerged; its standalone CI passed 9/9 on the recorded head. |
+| #12 | Guided setup, journal, restore and V1 integration work | Open/draft/unmerged; its standalone CI passed 9/9 on the recorded head. |
+| #13 | Remove stale commands and disable deferred messaging adapters | Open/draft/unmerged; review findings include stale acceptance SHA, missing Custom write grants, and incorrect skill-inspect example. Revalidate against current PR #14 branch. |
+| #14 | Public install, restore integrity and bounded read recovery | Open/draft/unmerged; exact-head CI passed 9/9 at the recorded pre-documentation snapshot. Run CI again after this documentation update. |
 
-## Explicitly deferred from V1
+Separate PR workflows do not prove that the entire stack is integrated. The final candidate must pass one complete workflow on one exact SHA.
 
-Voice/STT/TTS; Discord and Telegram bot activation; executable plugin lifecycle; scheduler/recurrence; browser automation and Web/PWA; remote approvals; full desktop/computer control; dashboard/gradient branding. Legacy source files may remain as inert research/compatibility material, but these features must not appear in V1 installation, dependencies, active command help, or completion claims.
+## V1 work remaining
+
+1. Implement and test whole-objective deadline enforcement and meaningful completion verification, beyond verifying individual tool-round journal entries.
+2. Add durable gateway execution journaling/lifecycle reporting consistent with the CLI journal and privacy rules.
+3. Complete only the bounded dependency-repair behavior required by supported V1 platforms; do not introduce a universal package manager or automatic unsafe repair.
+4. Expand local-model/provider compatibility and recovery tests; keep side-effect retries disabled.
+5. Verify Windows descendant-process termination when the process leader exits early.
+6. Revalidate and resolve all current PR #6 review threads and PR #13/#14 CodeRabbit findings; do not blindly apply outdated comments.
+7. Complete native operator acceptance on Android ARM64 Termux, Windows and macOS. Hosted CI does not substitute for this.
+8. Perform a live hosted-provider verification only with Owner-approved account/model and spending limit.
+9. Re-run the full integrated suite, wheel build and installed CLI checks on the final exact candidate SHA.
+10. Obtain explicit Project Owner acceptance before merge or release.
+
+## Features excluded from the NotX product plan
+
+These are not V1 features and have no implied V2/V3/V4 roadmap commitment:
+
+- Voice, STT/TTS and speech interfaces.
+- Discord/Telegram bots, messaging automation and remote approvals.
+- Executable third-party plugin lifecycle.
+- Scheduler, recurring tasks and background automation services.
+- Browser automation, web-research automation and remote computer use.
+- Desktop/computer control and advanced Android app workflows, screenshots or accessibility automation.
+- Web/PWA dashboard and gradient dashboard branding.
+
+Legacy source files may remain inert for compatibility or negative tests only. They must not be installed, activated, exposed in CLI help, described as available features, or treated as planned future work.
 
 ## Evidence rules
 
 - **IMPLEMENTED** means code exists.
-- **CI-TESTED** means a named GitHub workflow completed successfully on the exact cited commit.
-- **LIVE-TESTED** means a real process, model or provider was exercised; fixtures are not live tests.
-- **PLATFORM-VERIFIED** means an operator completed the acceptance procedure on the named native OS/device.
+- **CI-TESTED** means a named workflow passed on the exact cited SHA.
+- **LIVE-TESTED** means a real process/model/provider was exercised; fixtures do not qualify.
+- **PLATFORM-VERIFIED** means an operator completed the acceptance procedure on the named native platform.
 - **OWNER-ACCEPTED** requires explicit Project Owner approval.
 
-Do not upgrade a status without the corresponding evidence. A successful PR matrix is not a V1 release sign-off.
+A passing workflow does not resolve review threads, establish native compatibility, or constitute V1 release approval.
