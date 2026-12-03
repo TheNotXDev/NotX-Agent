@@ -178,6 +178,8 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
         if len(calls) > MAX_TOOL_CALLS - executed:
             log_event("objective.limited", component="agent", status="tool_call_limit", call_count=executed)
             raise RuntimeError("The agent reached the maximum tool-call limit for this request.")
+        if recovery_paths and len(calls) != 1:
+            raise RuntimeError("Read recovery permits one alternative per objective.")
         assistant_calls = []
         for call in calls:
             if not isinstance(call, dict):
@@ -228,6 +230,8 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
                 if journal:
                     journal.finish_step(step_id, tool_name, "failed")
                 require_running()
+                if recovery_paths:
+                    raise RuntimeError("Read recovery could not verify the alternative file.") from None
                 # Convert tool failures into model-visible feedback so the agent can
                 # recover safely instead of abandoning the entire objective loop.
                 result = json.dumps(

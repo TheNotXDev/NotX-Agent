@@ -394,7 +394,7 @@ def restore_conversations(source: Path, *, db_path: Path = DB_PATH) -> Path:
         raise ValueError("Choose a regular conversation backup file.")
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with file_lock(db_path):
-        if db_path.exists() or db_path.is_symlink():
+        if any(os.path.lexists(str(db_path) + suffix) for suffix in ("", "-wal", "-shm", "-journal")):
             raise ValueError("Restore requires an empty NotX state directory; existing data was not changed.")
         with TemporaryDirectory(prefix=".restore-", dir=db_path.parent) as scratch:
             staged = Path(scratch) / "history.sqlite3"
@@ -430,7 +430,15 @@ def _validate_restored(db: sqlite3.Connection) -> None:
     if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or db.execute("PRAGMA foreign_key_check").fetchone():
         raise ValueError("Backup did not pass its SQLite integrity checks.")
     _migrate(db)
-    for name, columns in (("messages", "id, conversation_id, role, content"),
-                          ("attachments", "id, conversation_id, name, data"),
-                          ("tool_steps", "id, conversation_id, message_id, tool, status")):
-        db.execute(f"SELECT {columns} FROM {name} LIMIT 0")
+    # integrity_check tests the schema contained in the backup. It cannot
+    # detect an absent constraint. Compare the actual columns and relationships
+    # to the current migration output before publishing the staged database.
+    from contextlib import closing
+    with closing(sqlite3.connect(":memory:")) as reference:
+        reference.row_factory = sqlite3.Row
+        _migrate(reference)
+        for table, in reference.execute("SELECT name FROM sqlite_schema WHERE type='table'"):
+            for pragma in ("table_xinfo", "foreign_key_list"):
+                query = f"PRAGMA {pragma}({table})"  # table originates in our own schema
+                if db.execute(query).fetchall() != reference.execute(query).fetchall():
+                    raise ValueError("Backup schema does not match the NotX conversation store.")
