@@ -683,7 +683,7 @@ Installation and removal ask for confirmation. Only the validated `SKILL.md` fil
 
 ## Features outside the NotX product scope
 
-Voice and speech interfaces, Discord/Telegram bots or automations, executable third-party plugins, schedulers, browser automation, desktop/computer control, remote approvals, Web/PWA dashboards, and advanced phone/app automation are excluded from the product plan. They have no V1 implementation and no V2/V3/V4 roadmap commitment. Legacy adapter source may remain inert for compatibility or historical tests; it is not an available product feature.
+Voice and speech interfaces, graphical desktop/Web/PWA UI, Discord/Telegram bots or automations, executable third-party plugins, schedulers, browser automation, desktop/computer control, remote approvals, autonomous self-improvement or self-modifying code, and advanced phone/app automation are excluded from V1. These exclusions are not roadmap promises. They have no V1 implementation and no V2/V3/V4 roadmap commitment. Legacy adapter source may remain inert for compatibility or historical tests; it is not an available product feature.
 
 ## Android mobile control (ADB)
 
