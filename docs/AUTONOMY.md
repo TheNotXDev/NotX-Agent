@@ -47,7 +47,7 @@ Discord and Telegram adapters are not part of the NotX product scope and have no
 - Complete native operator acceptance on Windows, macOS, Linux and Android ARM64 Termux.
 - Run a live hosted-provider verification only with an Owner-approved account, model and spending limit.
 
-The 300-second objective deadline, explicit optional final text condition, CLI tool-step journal and gateway objective lifecycle journal are implemented on the preserved PR #12 base. The integration branch adds a provider timeout cap and ports workspace/restore hardening; PR #15 workflow 47150375232 passed 9/9 on SHA `7d8579414a262b6dfd48aa46b82faffe81ba6399`.
+The 300-second objective deadline, explicit optional final text condition, CLI tool-step journal and gateway objective lifecycle journal are implemented on the preserved PR #12 base. The integration branch adds a provider timeout cap and ports workspace/restore hardening; PR #15 workflow 47151501962 passed 9/9 on SHA `a0f39e0df22610c16ef79e077c2740a10428541d`.
 
 These are V1 verification and acceptance gates, not promises to add unrelated interfaces or automation systems.
 
