@@ -667,10 +667,6 @@ Installation and removal ask for confirmation. Only the validated `SKILL.md` fil
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-## Deferred integrations
-
-Voice, Discord and Telegram are outside V1. The messaging adapters and existing settings are retained, but the core CLI does not offer bot startup or setup.
-
 ## Android mobile control (ADB)
 
 NotX includes a restricted ADB control foundation. Enable Android Developer Options and USB debugging on the phone, connect it, unlock it, and accept the device authorization prompt. NotX cannot bypass Android's authorization or app sandbox.
@@ -774,12 +770,12 @@ NotX is designed to operate within permissions granted by its operator. AI infer
 - Gateway request sizes, message counts, total body-read time, and concurrent handlers are bounded; local storage failures return safe errors.
 - Terminal commands are passed as argument arrays rather than through a shell and require explicit confirmation.
 - Terminal access is disabled in Standard mode; Custom mode requires a per-tool grant.
-- The emergency stop blocks new NotX requests and the terminal runner monitors the stop state.
+- The persistent emergency stop blocks new chat/API requests and is monitored by supervised managed subprocess operations, including terminal and installation paths. Detached processes and remote provider-side cancellation are outside this guarantee.
 - Memory note count and note size are bounded.
 
 ### Important limitations
 
-- **Limited autonomous tools:** the terminal agent can list/read workspace files, create new files, and request argv-based terminal commands. Terminal commands always require high-risk approval; this is not unrestricted computer control.
+- **Bounded registered tools:** the objective runner uses registered handlers for workspace listing/reading/creation, argv-based terminal commands, environment inspection and allowlisted host installation, instruction-skill management, local model-file management, and permission-gated ADB actions. Each operation remains subject to access profiles, objective policy, approval checks and OS permissions.
 - **No browser automation:** browser control and web-research automation are not implemented.
 - **Limited Android controls:** ADB can inspect authorized devices and perform approved taps, restricted text entry, and allowlisted key events. App workflows, screenshots, accessibility inspection, and full device automation are not implemented.
 - **Full System is not root:** it does not bypass OS, Android sandbox, or account permissions.
@@ -815,18 +811,14 @@ The GitHub Actions workflow builds the wheel and runs its configured Ubuntu, Win
 
 The following are future areas of work and are **not available as completed features in the current build**:
 
-- Broader permission-enforced tool catalog, browser automation, and full desktop/computer control.
+- Whole-objective deadlines, broader model recovery, general dependency resolution/repair, and hardware/model compatibility assessment remain unfinished V1 acceptance work.
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:259403ce5cef69c52a679106072e6a5802c2f55c9bdc0ee67592d7c4e7a5488a -->
 
-- Remote skill catalog search, publisher signature verification and automatic updates.
-
-<!-- /coderabbit-ai-generated:v1 -->
-- Browser automation and research workflows.
-- More advanced autonomous memory and persistent task management (beyond the current operator-saved notes and conversation history).
-- Broader Windows, Termux, and device-specific validation.
-- General dependency resolution, automatic repair/replay, and broader hardware/model compatibility assessment.
+- Native Windows, macOS and Android ARM64 Termux operator acceptance remains outstanding.
+- Hosted-provider live verification requires an Owner-approved account, model and spending limit.
+- General dependency resolution, automatic repair and broad hardware/model compatibility remain outside the current implementation.
 
 ## Troubleshooting
 
