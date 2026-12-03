@@ -756,7 +756,13 @@ Start the authenticated local HTTP API:
 notx gateway
 ```
 
-By default, it listens on `127.0.0.1:8765` and prints a bearer token at startup. Keep this token private.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c65948a16db8fd4ba0402e9dde38deb2abbce3adcf68a1212c40caaf23b64d6a -->
+
+The gateway listens on `127.0.0.1:8765` by default. It generates a token on first start if needed, saves it in the local configuration, and never prints it. To set a token you can also use in your client, run `notx gateway --configure-token` and enter at least 32 printable, non-space ASCII characters at the hidden prompt.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Available endpoints:
 
