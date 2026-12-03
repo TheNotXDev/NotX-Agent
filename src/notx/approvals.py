@@ -32,12 +32,36 @@ def set_approval_mode(mode: str) -> None:
     update_config(lambda cfg: cfg.update({"approval": {"mode": mode}}))
 
 
+def objective_policy(config: dict) -> str:
+    approval = config.get("approval", {})
+    if not isinstance(approval, dict):
+        return "suggest"
+    value = approval.get("policy", "legacy")
+    return value if value in ("legacy", "suggest", "ask", "trusted") else "suggest"
+
+
+def set_objective_policy(policy: str, root=None) -> None:
+    from pathlib import Path
+    from .config import update_config
+    if policy not in ("suggest", "ask", "trusted"):
+        raise ValueError("Invalid objective policy.")
+    if policy == "trusted":
+        if not root or not Path(root).is_dir():
+            raise ValueError("Trusted needs an existing --root directory for workspace reads.")
+        root = str(Path(root).resolve(strict=True))
+    elif root is not None:
+        raise ValueError("--root applies only to Trusted.")
+    update_config(lambda cfg: cfg.update(approval={
+        "mode": "always_ask", "policy": policy, "trusted_root": root,
+    }))
+
+
 def requires_approval(config: dict, risk: str) -> bool:
     if risk not in VALID_RISKS:
         raise ValueError(f"Unknown action risk: {risk}")
     if risk in ("high", "critical"):
         return True
-    return approval_mode(config) == "always_ask"
+    return objective_policy(config) != "legacy" or approval_mode(config) == "always_ask"
 
 
 def _readline_timeout(timeout_seconds: int) -> str | None:
@@ -136,6 +160,8 @@ def request_approval(
         raise ValueError("Approval retries must be between 0 and 10.")
     if not isinstance(timeout_seconds, int) or isinstance(timeout_seconds, bool) or timeout_seconds <= 0:
         raise ValueError("Approval timeout must be a positive number of seconds.")
+    if objective_policy(config) == "suggest":
+        return False
     if not requires_approval(config, risk):
         return True
     high_risk = risk in ("high", "critical")

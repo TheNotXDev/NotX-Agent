@@ -1,4 +1,10 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:973ac30f2f35bc92c6d34c1a067308c44464535cc4d4277274b030bc27a48b6d -->
+
 # NOTX
+
+![NotX Agent](assets/notx-readme-banner.svg)
 
 <p align="center">
   <strong>I don't just process commands.</strong><br>
@@ -12,6 +18,8 @@
 
 ## What is NotX Agent?
 
+**You Set the Goal. I'll Find My Path.** NotX is a local-first terminal agent with a bounded tool loop. The operator controls provider choice and tool permissions. Terminal execution, host-package installation and remote skill downloads require explicit high-risk approval.
+
 **NotX Agent** is an objective-oriented AI agent project built around a local command-line runtime and a shared agent core. It is designed to run in an environment controlled by its operator: a Windows PC, Linux machine, laptop, VPS, or Android device through Termux.
 
 The current build provides:
@@ -24,8 +32,6 @@ The current build provides:
 - An explicitly confirmed terminal command runner.
 - A persistent emergency stop and confirmed resume flow.
 - An authenticated localhost HTTP API.
-- An optional allowlisted Discord chat interface.
-- An optional allowlisted Telegram chat interface.
 - A permission-gated ADB mobile-control foundation.
 - An editable `SOUL.md` identity profile.
 - A local `SKILL.md` discovery and installation foundation.
@@ -33,7 +39,6 @@ The current build provides:
 - Configurable routine-action approval mode, with explicit approval always required for high-risk actions. Always Approval never disables high-risk confirmation.
 - Automated tests and a GitHub Actions test workflow.
 
-NotX is still an evolving project. Its current terminal agent can use a bounded tool loop for workspace files, environment inspection, allowlisted dependency installation, SKILL.md management, and permission-gated ADB actions. Host installs and skill downloads require approval in the default mode; terminal commands and Android interaction always require explicit high-risk approval. Discord and Telegram are allowlisted chat-only interfaces. Browser automation, unrestricted device automation, and remote approval workflows are not implemented. Those capabilities must not be assumed to exist just because they are part of the longer-term direction.
 
 ## Contents
 
@@ -53,8 +58,6 @@ NotX is still an evolving project. Its current terminal agent can use a bounded 
 - [Approval policy](#approval-policy)
 - [Local skills](#local-skills)
 - [Android mobile control (ADB)](#android-mobile-control-adb)
-- [Discord interface](#discord-interface)
-- [Telegram interface](#telegram-interface)
 - [Local API gateway](#local-api-gateway)
 - [Emergency stop and resume](#emergency-stop-and-resume)
 - [Configuration and data locations](#configuration-and-data-locations)
@@ -69,13 +72,17 @@ NotX is still an evolving project. Its current terminal agent can use a bounded 
 - Python **3.11 or newer**.
 - Git.
 - Internet access to clone the repository and install Python packages.
-- A GitHub account with access to this repository. The repository is private, so authentication is required before cloning.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a7400f170a78bc492eaff5786fcf7712eda72836946561fe5a0f69a6685ab070 -->
+
+- The public repository can be cloned over HTTPS without signing in.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - An API key from a supported hosted provider, or a running local OpenAI-compatible inference server.
 
 Optional:
 - GitHub CLI (`gh`) makes private-repository authentication and cloning easier.
-- Discord interface: a Discord bot application and the optional `discord.py` dependency.
-- Telegram interface: a Telegram bot token and the optional `python-telegram-bot` dependency.
 
 > **Important:** A ChatGPT subscription does not include API credits for OpenAI or other hosted providers. Provider API usage and billing are separate.
 
@@ -91,7 +98,13 @@ These instructions use **PowerShell**.
 
 ### Step 1 — Install Python and Git
 
-Install Python 3.11 or newer and Git for Windows.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:31a89a6288b027710654db3675d3369aff7b5b2a78e57e3dd3a0a9cd02a836ef -->
+
+Install Python 3.11 or newer and Git for Windows. Without winget, use the Windows installers from [Python](https://www.python.org/downloads/windows/) and [Git](https://git-scm.com/downloads/win), reopen PowerShell, and check the versions below. Install optional tools manually from their publishers, run `notx env --verify`, and use Windows Installed apps or their original package manager for removal. NotX does not uninstall host packages or download models.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 If Windows Package Manager (`winget`) is available, open PowerShell and run:
 
@@ -118,7 +131,13 @@ Python must report version 3.11 or newer. If `py` is unavailable, try `python --
 
 ### Step 2 — Sign in to GitHub
 
-Because the NotX repository is private, authenticate with an account that has repository access:
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:8c9c42525f433fcbea3aa5d26c07419dc5b76c04fe74b424c791b9d6b418b313 -->
+
+GitHub sign-in is optional for cloning. To authenticate for development:
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```powershell
 gh auth login
@@ -163,11 +182,7 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-Optional Discord support:
 
-```powershell
-python -m pip install -e ".[discord]"
-```
 
 ### Step 6 — Verify the installation
 
@@ -231,7 +246,13 @@ Python must be version 3.11 or newer.
 
 ### Step 4 — Authenticate with GitHub
 
-The NotX repository is private. Sign in with a GitHub account that has access:
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c83374dae727d998622447684789ba88428564e6f67dc17049dfdfbd3caed800 -->
+
+Sign-in is optional for public HTTPS clones. To use an authenticated GitHub CLI session:
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```sh
 gh auth login
@@ -266,23 +287,14 @@ source .venv/bin/activate
 
 When the environment is active, your shell prompt will usually show `.venv`.
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:864327aa06921c50fa24385be73503ff7279074bd849c8e27d13808a477bfaeb -->
-
 ### Step 7 — Install NotX
 
 ```sh
+python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-<!-- /coderabbit-ai-generated:v1 -->
 
-Optional Discord support:
-
-```sh
-python -m pip install -e ".[discord]"
-```
 
 ### Step 8 — Verify the installation
 
@@ -340,7 +352,13 @@ Install GitHub CLI if you want to use it for private repository authentication. 
 
 ### Step 2 — Authenticate with GitHub
 
-The NotX repository is private. If GitHub CLI is installed:
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b03e9098b4a1de61985daf89d6f6767ec88b4b72e0b2fdcf4e61f1ade8af8dcc -->
+
+Public HTTPS clones do not require authentication. To sign in with the optional GitHub CLI:
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```sh
 gh auth login
@@ -378,11 +396,7 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-Optional Discord support:
 
-```sh
-python -m pip install -e ".[discord]"
-```
 
 ### Step 6 — Verify the installation
 
@@ -424,9 +438,17 @@ notx install git
 notx install adb
 ```
 
-NotX detects Termux, APT, DNF, Pacman, Homebrew, or Windows winget where available. It uses fixed package mappings and argument arrays, not shell command strings. The default approval mode asks before installation; Always Approval can skip routine package prompts after the operator explicitly enables it. NotX will not invoke `sudo` or silently elevate privileges. Some packages/platform combinations are intentionally unsupported and must be installed by the operator.
+NotX detects Termux, APT, DNF, Pacman, Homebrew, or Windows winget where available. It uses fixed package mappings and argument arrays, not shell command strings. <!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:bff0f8f804aaee429cc0a9a4d58b1b521236249f9ad73287ac0e791cc1d053df -->
+
+Host package installations and remote skill downloads require the literal `Approve`, including when Always Approval is enabled.
+
+<!-- /coderabbit-ai-generated:v1 --> NotX will not invoke `sudo` or silently elevate privileges. Some packages/platform combinations are intentionally unsupported and must be installed by the operator.
 
 ## First-time setup
+
+Use Up/Down and Enter to select a profile or provider. Escape cancels without changing saved settings. On a basic or noninteractive terminal, or with `notx setup --line`, use the numbered choices or type the option name. Hosted secrets still require a terminal that supports hidden input. Setup detects host tools, shows installation and skill commands, and keeps the first model request explicit via `notx model --verify`.
 
 The setup wizard saves your local access preference and can optionally configure an AI provider:
 
@@ -510,6 +532,8 @@ More details: [Provider configuration](docs/PROVIDERS.md).
 
 ## Start NotX
 
+Use `notx-conversations steps ID` for the latest recorded CLI tool attempts. Pending entries after a crash are not proof of execution and are never replayed automatically. To verify and recover a backup, use `notx-conversations restore BACKUP` from a fresh private NotX state directory. The command never replaces an existing database.
+
 Start the persistent interactive terminal chat:
 
 ```sh
@@ -526,10 +550,24 @@ notx chat
 Inside the session:
 
 - Enter a message to chat with the configured model.
-- Type `/clear` to clear the current conversation history.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b213c3734e8d2e7eee6fc7d8eb53a640a750e4c54a400d77e9090bc5abfcf9f8 -->
+
+- Type `/clear` to start a new conversation in the same project. The previous conversation remains on disk.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Type `/exit` to close the session.
 
-This is a foreground process. It stays active while the terminal session is running; it is not yet a managed background daemon or service.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:9555b6ddd8b6639c919bf0198a567f18906431a8bc1a5011d85566abcfe5c3cb -->
+
+Reopen with `notx run --project PROJECT --conversation ID`. Use `notx-conversations list --project PROJECT` to find the ID. To store a file locally, run `notx-conversations attach ID FILE`; list with `notx-conversations attachments ID` and export with `notx-conversations export-attachment ID ATTACHMENT_ID NEW_PATH`. Files are limited to 8 MiB each, kept out of model history, included in database backups, and removed from the active database when their conversation is deleted. Existing backups keep their copies.
+
+This is a foreground session. See [provider profiles](docs/PROVIDERS.md) for local switching and the [verification tracker](docs/WORKSTREAM_B_PROGRESS.md) for platform evidence.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## CLI command reference
 
@@ -551,10 +589,6 @@ This is a foreground process. It stays active while the terminal session is runn
 | `notx model` | Show provider settings |
 | `notx model --provider NAME --name MODEL` | Configure a provider |
 | `notx run` | Start the persistent terminal chat |
-| `notx discord --configure` | Configure the optional Discord interface |
-| `notx discord` | Start the Discord chat interface |
-| `notx telegram --configure` | Configure the optional Telegram interface |
-| `notx telegram` | Start the Telegram chat interface |
 | `notx mobile devices` | List connected/authorized Android devices |
 | `notx mobile info SERIAL` | Read basic Android device information |
 | `notx mobile tap SERIAL X Y` | Tap screen coordinates after high-risk approval |
@@ -622,7 +656,7 @@ On Windows, use a command available in the current Windows environment, for exam
 notx terminal -- whoami
 ```
 
-NotX displays the command and asks for confirmation before executing it. The terminal agent can also request terminal commands through its tool loop when the terminal permission is enabled; those requests always require the exact high-risk `Approve` confirmation. The terminal agent uses a bounded provider tool-call loop. It can list workspace directories, read UTF-8 files, create new files without overwriting, and request argv-based terminal commands. Standard mode exposes read-only workspace tools, environment inspection, and installed skill listing; Custom mode requires explicit grants; Full mode exposes all built-in tools. Model-requested terminal commands always require terminal permission and an explicit high-risk `Approve` response; they are never passed through a shell.
+NotX displays the command and asks for confirmation before executing it. The terminal agent can also request terminal commands through its tool loop when the terminal permission is enabled; those requests always require the exact high-risk `Approve` confirmation. The terminal agent uses a bounded provider tool-call loop. It can list workspace directories, read UTF-8 files, create new files without overwriting, and request argv-based terminal commands. Standard mode exposes read-only workspace tools; Custom mode requires explicit grants; Full mode exposes all built-in tools. Model-requested terminal commands always require terminal permission and an explicit high-risk `Approve` response; they are never passed through a shell.
 
 ## Memory
 
@@ -682,49 +716,17 @@ notx skills install https://github.com/owner/repository --subdir path/to/skill
 notx skills remove my-skill
 ```
 
-Installation and removal ask for confirmation. Only the validated `SKILL.md` file is copied; skill code is not executed. Remote installation from a supplied public GitHub repository URL is supported; NotX clones without submodules and copies only the selected `SKILL.md`, without executing repository code. Search/discovery, commit pinning/signature verification, update management, and automatic skill execution are not implemented yet.
+<!-- coderabbit-ai-generated:v1 -->
 
-## Discord interface
+<!-- coderabbit-ai-generated-section:v1:83194aeef1e23eb947d8b56913094fbeb0c1529463251c4b10c2b152eaf901b3 -->
 
-The optional Discord adapter lets allowlisted Discord users chat with the same NotX agent core. It is a **chat-only interface** in the current build; it cannot execute terminal commands.
+Installation and removal ask for confirmation. Only the validated `SKILL.md` file is copied; skill code is not executed. Remote installation from a supplied public GitHub repository URL is supported; NotX clones without submodules and copies only the selected `SKILL.md`, without executing repository code. Use a full Git commit with `--revision` to pin a CLI installation. Remote catalog search, signature verification, automatic updates and executable skills are deferred. See [local operations](docs/V1_LOCAL_OPERATIONS.md).
 
-### Step 1 — Install the optional dependency
+<!-- /coderabbit-ai-generated:v1 -->
 
-Run this from the activated NotX virtual environment:
+## Deferred integrations
 
-```sh
-python -m pip install -e ".[discord]"
-```
-
-### Step 2 — Create and configure a Discord bot
-
-1. Create a bot application in the Discord Developer Portal: https://discord.com/developers/applications
-2. Add a bot to the application.
-3. Enable **Message Content Intent** in the bot settings.
-4. Invite the bot to a server with only the permissions it needs to read and send messages.
-5. Copy the bot token and keep it private.
-
-### Step 3 — Configure NotX
-
-```sh
-notx discord --configure
-```
-
-Enter the bot token using the hidden prompt, then enter at least one trusted Discord user ID. Channel IDs are optional; leaving the channel list blank allows configured users in any channel the bot can read.
-
-### Step 4 — Start the bot
-
-```sh
-notx discord
-```
-
-In an allowed channel, send:
-
-```text
-!notx your message
-```
-
-Keep the bot token private. Do not commit it to Git or share it in screenshots. Discord access is controlled by the configured user and channel allowlists.
+Voice, Discord and Telegram are outside V1. The messaging adapters and existing settings are retained, but the core CLI does not offer bot startup or setup.
 
 ## Android mobile control (ADB)
 
@@ -760,25 +762,6 @@ notx mobile key DEVICE_SERIAL HOME
 
 Screen taps, text input, and key events always require high-risk `Approve` confirmation, even in Always Approval mode. Text input and key events use strict allowlists. This is not yet full phone automation: app-specific workflows, screenshots, accessibility-tree inspection, remote wireless pairing, and background device management remain future work.
 
-## Telegram interface
-
-The optional Telegram adapter lets allowlisted Telegram users chat with the same NotX response core. It is chat-only and cannot run local tools or terminal commands.
-
-Install the optional dependency:
-
-```sh
-python -m pip install -e ".[telegram]"
-```
-
-Create a Telegram bot using BotFather, then configure its token and trusted user IDs:
-
-```sh
-notx telegram --configure
-notx telegram
-```
-
-The bot accepts normal text messages from configured users. Chat IDs are optional; when configured, messages are accepted only from those chats. Keep the bot token private. Remote terminal control and remote approval notifications are not enabled.
-
 ## Local API gateway
 
 Start the authenticated local HTTP API:
@@ -787,7 +770,13 @@ Start the authenticated local HTTP API:
 notx gateway
 ```
 
-By default, it listens on `127.0.0.1:8765` and prints a bearer token at startup. Keep this token private.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c8b0d72c73ad79467fa795bf99a7b582641ed631a22681197ad5b4bc3316c653 -->
+
+The gateway listens on `127.0.0.1:8765`. Previously, startup printed the saved bearer token; this exposed a reusable credential in redirected output and service logs. Startup now keeps the token in private configuration. To select or rotate a token known to your client, run `notx gateway --configure-token` in a private terminal and enter a random token from your password manager (at least 32 printable, non-space ASCII characters). Existing clients can keep using their saved token.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Available endpoints:
 
@@ -834,7 +823,6 @@ By default, NotX stores its local configuration and data under:
 | Saved notes | `~/.notx/memory.json` |
 | Emergency stop marker | `~/.notx/STOP` |
 
-Set `NOTX_HOME` before starting NotX to use another data directory. Keep this directory private. Do not commit configuration files, provider credentials, Discord tokens, or other secrets.
 
 ## Security model and current limitations
 
@@ -850,7 +838,6 @@ NotX is designed to operate within permissions granted by its operator. AI infer
 - Terminal commands are passed as argument arrays rather than through a shell and require explicit confirmation.
 - Terminal access is disabled in Standard mode; Custom mode requires a per-tool grant.
 - The emergency stop blocks new NotX requests and the terminal runner monitors the stop state.
-- Discord requests are checked against configured user and optional channel allowlists, with bounded sessions and per-user rate limiting.
 - Memory note count and note size are bounded.
 
 ### Important limitations
@@ -858,23 +845,21 @@ NotX is designed to operate within permissions granted by its operator. AI infer
 - **Limited autonomous tools:** the terminal agent can list/read workspace files, create new files, and request argv-based terminal commands. Terminal commands always require high-risk approval; this is not unrestricted computer control.
 - **No browser automation:** browser control and web-research automation are not implemented.
 - **Limited Android controls:** ADB can inspect authorized devices and perform approved taps, restricted text entry, and allowlisted key events. App workflows, screenshots, accessibility inspection, and full device automation are not implemented.
-- **Limited messaging integrations:** allowlisted Discord and Telegram chat adapters are available, but neither can execute local tools or send remote approval prompts. Messaging automations are not implemented.
-- **No always-on service manager:** `notx run` and the Discord adapter are foreground processes, not managed daemons.
 - **Full System is not root:** it does not bypass OS, Android sandbox, or account permissions.
 - **Local API only:** the gateway is not hardened for public internet deployment.
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:6c8664228feeb658294a7c870cb3269cab0bd75d4d04b00ea92c84149281cbda -->
-
-- **Platform validation:** CI covers Ubuntu on Python 3.11–3.14, Windows and Intel macOS on Python 3.11 and 3.14, and a Linux packaging job. Each run applies only to its tested revision. Android/Termux requires a separate device run.
-
-<!-- /coderabbit-ai-generated:v1 -->
+- **Platform validation:** a Windows/Linux CI matrix is configured, but the latest GitHub Actions jobs have not completed yet. Termux still requires testing on a real Android installation.
 
 Review the [Security model](docs/SECURITY.md) before enabling local capabilities. See [Architecture](docs/ARCHITECTURE.md) for the runtime flow and module responsibilities.
 
 ## Development and tests
 
-Clone the private repository and activate its virtual environment, then install development dependencies:
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ead7126e95d9bcbf7dec49c9fef18c8bf2367336b60c9110ee8426a894c5ae12 -->
+
+Clone the repository and activate its virtual environment, then install development dependencies:
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```sh
 python -m pip install -e ".[dev]"
@@ -887,27 +872,24 @@ python -m compileall -q src
 pytest -q
 ```
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:a02e90585268443f2501688fb27b04e42d695da3bec7ef47f65bd69d3a224906 -->
-
-See the [operator acceptance checks](docs/ACCEPTANCE.md) for the Termux and live-provider procedures. The Actions matrix does not include Android or Apple Silicon.
-
-<!-- /coderabbit-ai-generated:v1 -->
+The [GitHub Actions workflow](.github/workflows/tests.yml) builds the wheel and runs tests on Ubuntu with Python 3.11–3.14, and on Windows and Intel macOS with Python 3.11 and 3.14. Termux is not covered by that matrix and must be tested on a real Android installation.
 
 ## Roadmap
 
 The following are future areas of work and are **not available as completed features in the current build**:
 
 - Broader permission-enforced tool catalog, browser automation, and full desktop/computer control.
-- Remote asynchronous approval notifications and decisions through Telegram/Discord; current reminders are local terminal prompts.
-- Skill search/discovery, commit pinning, provenance/integrity verification, automatic updates, and richer skill management.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:259403ce5cef69c52a679106072e6a5802c2f55c9bdc0ee67592d7c4e7a5488a -->
+
+- Remote skill catalog search, publisher signature verification and automatic updates.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Browser automation and research workflows.
-- Telegram/Discord workflow automations and additional service integrations (current adapters are chat-only).
 - More advanced memory and persistent task management.
 - Broader Windows, Termux, and device-specific validation.
 - More capable local environment diagnostics, automatic dependency installation, and guided repair.
-- ADB-based mobile automation, browser control, and Telegram integration.
 
 ## Troubleshooting
 
@@ -965,7 +947,6 @@ notx model --provider PROVIDER_NAME --name MODEL_NAME
 
 For custom endpoints, also provide `--base-url`. Never share your API key when asking for help.
 
-### Discord bot does not respond
 
 - Confirm that the optional dependency is installed.
 - Confirm Message Content Intent is enabled in the Developer Portal.
@@ -984,3 +965,6 @@ No license has been added yet. Reuse, modification, and redistribution permissio
 ---
 
 <p align="center"><sub>NOTX — Objective-driven AI, under operator control.</sub></p>
+
+
+<!-- /coderabbit-ai-generated:v1 -->

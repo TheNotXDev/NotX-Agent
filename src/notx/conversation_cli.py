@@ -42,6 +42,7 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("id")
     export.add_argument("attachment_id", type=int)
     export.add_argument("destination", type=Path)
+    sub.add_parser("cleanup-candidates", help="Suggest inactive conversations when disk space is low; never deletes")
     sub.add_parser("status", help="Show storage size and database integrity")
     backup = sub.add_parser("backup", help="Back up the conversation database")
     backup.add_argument("destination", type=Path)
@@ -88,6 +89,8 @@ def main(argv: list[str] | None = None) -> int:
             data = store.read_attachment(args.id, args.attachment_id)
             with open(args.destination, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as dest:
                 dest.write(data)
+        elif args.action == "cleanup-candidates":
+            print(json.dumps(store.cleanup_candidates(), indent=2))
         elif args.action == "status":
             print(json.dumps(store.storage_status(), indent=2))
         elif args.action == "backup":

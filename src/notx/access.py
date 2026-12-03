@@ -34,7 +34,7 @@ def current_access_mode() -> str:
     if not isinstance(access, dict):
         return "standard"
     mode = access.get("mode", "standard")
-    return mode if mode in MODES else "standard"
+    return mode if isinstance(mode, str) and mode in MODES else "standard"
 
 
 def tool_is_allowed(config: dict, tool_name: str) -> bool:

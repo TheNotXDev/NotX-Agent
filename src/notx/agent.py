@@ -5,7 +5,7 @@ from .access import ToolDenied
 from .config import load_config
 from .memory import list_notes
 from .providers import chat_completion
-from .safety import supervised, EmergencyStop, require_running
+from .safety import supervised, EmergencyStop, ObjectiveDeadline, objective_deadline, require_running
 from .soul import read_soul
 
 SYSTEM_PROMPT = (
@@ -67,12 +67,13 @@ def respond(user_text: str, history: list[dict[str, str]] | None = None) -> str:
     return answer
 
 
+OBJECTIVE_TIMEOUT_SECONDS = 300
 MAX_TOOL_ROUNDS = 6
 MAX_TOOL_CALLS = 12
 MAX_TOOL_RESULT_CHARS = 200_000
 
 
-def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) -> str:
+def _run_objective(user_text: str, history: list[dict[str, str]] | None = None, *, expect_text=None) -> str:
     """Run a bounded model/tool loop using only tools enabled by the access profile."""
     import json
     import time
@@ -85,6 +86,9 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
         raise ValueError("Message is too long.")
     from .tool_runtime import DeniedToolResult, available_tools, execute_tool
     from .providers import chat_completion_turn
+    from .execution_journal import current_journal
+
+    journal = current_journal()
 
     started = time.monotonic()
     log_event("objective.started", component="agent", status="running")
@@ -117,7 +121,23 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
     messages.append({"role": "user", "content": user_text})
 
     tools = available_tools(config)
+    check = None
+    if expect_text is not None:
+        from .objective_check import text_condition
+        check = text_condition(expect_text, config, tools)
+
+    def finish(answer):
+        if check is not None:
+            answer = check(answer, journal)
+        if journal:
+            journal.verify()
+        require_running()
+        return answer
+
     if not tools:
+        from .approvals import objective_policy
+        if objective_policy(config) == "suggest":
+            messages[0]["content"] += "\nSuggest mode: describe proposed steps for the operator. No tools will execute."
         require_running()
         answer = chat_completion(config, messages)
         require_running()
@@ -125,6 +145,10 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
         return answer
     offered = {schema["function"]["name"] for schema in tools}
     executed = 0
+    last_read_failed = recovery_attempted = False
+    recovery_tools = {"read_text_file", "list_directory", "read_installed_skill"}
+    failed_paths: set[str] = set()
+    recovery_paths: set[str] = set()
     for round_number in range(1, MAX_TOOL_ROUNDS + 1):
         require_running()
         turn = chat_completion_turn(config, messages, tools)
@@ -134,12 +158,47 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
             answer = turn.get("content", "")
             if not answer:
                 raise RuntimeError("The provider returned neither text nor a tool call.")
+            if last_read_failed:
+                from urllib.parse import urlsplit
+                settings = config.get("provider", {})
+                endpoint = settings.get("base_url") or "http://127.0.0.1"
+                # Offer only literal alternate file names already named by the operator.
+                # Never invent a path, retry a write, or substitute another provider.
+                import re
+                named_paths = set(re.findall(r"(?<![\w./\\-])[\w-]+(?:[.][\w-]+)+(?![\w/\\-])", user_text))
+                alternatives = named_paths - failed_paths
+                if (failed_paths and 0 < len(alternatives) <= 8 and not recovery_attempted and round_number < MAX_TOOL_ROUNDS
+                        and settings.get("name") == "local"
+                        and urlsplit(endpoint).hostname in ("127.0.0.1", "::1", "localhost")):
+                    recovery_attempted = True
+                    from copy import deepcopy
+                    tools = [deepcopy(t) for t in tools if t["function"]["name"] == "read_text_file"]
+                    recovery_paths = alternatives
+                    for tool in tools:
+                        tool["function"]["parameters"]["properties"]["path"]["enum"] = sorted(alternatives)
+                    offered = {t["function"]["name"] for t in tools}
+                    messages.append({"role": "assistant", "content": answer})
+                    messages.append({"role": "user", "content":
+                        f"Original request: {user_text}\nThe last read failed. If the request names an alternative, "
+                        "call the read-only tool using the exact name from the request now. Do not invent a path. "
+                        f"Available explicitly named alternatives: {sorted(alternatives)!r}. Otherwise report that the result could not be verified."})
+                    continue
+                answer = "The last read failed; no recovery result was verified."
+            answer = finish(answer)
             log_event("objective.completed", component="agent", status="completed", duration_ms=int((time.monotonic() - started) * 1000), call_count=executed, round=round_number)
             return answer
+        if len(calls) > MAX_TOOL_CALLS - executed - int(check is not None):
+            log_event("objective.limited", component="agent", status="tool_call_limit", call_count=executed)
+            raise RuntimeError("The agent reached the maximum tool-call limit for this request.")
         assistant_calls = []
         for call in calls:
             if not isinstance(call, dict):
                 raise RuntimeError("The provider returned a malformed tool call.")
+            if not isinstance(call.get("name"), str) or call["name"] not in offered:
+                raise ToolDenied("Provider requested a tool outside the offered schema.")
+            if recovery_paths and (not isinstance(call.get("arguments"), dict)
+                                   or call["arguments"].get("path") not in tuple(recovery_paths)):
+                raise ToolDenied("Recovery requested a path outside the operator's alternatives.")
             assistant_calls.append({
                 "id": str(call.get("id", "")),
                 "type": "function",
@@ -153,16 +212,15 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
             "content": turn.get("content", ""),
             "tool_calls": assistant_calls,
         })
-        for call in calls:
+        planned = journal.plan_round([call["name"] for call in calls]) if journal else [None] * len(calls)
+        for call, step_id in zip(calls, planned, strict=True):
             require_running()
             executed += 1
-            if executed > MAX_TOOL_CALLS:
-                log_event("objective.limited", component="agent", status="tool_call_limit", call_count=executed)
-                raise RuntimeError("The agent reached the maximum tool-call limit for this request.")
-            tool_name = str(call.get("name", ""))
-            if tool_name not in offered:
-                raise ToolDenied("Provider requested a tool outside the offered schema.")
+            tool_name = call["name"]
+            last_read_failed = False
             try:
+                if journal:
+                    require_running()
                 result = execute_tool(tool_name, call.get("arguments"))
                 require_running()
                 if not isinstance(result, str):
@@ -170,10 +228,17 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
                 if isinstance(result, DeniedToolResult):
                     log_event("tool.denied", component="tool_runtime", tool_name=tool_name, status="denied")
                     raise ToolDenied("Operator approval was not granted.")
-                log_event("tool.completed", component="tool_runtime", tool_name=tool_name, status="success", round=round_number)
-            except (EmergencyStop, PermissionError):
+            except (EmergencyStop, ObjectiveDeadline, KeyboardInterrupt, PermissionError) as exc:
+                if journal:
+                    journal.finish_step(step_id, tool_name, "blocked" if isinstance(exc, PermissionError) else "interrupted")
                 raise
             except Exception as exc:
+                last_read_failed = tool_name in recovery_tools
+                args = call.get("arguments")
+                if tool_name == "read_text_file" and isinstance(args, dict) and isinstance(args.get("path"), str):
+                    failed_paths.add(args["path"])
+                if journal:
+                    journal.finish_step(step_id, tool_name, "failed")
                 require_running()
                 # Convert tool failures into model-visible feedback so the agent can
                 # recover safely instead of abandoning the entire objective loop.
@@ -182,6 +247,15 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
                     ensure_ascii=False,
                 )
                 log_event("tool.failed", component="tool_runtime", tool_name=tool_name, status="error", error_type=type(exc).__name__, round=round_number)
+            else:
+                if journal:
+                    journal.finish_step(step_id, tool_name, "completed")
+                log_event("tool.completed", component="tool_runtime", tool_name=tool_name, status="success", round=round_number)
+                if recovery_paths and len(calls) == 1:
+                    answer = finish(f"Earlier read failed. Verified read of {call['arguments']['path']}: {result}")
+                    log_event("objective.completed", component="agent", status="completed",
+                              duration_ms=int((time.monotonic()-started)*1000), call_count=executed, round=round_number)
+                    return answer
             messages.append({
                 "role": "tool",
                 "tool_call_id": str(call.get("id", "")),
@@ -193,14 +267,17 @@ def _run_objective(user_text: str, history: list[dict[str, str]] | None = None) 
 
 
 @supervised
-def run_objective(user_text: str, history: list[dict[str, str]] | None = None) -> str:
+def run_objective(user_text: str, history: list[dict[str, str]] | None = None, *, expect_text=None) -> str:
     """Run an objective and record failures without leaking request content."""
     import time
     from .audit import log_event
 
     started = time.monotonic()
     try:
-        return _run_objective(user_text, history)
+        with objective_deadline(OBJECTIVE_TIMEOUT_SECONDS):
+            answer = _run_objective(user_text, history, expect_text=expect_text)
+            require_running()
+            return answer
     except Exception as exc:
         log_event(
             "objective.failed",

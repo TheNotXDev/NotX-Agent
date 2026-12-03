@@ -50,4 +50,16 @@ Use `notx model --provider PROVIDER --name MODEL --verify` (add `--base-url` for
 
 <!-- /coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:702598e4fcc8eea2bf0148f744acc4df183a0fc761215fb3f51bde3b51830b7e -->
+
 Provider model names and endpoint requirements can change. Use the exact model identifier and API endpoint supplied by your provider. A ChatGPT subscription is separate from API billing.
+
+## Save and switch profiles
+
+Configure a model with `notx model --provider PROVIDER --name MODEL`, then run `notx profile save work` to snapshot those settings, including the credential, in the private local config. Saving the same name explicitly replaces that snapshot. Configure a second endpoint and save it under a different name. Use `notx profile list`, `notx profile use work` or `notx profile remove work`. Removal forgets the snapshot; it does not revoke a provider credential or clear the separate active configuration.
+
+Saving, listing and switching make no provider requests. `notx model --verify` explicitly sends one request using the active model and may cost credits. There is no automatic switch or retry on authentication, quota or server errors. A stopped request may still be billed by the provider. Model binaries and inference servers are installed separately by the operator.
+
+<!-- /coderabbit-ai-generated:v1 -->

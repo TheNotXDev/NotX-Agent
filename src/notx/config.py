@@ -8,7 +8,7 @@ from typing import Any
 
 from .storage import atomic_write_text, file_lock, read_json
 
-CONFIG_DIR = Path(os.environ.get("NOTX_HOME", Path.home() / ".notx")).expanduser()
+CONFIG_DIR = Path(os.environ.get("NOTX_HOME") or Path.home() / ".notx").expanduser()
 CONFIG_FILE = CONFIG_DIR / "config.json"
 
 DEFAULT_CONFIG: dict[str, Any] = {

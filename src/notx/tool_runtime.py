@@ -3,11 +3,14 @@ from __future__ import annotations
 
 import json
 import os
+import stat
+from heapq import nsmallest
 from pathlib import Path
 from typing import Any
 
 from .access import ToolDenied
-from .approvals import request_approval
+from .approvals import objective_policy, request_approval
+from . import config as local_state
 from .config import load_config
 from .safety import supervised, EmergencyStop, require_running
 
@@ -123,21 +126,7 @@ TOOL_SCHEMAS = [
     },
 ]
 
-# Register provider-facing schemas once. All access profiles filter this registry.
-# Execution remains explicitly dispatched in execute_tool(); this is not a
-# handler-driven registry. Approval checks remain in the individual handlers.
 from .tools import get_tool, list_schemas, register_schema
-
-for _schema in TOOL_SCHEMAS:
-    _name = _schema["function"]["name"]
-    register_schema(
-        _schema,
-        requires_confirmation=_name in {
-            "run_terminal_command", "write_text_file", "install_dependency",
-            "install_github_skill", "android_tap",
-        },
-    )
-
 
 def workspace_root(config: dict | None = None) -> Path:
     config = config or load_config()
@@ -164,6 +153,8 @@ def _workspace_path(value: str, *, must_exist: bool) -> Path:
         candidate.relative_to(root)
     except ValueError:
         raise PermissionError("Path is outside the configured NotX workspace.") from None
+    if candidate.is_relative_to(local_state.CONFIG_DIR.resolve()):
+        raise ToolDenied("NotX private state is outside the workspace tool permissions.")
     if must_exist and not candidate.exists():
         raise FileNotFoundError(f"Workspace path not found: {value}")
     if not must_exist and candidate.exists():
@@ -175,19 +166,22 @@ def _workspace_path(value: str, *, must_exist: bool) -> Path:
 
 def available_tools(config: dict | None = None) -> list[dict]:
     config = config or load_config()
+    if objective_policy(config) == "suggest":
+        return []
     mode = config.get("access", {}).get("mode", "standard")
     allowed = config.get("access", {}).get("allowed_tools", [])
+    schemas = [item for item in list_schemas() if item["function"]["name"] in _BUILTIN_HANDLERS]
     if mode == "full":
-        return list_schemas()
+        return schemas
     if mode == "custom":
         names = set(allowed) if isinstance(allowed, list) and all(isinstance(item, str) for item in allowed) else set()
         return [
-            schema for schema in list_schemas()
+            schema for schema in schemas
             if (("terminal" if schema["function"]["name"] == "run_terminal_command" else "mobile" if schema["function"]["name"] in ("list_android_devices", "android_device_info", "android_tap") else schema["function"]["name"]) in names)
         ]
     # Standard is intentionally read-only; inspection never changes the host.
     read_only = {"list_directory", "read_text_file", "inspect_environment", "list_installed_skills"}
-    return [schema for schema in list_schemas() if schema["function"]["name"] in read_only]
+    return [schema for schema in schemas if schema["function"]["name"] in read_only]
 
 
 def _require_current_grant(name: str) -> None:
@@ -201,131 +195,207 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
     if not isinstance(arguments, dict):
         raise ValueError("Tool arguments must be a JSON object.")
     config = load_config()
-    if get_tool(name) is None or name not in {item["function"]["name"] for item in available_tools(config)}:
-        raise ToolDenied(f"Tool is not enabled by the current access profile: {name}")
-    if name == "list_directory":
-        if set(arguments) - {"path"}:
-            raise ValueError("Unexpected list_directory argument.")
-        path = _workspace_path(arguments.get("path", "."), must_exist=True)
-        if not path.is_dir():
-            raise ValueError("Requested path is not a directory.")
-        entries = []
-        for entry in sorted(path.iterdir(), key=lambda item: item.name.casefold())[:MAX_DIRECTORY_ENTRIES]:
-            entries.append({"name": entry.name, "type": "symlink" if entry.is_symlink() else "directory" if entry.is_dir() else "file"})
-        return json.dumps({"path": str(path.relative_to(workspace_root())), "entries": entries})
-    if name == "read_text_file":
-        if set(arguments) != {"path"}:
-            raise ValueError("read_text_file requires only the path argument.")
-        path = _workspace_path(arguments["path"], must_exist=True)
-        if not path.is_file() or path.is_symlink():
-            raise ValueError("Only regular workspace files can be read.")
-        if path.stat().st_size > MAX_READ_BYTES:
-            raise ValueError("File exceeds the 200 KB read limit.")
-        try:
-            return path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            raise ValueError("File is not valid UTF-8 text.") from None
-    if name == "run_terminal_command":
-        if set(arguments) != {"command"} or not isinstance(arguments["command"], list) or not arguments["command"] or not isinstance(arguments["command"][0], str) or not arguments["command"][0] or any(not isinstance(part, str) for part in arguments["command"]):
-            raise ValueError("run_terminal_command requires a non-empty argv array of strings.")
-        if not request_approval(
-            "Execute terminal command: " + json.dumps(arguments["command"], ensure_ascii=False),
-            "high",
-            config=config,
-        ):
-            return DeniedToolResult(json.dumps({"cancelled": True, "reason": "High-risk approval not granted."}))
+    tool = get_tool(name)
+    if not tool or not tool.handler or name not in {item["function"]["name"] for item in available_tools(config)}:
+        raise ToolDenied("Tool is not enabled by the current access profile.")
+    policy = objective_policy(config)
+    if policy in ("ask", "trusted") and not tool.requires_confirmation:
+        trusted_read = (policy == "trusted" and name in ("read_text_file", "list_directory")
+                        and config["approval"].get("trusted_root") == str(workspace_root(config)))
+        if not trusted_read:
+            if not request_approval(f"Use {name}: {json.dumps(arguments, ensure_ascii=True)}",
+                                    "low", config=config):
+                return DeniedToolResult("Operator denied inspection.")
         require_running()
-        from .terminal import run_command_capture
-        result = run_command_capture(arguments["command"], confirmed=True, cwd=workspace_root(config))
-        if result["stopped"]:
-            raise EmergencyStop("Terminal command interrupted by emergency STOP.")
-        if result["timed_out"]:
-            raise RuntimeError("Terminal command timed out.")
-        return json.dumps(result, ensure_ascii=False)
-    if name == "write_text_file":
-        if set(arguments) != {"path", "content"} or not isinstance(arguments["content"], str):
-            raise ValueError("write_text_file requires path and text content.")
-        if len(arguments["content"]) > MAX_WRITE_CHARS:
-            raise ValueError("File content exceeds the 100,000-character limit.")
-        path = _workspace_path(arguments["path"], must_exist=False)
-        if not request_approval(
-            "Create new workspace file " + str(path),
-            "medium",
-            config=config,
-        ):
-            return DeniedToolResult(json.dumps({"cancelled": True, "reason": "Approval not granted."}))
-        require_running()
-        _require_current_grant(name)
-        if _workspace_path(arguments["path"], must_exist=False) != path:
-            raise ToolDenied("Workspace path changed during approval.")
-        # O_EXCL prevents a race from overwriting a file created after the path check.
-        try:
-            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        except FileExistsError:
-            raise FileExistsError(f"Refusing to overwrite existing file: {arguments['path']}") from None
-        try:
-            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
-                stream.write(arguments["content"])
-                stream.flush()
-                os.fsync(stream.fileno())
-        except Exception:
-            try:
-                path.unlink()
-            except OSError:
-                pass
-            raise
-        return json.dumps({"created": str(path.relative_to(workspace_root()))})
-    
-    if name == "inspect_environment":
-        if arguments:
-            raise ValueError("inspect_environment takes no arguments.")
-        from .environment import detect_environment
-        return json.dumps(detect_environment(), ensure_ascii=False)
-    if name == "install_dependency":
-        if set(arguments) != {"tool"}:
-            raise ValueError("install_dependency requires only the tool argument.")
-        from .environment import install_dependency
-        outcome = install_dependency(arguments["tool"], check_grant=lambda: _require_current_grant(name))
-        text = json.dumps(outcome, ensure_ascii=False)
-        return DeniedToolResult(text) if outcome.get("cancelled") else text
-    if name == "list_installed_skills":
-        if arguments:
-            raise ValueError("list_installed_skills takes no arguments.")
-        from .skills import list_skills
-        return json.dumps(list_skills(), ensure_ascii=False)
-    if name == "read_installed_skill":
-        if set(arguments) != {"name"} or not isinstance(arguments["name"], str):
-            raise ValueError("read_installed_skill requires a skill name.")
-        from .skills import inspect_installed_skill
-        return inspect_installed_skill(arguments["name"])["content"][:MAX_READ_BYTES]
-    if name == "install_github_skill":
-        if set(arguments) - {"repository_url", "subdirectory"} or not isinstance(arguments.get("repository_url"), str) or not isinstance(arguments.get("subdirectory", ""), str):
-            raise ValueError("install_github_skill requires a repository_url and optional subdirectory.")
-        if not request_approval("Download and install SKILL.md from " + arguments["repository_url"] + " (repository code is not executed)", "medium", config=config):
-            return DeniedToolResult(json.dumps({"cancelled": True, "reason": "Approval not granted."}))
-        _require_current_grant(name)
-        from .skills import install_github_skill
-        target = install_github_skill(
-            arguments["repository_url"], subdirectory=arguments.get("subdirectory", ""),
-            approved=True, check_grant=lambda: _require_current_grant(name),
-        )
-        return json.dumps({"installed": str(target)}, ensure_ascii=False)
-    if name == "list_android_devices":
-        if arguments:
-            raise ValueError("list_android_devices takes no arguments.")
-        from .mobile import list_devices
-        return json.dumps(list_devices(), ensure_ascii=False)
-    if name == "android_device_info":
-        if set(arguments) != {"serial"} or not isinstance(arguments["serial"], str):
-            raise ValueError("android_device_info requires a device serial.")
-        from .mobile import device_info
-        return json.dumps(device_info(arguments["serial"]), ensure_ascii=False)
-    if name == "android_tap":
-        if set(arguments) != {"serial", "x", "y"} or not isinstance(arguments["serial"], str):
-            raise ValueError("android_tap requires serial, x, and y.")
-        from .mobile import tap
-        outcome = tap(arguments["serial"], arguments["x"], arguments["y"])
-        text = mobile_result(outcome)
-        return DeniedToolResult(text) if outcome == "Cancelled." else text
+        if load_config() != config:
+            raise ToolDenied("Configuration changed during inspection approval.")
+    return tool.handler(arguments, config)
 
-    raise ValueError(f"Unknown tool: {name}")
+
+def _list_directory(arguments, config):
+    if set(arguments) - {"path"}:
+        raise ValueError("Unexpected list_directory argument.")
+    path = _workspace_path(arguments.get("path", "."), must_exist=True)
+    if not path.is_dir():
+        raise ValueError("Requested path is not a directory.")
+    entries = []
+    for entry in nsmallest(MAX_DIRECTORY_ENTRIES, path.iterdir(), key=lambda item: item.name.casefold()):
+        entries.append({"name": entry.name, "type": "symlink" if entry.is_symlink() else "directory" if entry.is_dir() else "file"})
+    return json.dumps({"path": str(path.relative_to(workspace_root())), "entries": entries})
+
+
+def _read_text_file(arguments, config):
+    if set(arguments) != {"path"}:
+        raise ValueError("read_text_file requires only the path argument.")
+    path = _workspace_path(arguments["path"], must_exist=True)
+    expected = path.lstat()
+    if not stat.S_ISREG(expected.st_mode):
+        raise ValueError("Only regular workspace files can be read.")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        actual = os.fstat(stream.fileno())
+        if not stat.S_ISREG(actual.st_mode) or not os.path.samestat(expected, actual):
+            raise ToolDenied("Workspace file changed during access.")
+        data = stream.read(MAX_READ_BYTES + 1)
+    if len(data) > MAX_READ_BYTES:
+        raise ValueError("File exceeds the 200 KB read limit.")
+    try:
+        return data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    except UnicodeDecodeError:
+        raise ValueError("File is not valid UTF-8 text.") from None
+
+
+def _run_terminal_command(arguments, config):
+    if set(arguments) != {"command"} or not isinstance(arguments["command"], list) or not arguments["command"] or not isinstance(arguments["command"][0], str) or not arguments["command"][0] or any(not isinstance(part, str) for part in arguments["command"]):
+        raise ValueError("run_terminal_command requires a non-empty argv array of strings.")
+    if not request_approval(
+        "Execute terminal command: " + json.dumps(arguments["command"], ensure_ascii=False),
+        "high",
+        config=config,
+    ):
+        return DeniedToolResult(json.dumps({"cancelled": True, "reason": "High-risk approval not granted."}))
+    require_running()
+    _require_current_grant("run_terminal_command")
+    from .terminal import run_command_capture
+    result = run_command_capture(arguments["command"], confirmed=True, cwd=workspace_root(config))
+    if result["stopped"]:
+        raise EmergencyStop("Terminal command interrupted by emergency STOP.")
+    if result["timed_out"]:
+        raise RuntimeError("Terminal command timed out.")
+    if result.get("exit_code") != 0:
+        raise RuntimeError(f"Terminal command failed with exit code {result.get('exit_code')}.")
+    return json.dumps(result, ensure_ascii=False)
+
+
+def _write_text_file(arguments, config):
+    if set(arguments) != {"path", "content"} or not isinstance(arguments["content"], str):
+        raise ValueError("write_text_file requires path and text content.")
+    if len(arguments["content"]) > MAX_WRITE_CHARS:
+        raise ValueError("File content exceeds the 100,000-character limit.")
+    path = _workspace_path(arguments["path"], must_exist=False)
+    if not request_approval(
+        "Create new workspace file " + str(path),
+        "medium",
+        config=config,
+    ):
+        return DeniedToolResult(json.dumps({"cancelled": True, "reason": "Approval not granted."}))
+    require_running()
+    _require_current_grant("write_text_file")
+    if _workspace_path(arguments["path"], must_exist=False) != path:
+        raise ToolDenied("Workspace path changed during approval.")
+    # O_EXCL prevents a race from overwriting a file created after the path check.
+    try:
+        content = arguments["content"].encode("utf-8")
+        descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+    except FileExistsError:
+        raise FileExistsError(f"Refusing to overwrite existing file: {arguments['path']}") from None
+    identity = os.fstat(descriptor)
+    try:
+        with os.fdopen(descriptor, "w+b") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+            stream.seek(0)
+            if stream.read(len(content) + 1) != content or not os.path.samestat(identity, path.lstat()):
+                raise OSError("Created file did not pass read-back verification.")
+    except Exception:
+        try:
+            if os.path.samestat(identity, path.lstat()):
+                path.unlink()
+        except OSError:
+            pass
+        raise
+    return json.dumps({"created": str(path.relative_to(workspace_root()))})
+
+
+def _inspect_environment(arguments, config):
+    if arguments:
+        raise ValueError("inspect_environment takes no arguments.")
+    from .environment import detect_environment
+    return json.dumps(detect_environment(), ensure_ascii=False)
+
+
+def _install_dependency(arguments, config):
+    if set(arguments) != {"tool"}:
+        raise ValueError("install_dependency requires only the tool argument.")
+    from .environment import install_dependency
+    outcome = install_dependency(arguments["tool"], check_grant=lambda: _require_current_grant("install_dependency"))
+    text = json.dumps(outcome, ensure_ascii=False)
+    return DeniedToolResult(text) if outcome.get("cancelled") else text
+
+
+def _list_installed_skills(arguments, config):
+    if arguments:
+        raise ValueError("list_installed_skills takes no arguments.")
+    from .skills import list_skills
+    return json.dumps(list_skills(), ensure_ascii=False)
+
+
+def _read_installed_skill(arguments, config):
+    if set(arguments) != {"name"} or not isinstance(arguments["name"], str):
+        raise ValueError("read_installed_skill requires a skill name.")
+    from .skills import inspect_installed_skill
+    return inspect_installed_skill(arguments["name"])["content"][:MAX_READ_BYTES]
+
+
+def _install_github_skill(arguments, config):
+    if set(arguments) - {"repository_url", "subdirectory"} or not isinstance(arguments.get("repository_url"), str) or not isinstance(arguments.get("subdirectory", ""), str):
+        raise ValueError("install_github_skill requires a repository_url and optional subdirectory.")
+    if not request_approval("Download and install SKILL.md from " + arguments["repository_url"] + " (contacts GitHub; repository code is not executed)", "high", config=config):
+        return DeniedToolResult(json.dumps({"cancelled": True, "reason": "Approval not granted."}))
+    _require_current_grant("install_github_skill")
+    from .skills import install_github_skill
+    target = install_github_skill(
+        arguments["repository_url"], subdirectory=arguments.get("subdirectory", ""),
+        approved=True, check_grant=lambda: _require_current_grant("install_github_skill"),
+    )
+    return json.dumps({"installed": str(target)}, ensure_ascii=False)
+
+
+def _list_android_devices(arguments, config):
+    if arguments:
+        raise ValueError("list_android_devices takes no arguments.")
+    from .mobile import list_devices
+    return json.dumps(list_devices(), ensure_ascii=False)
+
+
+def _android_device_info(arguments, config):
+    if set(arguments) != {"serial"} or not isinstance(arguments["serial"], str):
+        raise ValueError("android_device_info requires a device serial.")
+    from .mobile import device_info
+    return json.dumps(device_info(arguments["serial"]), ensure_ascii=False)
+
+
+def _android_tap(arguments, config):
+    if set(arguments) != {"serial", "x", "y"} or not isinstance(arguments["serial"], str):
+        raise ValueError("android_tap requires serial, x, and y.")
+    from .mobile import tap
+    outcome = tap(arguments["serial"], arguments["x"], arguments["y"])
+    text = mobile_result(outcome)
+    return DeniedToolResult(text) if outcome == "Cancelled." else text
+
+
+_BUILTIN_HANDLERS = {
+    "list_directory": _list_directory,
+    "read_text_file": _read_text_file,
+    "run_terminal_command": _run_terminal_command,
+    "write_text_file": _write_text_file,
+    "inspect_environment": _inspect_environment,
+    "install_dependency": _install_dependency,
+    "list_installed_skills": _list_installed_skills,
+    "read_installed_skill": _read_installed_skill,
+    "install_github_skill": _install_github_skill,
+    "list_android_devices": _list_android_devices,
+    "android_device_info": _android_device_info,
+    "android_tap": _android_tap,
+}
+
+for _schema in TOOL_SCHEMAS:
+    _name = _schema["function"]["name"]
+    register_schema(
+        _schema, handler=_BUILTIN_HANDLERS[_name],
+        requires_confirmation=_name in {
+            "run_terminal_command", "write_text_file", "install_dependency",
+            "install_github_skill", "android_tap",
+        },
+    )

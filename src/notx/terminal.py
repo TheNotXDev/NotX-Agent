@@ -4,12 +4,12 @@ from __future__ import annotations
 import math
 import os
 import signal
-import subprocess
+from contextlib import ExitStack
 import time
 
 from .access import ToolDenied, tool_is_allowed
 from .config import load_config
-from .safety import supervised, _terminate_process_tree, is_stopped, require_running, run_managed_process
+from .safety import supervised, _terminate_process_tree, is_stopped, require_running, run_managed_process, managed_child
 
 
 @supervised
@@ -41,11 +41,16 @@ def run_command(command: list[str], *, confirmed: bool = False, timeout: float =
                 os.close(tty_fd)
             tty_fd = None
 
+    with ExitStack() as children:
+        return _run_foreground(command, timeout, tty_fd, parent_group, children)
+
+
+def _run_foreground(command, timeout, tty_fd, parent_group, children):
     try:
         # A separate process group keeps stop signals contained, while remaining
         # in the same session preserves the controlling terminal.
         options = {"process_group": 0} if os.name == "posix" else {}
-        process = subprocess.Popen(command, **options)
+        process = children.enter_context(managed_child(command, **options))
         handed_over = False
         try:
             if tty_fd is not None:

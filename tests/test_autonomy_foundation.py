@@ -155,7 +155,6 @@ def test_github_skill_install_rejects_non_github_url():
     with pytest.raises(ValueError, match="GitHub"):
         install_github_skill("https://example.com/owner/repo", approved=True)
 
-import pytest
 
 
 def test_detect_environment_reports_package_manager(monkeypatch):
@@ -637,20 +636,3 @@ def test_cli_can_revoke_every_supported_grant(monkeypatch):
     for grant in grants:
         assert cli.main(["acc", "--revoke-tool", grant]) == 0
     assert cfg["access"]["allowed_tools"] == []
-
-
-@pytest.mark.parametrize(("user", "chat", "exit_code"), [("-123", "-456", 2), ("123", "-456", 0)])
-def test_telegram_cli_validates_user_and_chat_ids(monkeypatch, user, chat, exit_code):
-    from notx import cli
-
-    cfg = {}
-    responses = iter((user, chat))
-    monkeypatch.setattr(cli.getpass, "getpass", lambda _: "test-token")
-    monkeypatch.setattr("builtins.input", lambda _: next(responses))
-    monkeypatch.setattr(cli, "update_config", lambda edit: edit(cfg))
-    assert cli.main(["telegram", "--configure"]) == exit_code
-    if exit_code == 0:
-        assert cfg["telegram"]["allowed_user_ids"] == [123]
-        assert cfg["telegram"]["allowed_chat_ids"] == [-456]
-    else:
-        assert cfg == {}

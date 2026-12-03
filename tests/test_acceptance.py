@@ -29,8 +29,11 @@ def serving(handler, kind=ThreadingHTTPServer):
 
 @pytest.fixture
 def private(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
-    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    from notx import conversations
+    original = conversations._database
+    monkeypatch.setattr(conversations, "_database", lambda *args: original(tmp_path / "gateway.sqlite3"))
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path / "state")
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "state" / "config.json")
     monkeypatch.setattr(safety, "STOP_FILE", tmp_path / "STOP")
     return tmp_path
 
@@ -348,16 +351,21 @@ def test_invalid_endpoint_not_persisted(private, url):
     assert config.load_config()["provider"]["name"] == "none"
 
 
-def test_provider_http_error_hides_body(private):
+@pytest.mark.parametrize("code", [402, 429])
+def test_provider_http_error_hides_body(private, code):
+    received = []
     class Refuse(BaseHTTPRequestHandler):
         def do_POST(self):
             self.rfile.read(int(self.headers["Content-Length"]))
-            self.send_response(429)
+            received.append(self.path)
+            self.send_response(code)
             self.end_headers()
             self.wfile.write(b"private upstream error body")
-    with serving(Refuse) as api, pytest.raises(RuntimeError, match="HTTP 429") as exc:
+    with serving(Refuse) as api, pytest.raises(RuntimeError, match=f"HTTP {code}") as exc:
         providers._post_json(f"http://127.0.0.1:{api.server_port}/v1", {}, {}, 5)
     assert "private" not in str(exc.value)
+    assert "quota" in str(exc.value)
+    assert received == ["/v1"]
 
 
 def test_github_grant_revoked_after_clone_is_not_installed(private, monkeypatch):
@@ -574,7 +582,8 @@ def test_late_stop_cleans_up_after_leader_exit(private, monkeypatch):
     checks = iter([False, False, True])
     cleanup = []
     monkeypatch.setattr(safety, "is_stopped", lambda: next(checks))
-    monkeypatch.setattr(safety.subprocess, "Popen", lambda *a, **kw: child)
+    from contextlib import nullcontext
+    monkeypatch.setattr(safety, "managed_child", lambda *a, **kw: nullcontext(child))
     monkeypatch.setattr(safety, "_terminate_process_tree", cleanup.append)
     assert safety.run_managed_process(["unused"], timeout=5)["exit_code"] == 130
     assert cleanup == [child]

@@ -1,12 +1,13 @@
 """NotX command line interface."""
 from __future__ import annotations
-import argparse,getpass,json,shlex,sys
+import argparse,getpass,json,shlex,sqlite3,sys
 from . import __description__
 from .access import MODES,current_access_mode,tool_is_allowed
 from .config import CONFIG_FILE,load_config,update_config
 from .memory import add_note,clear_notes,delete_note,list_notes,search_notes
-from .providers import BUILTIN_PROVIDERS,validate_provider
-from .safety import EmergencyStop, emergency_stop,is_stopped,resume,require_running,stop_token
+from .providers import BUILTIN_PROVIDERS,configured_provider,validate_provider
+from .setup_menu import CancelSetup, choose
+from .safety import EmergencyStop, emergency_stop,is_stopped,resume,require_running,stop_token,supervised
 
 
 def _hidden_secret(prompt):
@@ -22,13 +23,6 @@ def _hidden_secret(prompt):
     if not value or any(not 33 <= ord(c) <= 126 for c in value):
         raise ValueError("Credential must contain only printable non-space ASCII characters.")
     return value
-
-
-_ACCESS_TOOL_GRANTS = (
-    "terminal", "mobile", "list_directory", "read_text_file", "write_text_file",
-    "inspect_environment", "install_dependency", "list_installed_skills",
-    "read_installed_skill", "install_github_skill",
-)
 
 
 def _display_text(value: str) -> str:
@@ -47,33 +41,68 @@ def _parser():
     sub.add_parser("doctor",help="Check local environment and configuration")
     env=sub.add_parser("env",help="Show detected host tools, compatibility and storage"); env.add_argument("--verify",action="store_true",help="probe installed runtime versions")
     install=sub.add_parser("install",help="Install an allowlisted host dependency after approval"); install.add_argument("tool",choices=("git","python","adb","curl","ffmpeg"))
-    sub.add_parser("setup",help="Run first-time setup")
+    project = sub.add_parser("project-install", help="Install and verify an offline wheel inside the workspace .venv")
+    project.add_argument("wheel")
+    project.add_argument("--sha256", required=True)
+    verify = sub.add_parser("project-verify", help="Verify a local distribution and project requirements without reinstalling")
+    verify.add_argument("distribution")
+    verify.add_argument("version")
+    setup = sub.add_parser("setup", help="Run first-time setup")
+    setup.add_argument("--line", action="store_true", help="Use numbered choices instead of arrow keys")
     acc=sub.add_parser("acc",help="View or change access profile"); acc.add_argument("mode",nargs="?",choices=tuple(MODES)); acc.add_argument("--allow-tool"); acc.add_argument("--revoke-tool")
     model=sub.add_parser("model",help="View or configure an AI provider")
     model.add_argument("--provider",choices=BUILTIN_PROVIDERS); model.add_argument("--name",help="Model identifier")
     model.add_argument("--base-url",default=""); model.add_argument("--verify",action="store_true",help="verify the configured provider and model with one small request")
+    files = sub.add_parser("model-file", help="Manage verified local GGUF copies (no downloads)")
+    operations = files.add_subparsers(dest="operation", required=True)
+    operations.add_parser("inspect", help="Read model header and estimate host resources").add_argument("file")
+    add = operations.add_parser("import")
+    add.add_argument("file")
+    add.add_argument("--sha256", required=True)
+    add.add_argument("--license", required=True, help="Operator-reviewed license reference")
+    operations.add_parser("remove").add_argument("sha256")
+    profiles = sub.add_parser("profile", help="Manage saved provider settings without making requests")
+    ps = profiles.add_subparsers(dest="action", required=True)
+    ps.add_parser("list")
+    for action in ("save", "use", "remove"):
+        ps.add_parser(action).add_argument("name")
     mem=sub.add_parser("memory",help="Manage local notes"); mem.add_argument("action",nargs="?",choices=("list","add","search","delete","clear"),default="list"); mem.add_argument("text",nargs="*")
     sub.add_parser("tools",help="List registered tools")
     approval=sub.add_parser("approval",help="Configure routine action approval policy"); approval.add_argument("mode",nargs="?",choices=("always-ask","always-approval"))
+    policy = sub.add_parser("policy", help="Scope objective tools independently of the access profile")
+    policy.add_argument("mode", nargs="?", choices=("suggest", "ask", "trusted"))
+    policy.add_argument("--root", help="Existing workspace trusted only for reading files and listing directories")
     soul=sub.add_parser("soul",help="View the active SOUL.md identity file"); soul.add_argument("action",nargs="?",choices=("show","path","edit"),default="show")
-    skills=sub.add_parser("skills",help="Manage local SKILL.md instruction packs"); skills.add_argument("action",nargs="?",choices=("list","inspect","install","remove"),default="list"); skills.add_argument("target",nargs="?"); skills.add_argument("--subdir",default="")
+    skills=sub.add_parser("skills",help="Manage local SKILL.md instruction packs"); skills.add_argument("action",nargs="?",choices=("list","inspect","install","remove"),default="list"); skills.add_argument("target",nargs="?"); skills.add_argument("--subdir",default=""); skills.add_argument("--revision", default="", help="Pin a GitHub skill to its full commit SHA")
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
     run=sub.add_parser("run",aliases=["start","chat"],help="Run the persistent interactive NotX terminal agent")
+    run.add_argument("--objective", help="Execute one objective and return its exit status")
+    run.add_argument("--expect-text", nargs=2, metavar=("PATH", "SHA256"),
+                     help="For one objective, verify the final UTF-8 file text (LF line endings) against this digest")
     run.add_argument("--conversation", help="Reopen an existing conversation by ID")
     run.add_argument("--project", default="", help="Associate a new conversation with a project ID")
-    discord=sub.add_parser("discord",help="Run or configure the optional Discord interface"); discord.add_argument("--configure",action="store_true")
-    telegram=sub.add_parser("telegram",help="Run or configure the optional Telegram interface"); telegram.add_argument("--configure",action="store_true")
     mobile=sub.add_parser("mobile",help="Inspect and control an authorized Android device through ADB"); mobile.add_argument("action",choices=("devices","info","tap","text","key")); mobile.add_argument("args",nargs="*")
     gateway=sub.add_parser("gateway",help="Start the local authenticated API"); gateway.add_argument("--host",default="127.0.0.1"); gateway.add_argument("--port",type=int,default=8765)
+    gateway.add_argument("--configure-token", action="store_true",
+                         help="Set or rotate the bearer token using hidden input, then exit")
     sub.add_parser("stop",help="Emergency-stop NotX requests")
     sub.add_parser("resume",help="Resume NotX after two confirmations")
     sub.add_parser("update",help="Show source update instructions")
     return p
 
 
-def _setup():
-    print("NOTX — I don't just process commands. I understand objectives.")
-    mode = input("Access profile [standard/custom/full] (standard): ").strip().lower() or "standard"
+def _setup(*, line=False):
+    from .environment import detect_environment
+
+    print("NotX — You Set the Goal. I'll Find My Path.")
+    env = detect_environment()
+    print(f"Python {env['python_version']} | {env['system']} {env['machine']} | "
+          f"Package manager: {env['package_manager'] or 'not detected'}")
+    missing = [name for name, present in env["available"].items() if not present]
+    if missing:
+        print("Tools unavailable on PATH: " + ", ".join(missing))
+        print("For optional installation, use notx install TOOL and review its approval prompt.")
+    mode = choose("Access profile [standard/custom/full] (standard):", tuple(MODES), default="standard", line=line)
     if mode not in MODES:
         print("Invalid access profile.", file=sys.stderr)
         return 2
@@ -101,7 +130,7 @@ def _setup():
     provider_update = None
     if input("Configure an AI provider now? [y/N] ").strip().lower() == "y":
         print("Providers:", ", ".join(BUILTIN_PROVIDERS))
-        name = input("Provider: ").strip().lower()
+        name = choose("Provider:", tuple(BUILTIN_PROVIDERS), line=line)
         model = input("Model identifier: ").strip()
         base = input("API base URL (required for custom; optional otherwise): ").strip()
         try:
@@ -133,14 +162,38 @@ def _setup():
 
     update_config(save_setup)
     print(f"Configuration saved: {CONFIG_FILE}")
-    print("Start chatting with: notx run")
+    print("Verify the saved model with: notx model --verify")
+    print("Manage instruction skills with: notx skills")
+    print("Start an objective with: notx run")
     return 0
 
-def _chat(conversation_id=None, project_id=""):
-    require_running()
+@supervised
+def _chat_turn(store, conversation_id, text, history, expect_text):
     from .agent import run_objective
+    from .execution_journal import record_execution
+
+    require_running()
+    message = store.append_message(conversation_id, "user", text)
+    with record_execution(conversation_id, message["id"]) as journal:
+        options = {"expect_text": expect_text} if expect_text is not None else {}
+        answer = run_objective(text, list(history), **options)
+    require_running()
+    store.append_message(conversation_id, "assistant", answer)
+    require_running()
+    print("\nNotX> " + _display_text(answer))
+    if journal.outcomes:
+        print("Observed tool results:\n" + journal.summary())
+    return answer
+
+
+def _chat(conversation_id=None, project_id="", *, objective=None, expect_text=None):
+    require_running()
     from . import conversations as store
 
+    if expect_text is not None and objective is None:
+        raise ValueError("--expect-text requires --objective.")
+    if objective is not None and not objective.strip():
+        raise ValueError("Objective cannot be empty.")
     if conversation_id:
         conversation = store.get_conversation(conversation_id)
         if project_id and conversation["project_id"] != project_id:
@@ -158,16 +211,17 @@ def _chat(conversation_id=None, project_id=""):
 
     history = load_history(conversation_id)
     print(f"NotX chat started. Conversation: {conversation_id}")
-    print("Type /exit to quit; /clear starts a new conversation and keeps the old one.")
+    if objective is None:
+        print("Type /exit to quit; /clear starts a new conversation and keeps the old one.")
     while True:
         try:
-            text = input("\nYou> ").strip()
+            text = input("\nYou> ").strip() if objective is None else objective
         except (EOFError, KeyboardInterrupt):
             print("\nChat closed.")
             return 0
-        if text == "/exit":
+        if objective is None and text == "/exit":
             return 0
-        if text == "/clear":
+        if objective is None and text == "/clear":
             conversation_id = store.create_conversation(project_id=project_id)
             history = []
             print(f"Started a new conversation: {conversation_id}")
@@ -175,24 +229,30 @@ def _chat(conversation_id=None, project_id=""):
         if not text:
             continue
         try:
-            store.append_message(conversation_id, "user", text)
-            answer = run_objective(text, list(history))
-            print("\nNotX> " + _display_text(answer))
-            store.append_message(conversation_id, "assistant", answer)
+            answer = _chat_turn(store, conversation_id, text, history, expect_text)
             history.extend([{"role": "user", "content": text}, {"role": "assistant", "content": answer}])
+            if objective is not None:
+                return 0
             history = history[-12:]
         except EmergencyStop as exc:
             print(str(exc), file=sys.stderr)
             return 130
-        except (RuntimeError, ValueError) as exc:
+        except (RuntimeError,ValueError) as exc:
             print("NotX error: " + _display_text(str(exc)), file=sys.stderr)
             if is_stopped(): return 130
+            if objective is not None: return 2
+
 
 def main(argv=None):
     p=_parser(); args=p.parse_args(argv)
     if args.command is None: p.print_help(); return 0
     try:
-        if args.command=="setup": return _setup()
+        if args.command=="setup":
+            try:
+                return _setup(line=args.line)
+            except (CancelSetup, EOFError, KeyboardInterrupt):
+                print("Setup cancelled.", file=sys.stderr)
+                return 1
         if args.command=="env":
             from .environment import detect_environment, verify_dependency
             result = detect_environment()
@@ -207,6 +267,15 @@ def main(argv=None):
                 or all(item.get("verified") is True for item in result["verification"].values())
             )
             return 0 if compatible and verification_ok else 1
+        if args.command == "project-verify":
+            from .project_packages import verify_project
+            print(json.dumps(verify_project(args.distribution, args.version), indent=2))
+            return 0
+        if args.command == "project-install":
+            from .project_packages import install_wheel
+            from pathlib import Path
+            print(json.dumps(install_wheel(Path(args.wheel), args.sha256), indent=2))
+            return 0
         if args.command=="install":
             from .environment import install_dependency
             result = install_dependency(args.tool)
@@ -221,12 +290,15 @@ def main(argv=None):
             return 1 if failed else 0
         if args.command=="status":
             cfg=load_config()
+            provider = configured_provider(cfg)
             safe={"config_file":str(CONFIG_FILE),"access_mode":cfg["access"].get("mode","standard"),
-                  "provider":cfg["provider"].get("name","none"),"model":cfg["provider"].get("model",""),
+                  "provider":provider.name,"model":provider.model,
                   "memory_enabled":cfg["memory"].get("enabled",True),"emergency_stop":is_stopped(),"approval_mode":cfg.get("approval",{}).get("mode","always_ask")}
             print(json.dumps(safe,indent=2)); return 0
         if args.command=="acc":
-            grants = _ACCESS_TOOL_GRANTS
+            grants = {"terminal", "mobile", "list_directory", "read_text_file", "write_text_file",
+                      "inspect_environment", "install_dependency", "list_installed_skills",
+                      "read_installed_skill", "install_github_skill"}
             for tool in (args.allow_tool, args.revoke_tool):
                 if tool is not None and tool not in grants:
                     raise ValueError("Unknown tool. Available tools: " + ", ".join(sorted(grants)))
@@ -255,14 +327,34 @@ def main(argv=None):
             print(f"Access profile: {mode}\n{MODES[mode]}")
             print("Allowed tools: "+(", ".join(cfg["access"].get("allowed_tools",[])) or "none"))
             return 0
+        if args.command == "profile":
+            from . import provider_profiles
+            if args.action == "list":
+                print(json.dumps(provider_profiles.names()))
+            else:
+                provider_profiles.change(args.action, args.name)
+                print("Provider profile updated.")
+            return 0
+        if args.command == "model-file":
+            from .model_files import import_model, inspect_model, remove_model
+            from pathlib import Path
+            if args.operation == "inspect":
+                print(json.dumps(inspect_model(Path(args.file)), indent=2))
+            elif args.operation == "import":
+                print(json.dumps(import_model(Path(args.file), args.sha256, args.license), indent=2))
+            else:
+                remove_model(args.sha256)
+                print("Managed copy removed.")
+            return 0
         if args.command=="model":
             if not args.provider:
-                cfg=load_config()["provider"]
+                current=load_config()
                 if args.verify:
                     from .providers import verify_provider
-                    print(json.dumps(verify_provider(), indent=2))
+                    print(json.dumps(verify_provider(current), indent=2))
                     return 0
-                print(f"Provider: {cfg.get('name') or 'none'}\nModel: {cfg.get('model') or 'not configured'}\nBase URL: {cfg.get('base_url') or 'default'}")
+                provider = configured_provider(current)
+                print(_display_text(f"Provider: {provider.name}\nModel: {provider.model or 'not configured'}\nBase URL: {provider.base_url or 'default'}"))
                 return 0
             if not args.name: print("--name is required.",file=sys.stderr); return 2
             settings=validate_provider(args.provider,args.name,args.base_url)
@@ -286,13 +378,19 @@ def main(argv=None):
                 if not query: print("Usage: notx memory search <text>",file=sys.stderr); return 2
                 notes=search_notes(query)
                 if not notes: print("No matching notes.")
-                for note in notes: print(f"- {_display_text(note['text'])} ({note['created_at']})")
+                for note in notes: print(f"- {_display_text(note['text'])} ({_display_text(note['created_at'])})")
             elif args.action=="delete":
                 if len(args.text)!=1 or not args.text[0].isdigit():
                     print("Usage: notx memory delete <number>",file=sys.stderr); return 2
+                index = int(args.text[0])
+                notes = list_notes()
+                if not 1 <= index <= len(notes):
+                    raise ValueError("Memory note not found.")
+                expected = notes[index - 1]
+                print("Selected note:", ascii(expected["text"]))
                 if input("Delete this memory note? [y/N] ").strip().lower()!="y":
                     print("Cancelled."); return 1
-                removed=delete_note(int(args.text[0]))
+                removed=delete_note(index, expected=expected)
                 print("Deleted: "+_display_text(removed["text"]))
             elif args.action=="clear":
                 if input("Delete ALL saved memory notes? [y/N] ").strip().lower()!="y":
@@ -301,11 +399,17 @@ def main(argv=None):
             else:
                 notes=list_notes()
                 if not notes: print("No saved notes.")
-                for i,note in enumerate(notes,1): print(f"{i}. {_display_text(note['text'])} ({note['created_at']})")
+                for i,note in enumerate(notes,1): print(f"{i}. {_display_text(note['text'])} ({_display_text(note['created_at'])})")
             return 0
         if args.command=="tools":
             from .tool_runtime import available_tools
             print(json.dumps(available_tools(load_config()),indent=2)); return 0
+        if args.command == "policy":
+            from .approvals import objective_policy, set_objective_policy
+            if args.mode:
+                set_objective_policy(args.mode, args.root)
+            print("Objective policy: " + objective_policy(load_config()))
+            return 0
         if args.command=="approval":
             from .approvals import approval_mode, set_approval_mode
             if args.mode:
@@ -353,15 +457,18 @@ def main(argv=None):
             if not args.target:
                 print("Usage: notx skills " + args.action + " <path-or-name>", file=sys.stderr); return 2
             if args.action == "inspect":
-                item = inspect_skill(args.target); print(_display_text(item["content"])); return 0
+                item = inspect_skill(args.target); print("SHA-256:", item["sha256"]); print(_display_text(item["content"])); return 0
             if args.action == "install":
                 from .approvals import request_approval
                 remote = args.target.startswith("https://")
                 action = ("Download and install SKILL.md from " if remote else "Install local skill from ") + args.target + " (skill code is not executed)"
-                if not request_approval(action, "medium", config=load_config()):
+                if args.revision:
+                    if not remote: raise ValueError("--revision requires a GitHub source.")
+                    action += " at revision " + args.revision
+                if not request_approval(action, "high" if remote else "medium", config=load_config()):
                     print("Cancelled."); return 1
                 if remote:
-                    target = install_github_skill(args.target, subdirectory=args.subdir, approved=True)
+                    target = install_github_skill(args.target, subdirectory=args.subdir, revision=args.revision, approved=True)
                 else:
                     target = install_local_skill(args.target, approved=True)
                 print("Installed skill: " + str(target)); return 0
@@ -386,35 +493,9 @@ def main(argv=None):
             from .terminal import run_command
             return run_command(command, confirmed=True)
         if args.command in ("run", "start", "chat"):
+            if args.objective is not None or args.expect_text is not None:
+                return _chat(args.conversation, args.project, objective=args.objective, expect_text=args.expect_text)
             return _chat(args.conversation, args.project)
-        if args.command == "discord":
-            if args.configure:
-                token = _hidden_secret("Discord bot token (hidden input): ").strip()
-                if not token:
-                    print("Token cannot be empty.", file=sys.stderr)
-                    return 2
-                users = input("Allowed Discord user IDs (comma-separated, required): ").strip()
-                channels = input("Allowed channel IDs (comma-separated; blank allows any channel for allowed users): ").strip()
-                try:
-                    user_ids = sorted({int(value.strip()) for value in users.split(",") if value.strip()})
-                    channel_ids = sorted({int(value.strip()) for value in channels.split(",") if value.strip()})
-                    if not user_ids or any(value <= 0 for value in user_ids + channel_ids):
-                        raise ValueError
-                except ValueError:
-                    print("Discord IDs must be positive numeric IDs; at least one user ID is required.", file=sys.stderr)
-                    return 2
-                update_config(lambda cfg: cfg.update({
-                    "discord": {
-                        "token": token,
-                        "allowed_user_ids": user_ids,
-                        "allowed_channel_ids": channel_ids,
-                    }
-                }))
-                print("Discord settings saved in the private local NotX configuration.")
-                return 0
-            from .discord_bot import run_discord_bot
-            run_discord_bot()
-            return 0
         if args.command == "mobile":
             from . import mobile as mobile_tools
             if args.action == "devices":
@@ -432,30 +513,18 @@ def main(argv=None):
             if args.action == "key":
                 if len(args.args) != 2: print("Usage: notx mobile key SERIAL KEY", file=sys.stderr); return 2
                 print(mobile_tools.press_key(args.args[0], args.args[1])); return 0
-        if args.command == "telegram":
-            if args.configure:
-                token = _hidden_secret("Telegram bot token (hidden input): ").strip()
-                if not token:
-                    print("Token cannot be empty.", file=sys.stderr); return 2
-                users = input("Allowed Telegram user IDs (comma-separated, required): ").strip()
-                chats = input("Allowed chat IDs (comma-separated; blank allows any chat for allowed users): ").strip()
-                try:
-                    user_ids = sorted({int(value.strip()) for value in users.split(",") if value.strip()})
-                    chat_ids = sorted({int(value.strip()) for value in chats.split(",") if value.strip()})
-                    if not user_ids or any(value <= 0 for value in user_ids) or any(value == 0 for value in chat_ids):
-                        raise ValueError
-                except ValueError:
-                    print("Telegram requires at least one positive user ID; chat IDs must be nonzero integers.", file=sys.stderr)
-                    return 2
-                update_config(lambda cfg: cfg.update({"telegram": {
-                    "token": token, "allowed_user_ids": user_ids, "allowed_chat_ids": chat_ids,
-                }}))
-                print("Telegram settings saved in the private local NotX configuration.")
-                return 0
-            from .telegram_bot import run_telegram_bot
-            run_telegram_bot()
-            return 0
         if args.command=="gateway":
+            if args.configure_token:
+                try:
+                    token = _hidden_secret("New gateway token (hidden; at least 32 characters): ")
+                except KeyboardInterrupt:
+                    print("Token unchanged.", file=sys.stderr)
+                    return 130
+                if len(token) < 32:
+                    raise ValueError("Use at least 32 printable non-space ASCII characters.")
+                update_config(lambda cfg: cfg["gateway"].update(api_token=token))
+                print("Gateway token saved.")
+                return 0
             from .gateway import serve
             serve(args.host,args.port); return 0
         if args.command=="stop": emergency_stop(); print("NotX emergency stop enabled. New chat/API requests are blocked."); return 0
@@ -470,6 +539,9 @@ def main(argv=None):
         if args.command=="update":
             print("To update source: git pull, then reinstall with python -m pip install -e '.[dev]'.")
             return 0
+    except sqlite3.Error:
+        print("Conversation database unavailable. Check storage and backup integrity.", file=sys.stderr)
+        return 2
     except (RuntimeError,ValueError,OSError) as exc:
         print("NotX error: " + _display_text(str(exc)),file=sys.stderr); return 2
     return 0

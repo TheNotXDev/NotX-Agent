@@ -25,7 +25,7 @@ _LABELS = {
     "status": {"running", "text_only", "completed", "tool_call_limit", "tool_round_limit",
                "success", "error", "denied"},
     "error_type": {"RuntimeError", "ValueError", "TypeError", "OSError", "PermissionError",
-                   "FileNotFoundError", "FileExistsError", "TimeoutError", "EmergencyStop",
+                   "FileNotFoundError", "FileExistsError", "TimeoutError", "EmergencyStop", "ObjectiveDeadline",
                    "ToolDenied", "UnicodeDecodeError"},
     "tool_name": {"list_directory", "read_text_file", "write_text_file", "run_terminal_command",
                   "inspect_environment", "install_dependency", "list_installed_skills",

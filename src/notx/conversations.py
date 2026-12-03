@@ -11,7 +11,7 @@ import os
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
 
@@ -145,17 +145,29 @@ def _migrate(db: sqlite3.Connection) -> None:
 
 
 def start_tool_step(conversation_id: str, message_id: int, tool: str) -> int:
-    if not tool.isidentifier() or len(tool) > 80:
+    return plan_tool_steps(conversation_id, message_id, [tool])[0]
+
+
+def plan_tool_steps(conversation_id: str, message_id: int, tools: list[str]) -> list[int]:
+    """Save the entire proposed round atomically before its first side effect."""
+    if not tools or any(not tool.isidentifier() or len(tool) > 80 for tool in tools):
         raise ValueError("Invalid tool identifier.")
     with _database() as db:
-        step = db.execute("""
-            INSERT INTO tool_steps(conversation_id,message_id,tool,status,started_at)
-            SELECT conversation_id,id,?,'pending',? FROM messages
-            WHERE id=? AND conversation_id=? AND role='user'
-        """, (tool, _now(), message_id, conversation_id))
-        if step.rowcount != 1:
+        if not db.execute("SELECT 1 FROM messages WHERE id=? AND conversation_id=? AND role='user'",
+                          (message_id, conversation_id)).fetchone():
             raise RuntimeError("The objective message could not be found. No tool action was started.")
-        return step.lastrowid
+        return [db.execute("""
+            INSERT INTO tool_steps(conversation_id,message_id,tool,status,started_at)
+            VALUES(?,?,?,'pending',?)
+        """, (conversation_id, message_id, tool, _now())).lastrowid for tool in tools]
+
+
+def verified_step_outcomes(conversation_id: str, message_id: int) -> list[tuple[str, str]]:
+    with _database() as db:
+        return [tuple(row) for row in db.execute(
+            "SELECT tool,status FROM tool_steps WHERE conversation_id=? AND message_id=? ORDER BY id",
+            (conversation_id, message_id),
+        )]
 
 
 def finish_tool_step(conversation_id: str, step_id: int, status: str) -> None:
@@ -188,8 +200,10 @@ def add_attachment(conversation_id: str, name: str, data: bytes, *, db_path: Pat
     with _database(db_path) as db:
         if not db.execute("SELECT 1 FROM conversations WHERE id=?", (conversation_id,)).fetchone():
             raise ValueError("Conversation not found.")
-        return db.execute("INSERT INTO attachments(conversation_id,name,data) VALUES (?,?,?)",
-                          (conversation_id, name, data)).lastrowid
+        attachment = db.execute("INSERT INTO attachments(conversation_id,name,data) VALUES (?,?,?)",
+                                (conversation_id, name, data)).lastrowid
+        db.execute("UPDATE conversations SET updated_at=? WHERE id=?", (_now(), conversation_id))
+        return attachment
 
 
 def list_attachments(conversation_id: str, *, db_path: Path = DB_PATH) -> list[dict]:
@@ -213,14 +227,29 @@ def create_conversation(title: str = "New conversation", project_id: str = "", *
         raise ValueError("Conversation title must be non-empty and within the supported length.")
     if not isinstance(project_id, str):
         raise ValueError("Project ID must be text.")
-    conversation_id = str(uuid.uuid4())
-    now = _now()
     with _database(db_path) as db:
-        db.execute(
-            "INSERT INTO conversations(id,title,project_id,created_at,updated_at) VALUES(?,?,?,?,?)",
-            (conversation_id, title.strip(), project_id, now, now),
-        )
+        return _insert_conversation(db, title.strip(), project_id, _now())
+
+
+def _insert_conversation(db, title, project_id, now):
+    conversation_id = str(uuid.uuid4())
+    db.execute(
+        "INSERT INTO conversations(id,title,project_id,created_at,updated_at) VALUES(?,?,?,?,?)",
+        (conversation_id, title, project_id, now, now),
+    )
     return conversation_id
+
+
+def start_gateway_objective() -> tuple[str, int]:
+    """Reserve a journal and its objective marker together, without request text."""
+    with _database() as db:
+        now = _now()
+        cid = _insert_conversation(db, "Gateway objective", "", now)
+        row = db.execute(
+            "INSERT INTO messages(conversation_id,role,content,created_at) VALUES(?,?,?,?)",
+            (cid, "user", "Gateway objective accepted", now),
+        )
+        return cid, row.lastrowid
 
 
 def append_message(conversation_id: str, role: str, content: str, *, db_path: Path = DB_PATH) -> dict[str, str | int]:
@@ -320,6 +349,21 @@ def get_project_context(project_id: str, *, db_path: Path = DB_PATH) -> dict:
     with _database(db_path) as db:
         return {row["context_key"]: json.loads(row["value_json"])
                 for row in db.execute("SELECT context_key,value_json FROM project_context WHERE project_id=?", (project_id,))}
+
+
+def cleanup_candidates(*, db_path: Path = DB_PATH) -> list[dict]:
+    """Suggest at most 25 inactive conversations only under actual storage pressure."""
+    import shutil
+    from .environment import MIN_FREE_BYTES
+
+    if not db_path.exists() or shutil.disk_usage(db_path.parent).free >= MIN_FREE_BYTES:
+        return []
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    with _database(db_path) as db:
+        return [dict(row) for row in db.execute("""
+            SELECT id,project_id,updated_at FROM conversations
+            WHERE updated_at <= ? ORDER BY updated_at,id LIMIT 25
+        """, (cutoff,))]
 
 
 def storage_status(*, db_path: Path = DB_PATH) -> dict:

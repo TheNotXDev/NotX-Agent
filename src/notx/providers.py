@@ -75,11 +75,10 @@ def _send_http(url: str, payload: dict, headers: dict[str, str], timeout: int) -
     except urllib.error.HTTPError as exc:
         if 300 <= exc.code < 400:
             raise RuntimeError("Provider redirected the request; configure the final API endpoint URL.") from None
+        if exc.code in (402, 429):
+            raise _ProviderHTTPError(f"Provider returned HTTP {exc.code}. Check available credit, quota and rate limits. No automatic retry or provider switch.") from None
         raise _ProviderHTTPError(f"Provider returned HTTP {exc.code}. Check the provider URL, model, and credentials.") from None
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        reason = getattr(exc, "reason", None)
-        if isinstance(reason, str) and reason:
-            raise RuntimeError(f"Could not reach AI provider: {reason}") from None
+    except (urllib.error.URLError, TimeoutError, OSError):
         raise RuntimeError("Could not reach AI provider. Check network and endpoint settings.") from None
     except RuntimeError:
         raise
@@ -134,34 +133,44 @@ def _post_json(url: str, payload: dict, headers: dict[str, str], timeout: int) -
         return reply["result"]
 
 
-def _base_url(settings: dict, name: str) -> str:
-    base = str(settings.get("base_url", "")).strip().rstrip("/")
-    base = base or DEFAULT_BASE_URLS.get(name, "")
-    if not base:
-        raise RuntimeError("A base URL is required for this provider.")
-    parsed = urlsplit(base)
-    if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.query or parsed.fragment or "?" in base or "#" in base:
-        raise RuntimeError("Provider base URL must be a valid HTTP(S) URL.")
-    if parsed.username is not None or parsed.password is not None:
-        raise RuntimeError("Do not put credentials in the provider URL.")
-    if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
-        raise RuntimeError("HTTP is allowed only for localhost providers; use HTTPS otherwise.")
-    return base
+def configured_provider(config: dict) -> ProviderSettings:
+    """Validate saved fields before display or transport; never echo their values on error."""
+    raw = config.get("provider", {}) if isinstance(config, dict) else None
+    if not isinstance(raw, dict):
+        raise RuntimeError("Provider configuration must be an object.")
+    name, model, base, key = (raw.get(k, default) for k, default in (
+        ("name", "none"), ("model", ""), ("base_url", ""), ("api_key", "")))
+    if not all(isinstance(value, str) for value in (name, model, base, key)):
+        raise RuntimeError("Invalid provider configuration: name, model, URL and credential must be text.")
+    if name == "none":
+        return ProviderSettings("none", "")
+    try:
+        settings = validate_provider(name, model, base)
+    except ValueError:
+        raise RuntimeError("Invalid provider name, model or endpoint. Reconfigure with notx model.") from None
+    if settings.name != "local" and not key:
+        raise RuntimeError("Provider API key is missing.")
+    if any(not 33 <= ord(c) <= 126 for c in key):
+        raise RuntimeError("Invalid provider credential. Reconfigure with notx model.")
+    return ProviderSettings(settings.name, settings.model, settings.base_url, key)
+
+
+def _anthropic_text(block: dict) -> str:
+    text = block.get("text")
+    if not isinstance(text, str):
+        raise RuntimeError("Provider returned an invalid text block.")
+    return text
 
 
 def chat_completion(config: dict, messages: list[dict[str, str]], timeout: int = 90) -> str:
     if timeout <= 0:
         raise ValueError("Provider timeout must be positive.")
-    settings = config.get("provider", {})
-    name = str(settings.get("name", "none")).lower()
-    model = str(settings.get("model", "")).strip()
-    key = str(settings.get("api_key", ""))
-    if not model or name == "none":
+    settings = configured_provider(config)
+    name, model, key = settings.name, settings.model, settings.api_key
+    if name == "none":
         raise RuntimeError("No AI provider is configured. Run: notx model")
-    base = _base_url(settings, name) if name != "none" else ""
+    base = (settings.base_url or DEFAULT_BASE_URLS.get(name, "")).rstrip("/")
     if name == "anthropic":
-        if not key:
-            raise RuntimeError("Anthropic API key is missing.")
         system = "\n\n".join(m["content"] for m in messages if m.get("role") == "system")
         turns = [
             {"role": m["role"], "content": m["content"]}
@@ -183,7 +192,7 @@ def chat_completion(config: dict, messages: list[dict[str, str]], timeout: int =
         if not isinstance(result.get("content"), list):
             raise RuntimeError("Provider returned invalid content.")
         text = "\n".join(
-            str(part.get("text", ""))
+            _anthropic_text(part)
             for part in result.get("content", [])
             if isinstance(part, dict) and part.get("type") == "text"
         ).strip()
@@ -192,8 +201,6 @@ def chat_completion(config: dict, messages: list[dict[str, str]], timeout: int =
         return text
     if name not in ("openai", "xai", "custom", "local"):
         raise RuntimeError(f"Provider '{name}' is not supported.")
-    if name in ("openai", "xai", "custom") and not key:
-        raise RuntimeError("Provider API key is missing.")
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     result = _post_json(
         base + "/chat/completions",
@@ -219,19 +226,15 @@ def chat_completion_turn(
     """Return assistant text and normalized tool calls for supported providers."""
     if timeout <= 0:
         raise ValueError("Provider timeout must be positive.")
-    settings = config.get("provider", {})
-    name = str(settings.get("name", "none")).lower()
-    model = str(settings.get("model", "")).strip()
-    key = str(settings.get("api_key", ""))
-    if not model or name == "none":
+    settings = configured_provider(config)
+    name, model, key = settings.name, settings.model, settings.api_key
+    if name == "none":
         raise RuntimeError("No AI provider is configured. Run: notx model")
+    base = (settings.base_url or DEFAULT_BASE_URLS.get(name, "")).rstrip("/")
     if not isinstance(tools, list) or not tools:
         raise ValueError("At least one tool schema is required.")
-    base = _base_url(settings, name)
 
     if name == "anthropic":
-        if not key:
-            raise RuntimeError("Anthropic API key is missing.")
         system = "\n\n".join(str(m.get("content", "")) for m in messages if m.get("role") == "system")
         turns = []
         for item in messages:
@@ -291,7 +294,7 @@ def chat_completion_turn(
             if not isinstance(block, dict):
                 continue
             if block.get("type") == "text":
-                text_parts.append(str(block.get("text", "")))
+                text_parts.append(_anthropic_text(block))
             elif block.get("type") == "tool_use":
                 calls.append({
                     "id": str(block.get("id", "")),
@@ -302,8 +305,6 @@ def chat_completion_turn(
 
     if name not in ("openai", "xai", "custom", "local"):
         raise RuntimeError(f"Provider '{name}' does not support tool calling.")
-    if name in ("openai", "xai", "custom") and not key:
-        raise RuntimeError("Provider API key is missing.")
     headers = {"Authorization": f"Bearer {key}"} if key else {}
     try:
         result = _post_json(
@@ -349,10 +350,9 @@ def verify_provider(config: dict | None = None) -> dict[str, str]:
     if config is None:
         from .config import load_config
         config = load_config()
-    settings = config.get("provider", {}) if isinstance(config, dict) else {}
-    name = str(settings.get("name", "none")).lower()
-    model = str(settings.get("model", "")).strip()
-    if name == "none" or not model:
+    settings = configured_provider(config)
+    name, model = settings.name, settings.model
+    if name == "none":
         raise RuntimeError("No AI provider is configured. Configure one with: notx model --provider PROVIDER --name MODEL")
     from .safety import supervised
     reply = supervised(chat_completion)(

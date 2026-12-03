@@ -211,13 +211,16 @@ def test_doctor_treats_missing_provider_as_optional(tmp_path, monkeypatch):
     assert "optional" in checks["AI provider"][1]
 
 
-def test_gateway_forwards_previous_chat_history(monkeypatch):
+def test_gateway_forwards_previous_chat_history(monkeypatch, tmp_path):
     import http.client
     import json
     import threading
     from http.server import ThreadingHTTPServer
     from notx import gateway
 
+    from notx import conversations
+    original = conversations._database
+    monkeypatch.setattr(conversations, "_database", lambda *args: original(tmp_path / "history.sqlite3"))
     captured = {}
     monkeypatch.setattr(gateway, "load_config", lambda: {"gateway": {"api_token": "test-token"}})
     monkeypatch.setattr(gateway, "require_running", lambda: None)
@@ -247,6 +250,8 @@ def test_gateway_forwards_previous_chat_history(monkeypatch):
         connection.close()
         assert response.status == 200
         assert payload["choices"][0]["message"]["content"] == "reply"
+        run_id = response.getheader("X-NotX-Run-ID")
+        assert conversations.get_conversation(run_id)["messages"][-1]["content"] == "completed"
         assert captured["text"] == "follow up"
         assert captured["history"] == [
             {"role": "user", "content": "first"},
@@ -463,7 +468,7 @@ def test_provider_url_rejects_bare_query_or_fragment_delimiter():
 
 def test_setup_invalid_provider_does_not_change_existing_settings(tmp_path, monkeypatch):
     from notx import cli
-    from notx.config import save_config, load_config
+    from notx.config import load_config
     monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
     monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
     monkeypatch.setattr(cli, "CONFIG_FILE", tmp_path / "config.json")
@@ -483,7 +488,7 @@ def test_setup_invalid_provider_does_not_change_existing_settings(tmp_path, monk
 
 def test_setup_without_provider_preserves_existing_provider(tmp_path, monkeypatch):
     from notx import cli
-    from notx.config import save_config, load_config
+    from notx.config import load_config
     monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
     monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
     monkeypatch.setattr(cli, "CONFIG_FILE", tmp_path / "config.json")
@@ -562,7 +567,6 @@ def test_terminal_runner_enforces_timeout(monkeypatch):
 
 
 def test_terminal_rejects_non_finite_or_invalid_timeouts(monkeypatch):
-    import math
     import sys
     from notx import terminal
 
@@ -718,7 +722,7 @@ def test_provider_verification_uses_saved_configuration(monkeypatch):
         return "NotX provider connection verified."
 
     monkeypatch.setattr(providers, "chat_completion", fake_completion)
-    config = {"provider": {"name": "openai", "model": "test-model"}}
+    config = {"provider": {"name": "openai", "model": "test-model", "api_key": "fixture"}}
     result = providers.verify_provider(config)
     assert result["status"] == "verified"
     assert result["provider"] == "openai"
@@ -730,7 +734,6 @@ def test_provider_verification_uses_saved_configuration(monkeypatch):
 
 @pytest.mark.skipif(__import__("os").name != "nt", reason="Windows process-tree termination only")
 def test_windows_managed_stop_terminates_descendant_process(tmp_path, monkeypatch):
-    import os
     import subprocess
     import sys
     from notx import safety
@@ -1010,7 +1013,6 @@ def test_gateway_rejects_request_when_emergency_stop_is_active(monkeypatch, tmp_
     assert responses == [(503, {"error": "NotX is stopped"})]
 
 
-
 def test_environment_reports_compatibility_storage_and_optional_components():
     from notx.environment import detect_environment, MIN_FREE_BYTES
 
@@ -1095,3 +1097,46 @@ def test_env_verify_exit_code_reflects_dependency_probe(monkeypatch, capsys, pro
     assert cli.main(["env", "--verify"]) == expected_exit
     output = json.loads(capsys.readouterr().out)
     assert output["verification"]["git"]["verified"] is probe_ok
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="Windows job containment")
+@pytest.mark.parametrize("interrupt", ["timeout", "stop"])
+def test_windows_interrupt_cleans_descendant_after_parent_exit(tmp_path, monkeypatch, interrupt):
+    import ctypes
+    import sys
+    from ctypes import wintypes
+    from notx import safety
+
+    pid_file = tmp_path / "child.pid"
+    child = "import os,pathlib,sys,time;pathlib.Path(sys.argv[1]).write_text(str(os.getpid()));time.sleep(120)"
+    parent = "import subprocess,sys;subprocess.Popen([sys.executable,'-c',*sys.argv[1:]])"
+    from contextlib import contextmanager
+    leaders = []
+    start = safety.managed_child
+
+    @contextmanager
+    def capture_leader(*args, **options):
+        with start(*args, **options) as process:
+            leaders.append(process)
+            yield process
+
+    monkeypatch.setattr(safety, "managed_child", capture_leader)
+    if interrupt == "stop":
+        monkeypatch.setattr(safety, "is_stopped", lambda: bool(
+            leaders and pid_file.exists() and leaders[0].poll() is not None))
+    result = safety.run_managed_process([sys.executable, "-c", parent, child, str(pid_file)],
+                                        timeout=3 if interrupt == "timeout" else 15, capture_output=True)
+    assert result["exit_code"] == (124 if interrupt == "timeout" else 130)
+    assert result["timed_out" if interrupt == "timeout" else "stopped"]
+    assert leaders[0].returncode == 0  # The original leader exited normally.
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    handle = kernel.OpenProcess(0x00100000, False, int(pid_file.read_text()))
+    if handle:
+        try:
+            assert kernel.WaitForSingleObject(wintypes.HANDLE(handle), 3000) == 0
+        finally:
+            kernel.CloseHandle(wintypes.HANDLE(handle))
+    else:
+        assert ctypes.get_last_error() == 87  # No such process.

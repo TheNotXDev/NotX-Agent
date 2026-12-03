@@ -4,13 +4,16 @@ from __future__ import annotations
 import json
 import secrets
 import socket
+import sqlite3
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .access import ToolDenied
 from .agent import run_objective
 from .config import load_config, update_config
-from .safety import EmergencyStop, require_running
+from .safety import EmergencyStop, ObjectiveDeadline, require_running, supervised
+from . import conversations
+from .execution_journal import record_execution
 
 
 MAX_BODY_BYTES = 1_000_000
@@ -37,6 +40,31 @@ def _read_request_body(stream, connection, size: int, timeout: int) -> bytes:
         remaining -= len(chunk)
     connection.settimeout(CLIENT_IO_TIMEOUT_SECONDS)
     return b"".join(chunks)
+
+
+@supervised
+def _journaled_objective(text, history, accepted):
+    require_running()
+    cid, mid = conversations.start_gateway_objective()
+    accepted(cid)
+    status = "failed"
+    try:
+        with record_execution(cid, mid) as journal:
+            require_running()
+            answer = run_objective(text, history)
+            journal.verify()
+            require_running()
+            status = "completed"
+    except (EmergencyStop, ObjectiveDeadline, KeyboardInterrupt):
+        status = "interrupted"
+        raise
+    except ToolDenied:
+        status = "blocked"
+        raise
+    finally:
+        conversations.append_message(cid, "system", status)
+    require_running()
+    return answer
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -76,6 +104,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if run_id := getattr(self, "_run_id", None):
+            self.send_header("X-NotX-Run-ID", run_id)
         self.end_headers()
         self.wfile.write(body)
 
@@ -152,7 +182,8 @@ class Handler(BaseHTTPRequestHandler):
             # but route execution through the same permission-enforced objective runtime
             # used by the terminal agent.
             require_running()
-            answer = run_objective(normalized[last_user]["content"], history)
+            answer = _journaled_objective(normalized[last_user]["content"], history,
+                                          lambda cid: setattr(self, "_run_id", cid))
             require_running()
             self.send_json(200, {
                 "id": "notx-chat",
@@ -175,8 +206,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         except TimeoutError:
             self.send_json(408, {"error": "request_read_timeout"})
-        except OSError:
+        except (OSError, sqlite3.Error):
             self.send_json(503, {"error": "local_storage_unavailable"})
+        finally:
+            self._run_id = None
 
 
 class BoundedThreadingHTTPServer(ThreadingHTTPServer):
@@ -220,14 +253,13 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
             raise RuntimeError("Gateway configuration must be a JSON object.")
         gateway["api_token"] = gateway.get("api_token") or secrets.token_urlsafe(32)
 
-    updated = update_config(ensure_token)
-    token = updated["gateway"]["api_token"]
+    update_config(ensure_token)
     server_class = IPv6ThreadingHTTPServer if host == "::1" else BoundedThreadingHTTPServer
     bind_host = "::1" if host == "::1" else ("127.0.0.1" if host == "localhost" else host)
     server = server_class((bind_host, port), Handler)
     server.daemon_threads = True
     server.block_on_close = False
-    print(f"NotX API: http://{host}:{port}\nBearer token (keep private): {token}\nCtrl+C to stop.")
+    print(f"NotX API: http://{host}:{port}\nCtrl+C to stop.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -1,9 +1,4 @@
-"""Schema registry for objective-runtime built-in tools.
-
-The registry owns provider-facing schemas and descriptive metadata. Tool execution
-remains explicitly dispatched by tool_runtime.execute_tool; this is not a
-handler-driven registry.
-"""
+"""Schema and handler registry for built-in objective tools."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -12,7 +7,7 @@ from typing import Any, Callable
 
 @dataclass(frozen=True)
 class Tool:
-    """Provider schema plus descriptive confirmation metadata; not a handler."""
+    """Registered tool schema, confirmation metadata and execution callback."""
     name: str
     description: str
     requires_confirmation: bool
@@ -34,7 +29,7 @@ def register(tool: Tool) -> None:
     _REGISTRY[tool.name] = tool
 
 
-def register_schema(schema: dict[str, Any], *, requires_confirmation: bool = False) -> None:
+def register_schema(schema: dict[str, Any], *, requires_confirmation: bool = False, handler: Callable | None = None) -> None:
     """Register the provider-facing schema as the single runtime definition."""
     if not isinstance(schema, dict):
         raise ValueError("Tool schema must be an object.")
@@ -49,7 +44,7 @@ def register_schema(schema: dict[str, Any], *, requires_confirmation: bool = Fal
         raise ValueError("Tool description must be text.")
     existing = _REGISTRY.get(name)
     if existing is not None:
-        if existing.schema == schema:
+        if existing.schema == schema and existing.handler is handler and existing.requires_confirmation == requires_confirmation:
             return
         raise ValueError(f"Tool already registered with a different schema: {name}")
     _REGISTRY[name] = Tool(
@@ -57,6 +52,7 @@ def register_schema(schema: dict[str, Any], *, requires_confirmation: bool = Fal
         description=description,
         requires_confirmation=requires_confirmation,
         schema=schema,
+        handler=handler,
     )
 
 

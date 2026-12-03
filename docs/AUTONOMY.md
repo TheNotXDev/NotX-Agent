@@ -1,3 +1,7 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:02e6283011e5a03a2925e3029787c20e61922152f3c7885fc4568fc072162275 -->
+
 # NotX Autonomy Foundation
 
 This document distinguishes implemented foundations from planned autonomous features.
@@ -17,7 +21,13 @@ High- and critical-risk actions always require an explicit `Approve` response. T
 
 ## Skills foundation
 
-A skill is a directory containing a `SKILL.md` instruction document. The manager can discover valid local skills, inspect a manifest, install from a local directory or a supplied public GitHub repository URL, and remove an installed skill after approval. Remote installs clone without submodules and copy only `SKILL.md`; repository code is not executed. Search/discovery, commit pinning/signature verification, automatic updates, and executable skill plugins are not implemented.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:26d0e903276aed9e0bfc4f3d1abecf9afa7b25d5b686f2c1882796b2290fb66f -->
+
+A skill is a directory containing a `SKILL.md` instruction document. The manager can discover valid local skills, inspect a manifest, install from a local directory or a supplied public GitHub repository URL, and remove an installed skill after approval. Remote installs clone without submodules and copy only `SKILL.md`; repository code is not executed. CLI installs support an explicit commit pin. See [local operations](V1_LOCAL_OPERATIONS.md) for metadata and constraints. Remote catalogs, signatures, updates and executable plugins are deferred.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Objective tool loop
 
@@ -27,12 +37,18 @@ The terminal agent now supports a bounded tool loop for listing workspace direct
 
 ## Messaging and mobile foundations
 
-The optional Telegram and Discord adapters provide allowlisted chat only and use the shared response core. ADB support can list authorized devices, read basic device properties, and perform approved taps, restricted text entry, and allowlisted key events. These adapters do not provide remote terminal execution or remote approval prompts.
+Discord and Telegram adapters are deferred and have no V1 CLI routes. ADB support can list authorized devices, read basic device properties, and perform approved taps, restricted text entry, and allowlisted key events. These adapters do not provide remote terminal execution or remote approval prompts.
 
 ## Not yet implemented
 
 - Broader autonomous model tool set and additional provider-specific tool-call compatibility.
-- Remote GitHub skill search/discovery, commit pinning, and provenance/integrity verification.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:75f19af0478c49951c5e23d53b064d79aba0560dc2aa30e51fa6fe9ff1809167 -->
+
+- Remote skill catalog search and publisher signature verification.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Broader environment-aware dependency installation, setup orchestration, and automatic repair.
 - Remote asynchronous approval notifications and approvals across Discord/Telegram interfaces (current reminders are synchronous terminal prompts).
 - Browser automation, ADB app workflows/screenshots/accessibility inspection, Telegram/Discord workflow automation, and broader external integrations.
@@ -43,4 +59,13 @@ Do not describe these roadmap items as working features until implementation and
 
 ## Environment and dependency installer
 
-`environment.py` detects the operating system, supported package manager, and common tools. The installer accepts only a fixed allowlist (`git`, `python`, `adb`, `curl`, `ffmpeg`), uses package-manager argument arrays, requires the configured approval policy, refuses automatic sudo/elevation, and verifies the tool is visible on PATH after installation. Unsupported OS/package mappings fail closed.
+`environment.py` detects the operating system, supported package manager, and common tools. The installer accepts only a fixed allowlist (`git`, `python`, `adb`, `curl`, `ffmpeg`), uses package-manager argument arrays, requires the configured approval policy, refuses automatic sudo/elevation, and <!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:875878cd58c31b13ea1ab29d65d50c3352ad9389d68e0932357064ce39a39895 -->
+
+probes the detected executable for a usable version after installation
+
+<!-- /coderabbit-ai-generated:v1 -->. Unsupported OS/package mappings fail closed.
+
+
+<!-- /coderabbit-ai-generated:v1 -->

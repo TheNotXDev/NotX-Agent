@@ -1,103 +1,111 @@
-# Termux setup and testing
+# Termux setup and operator acceptance
 
-Install prerequisites:
+Termux is **not yet platform-verified** for NotX V1. Hosted Linux CI does not establish Android/ARM64 compatibility. Use a real Android device and record failures as evidence.
+
+## 1. Prepare Termux
+
+Install Termux from one trusted source (F-Droid or official Termux GitHub releases). Keep add-ons from the same source.
 
 ```sh
 pkg update && pkg upgrade -y
-pkg install -y python git gh
+pkg install -y git python
+termux-info
+uname -m
+python -VV
 ```
 
-Clone the repository (the private repository requires GitHub authentication):
+NotX requires Python 3.11 or newer. Do not run it as root.
+
+## 2. Clone the public repository
+
+GitHub CLI and GitHub sign-in are not required for this public HTTPS repository.
 
 ```sh
 cd ~
-gh auth login
-gh repo clone TheNotXDev/NotX-Agent
+git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
+git fetch origin refs/pull/12/head:refs/remotes/origin/pr/12
+git switch --detach 280b990cdb2fa77664183eb1eff9d100c615f869
+git rev-parse HEAD
 ```
 
-<!-- coderabbit-ai-generated:v1 -->
+The SHA above identifies the audited V1 candidate snapshot. If testing a later candidate, use and record its exact published SHA.
 
-<!-- coderabbit-ai-generated-section:v1:74dc5693550ecc60b69258dcfadec9e98e881ec85bea991645c25784b8d3e643 -->
-
-Install:
+## 3. Install in an isolated environment
 
 ```sh
 python -m venv .venv
-source .venv/bin/activate
+. .venv/bin/activate
+python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
-# Optional Discord interface:
-# python -m pip install -e ".[discord]"
+mkdir -p "$HOME/.notx-termux-test"
+chmod 700 "$HOME/.notx-termux-test"
+export NOTX_HOME="$HOME/.notx-termux-test"
 ```
 
-<!-- /coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:5acef6e62a0da9b485d16f3b71a009043cbb1ea58ebe1451d1ea98ddda3666b5 -->
-
-For a recorded PR acceptance run, use the [device checklist](ACCEPTANCE.md). The commands below are a quick smoke test.
-
-<!-- /coderabbit-ai-generated:v1 -->
+## 4. Verify installation
 
 ```sh
 python -m compileall -q src
-pytest -q
+python -m pytest -q -rs
 notx --help
 notx status
 notx doctor
+notx env --verify
 notx setup
-notx acc
+```
+
+Record each command's exit status. A successful Linux run is not a Termux pass.
+
+## 5. Configure a model
+
+For a local OpenAI-compatible endpoint:
+
+```sh
+notx model --provider local --name MODEL_NAME --base-url http://127.0.0.1:8080/v1
+notx model --verify
+```
+
+For a hosted provider, use the exact supported provider and model identifier. The API key is requested through hidden input. Hosted calls may incur charges; use only an account and spending limit approved by its owner. NotX does not download model weights or install an inference server.
+
+## 6. Core behavior checks
+
+Use a disposable workspace and non-secret marker files.
+
+- Start with `notx acc standard` and `notx run --project alpha`.
+- Ask NotX to read a known marker; verify the exact result and recorded tool outcome.
+- Exit with `/exit`; reopen using `notx run --project alpha --conversation CONVERSATION_ID`.
+- Confirm the conversation cannot be reopened under another project.
+- Test supported instruction skills with `notx skills install PATH`, `notx skills list`, and `notx skills inspect NAME`.
+- Test attachment import, listing, export, conversation deletion, backup, and restore into a fresh empty state directory using the `notx-conversations` CLI.
+- Deny a file-write approval and confirm no file appears; approve a second disposable write and verify its bytes.
+
+## 7. Emergency STOP
+
+Use two Termux sessions with the same absolute `NOTX_HOME` and virtual environment. In session A, run an explicitly approved long-running terminal command:
+
+```sh
 notx acc custom
 notx acc --allow-tool terminal
-notx terminal -- pwd
-notx memory add "NotX is running in Termux"
-notx memory list
-notx memory search Termux
-notx memory delete 1
+notx terminal -- python -c "import os,time; print(os.getpid(), flush=True); time.sleep(120)"
 ```
 
-Configure your own provider API key:
-
-```sh
-notx model --provider openai --name YOUR_MODEL_NAME
-```
-
-Supported provider names: `openai`, `anthropic`, `xai`, `custom`, `local`. Custom requires `--base-url`; local uses an OpenAI-compatible local endpoint. Hosted provider usage may be billed separately.
-
-Run the foreground terminal agent or local API:
-
-```sh
-notx run
-notx gateway
-```
-
-The gateway listens on localhost only and prints a bearer token at startup. Keep it private. Stop it with Ctrl+C.
-
-Emergency stop:
+In session B:
 
 ```sh
 notx stop
-notx status
+```
+
+Record the first command's exit status and verify its PID is no longer running. Resume only after two separate confirmations:
+
+```sh
 notx resume
 ```
 
-Resuming requires two separate confirmations. Do not run NotX as root. Full System does not bypass Android/Linux permission boundaries.
+Also test STOP during a long model request. Do not claim that remote provider billing is cancelled; that is provider-specific.
 
+## 8. Evidence to report
 
-## Optional Discord interface
+Record exact commit SHA, device model, Android version, `termux-info`, `uname -m`, `python -VV`, commands, exit codes, redacted output, and whether a real device or test double was used. Report crashes, unsupported dependencies, storage/locking issues, child processes surviving STOP, and unexpected network requests.
 
-Install the optional dependency:
-
-```sh
-python -m pip install -e ".[discord]"
-```
-
-In the Discord Developer Portal, enable the **Message Content Intent** for the bot. Then configure a bot token and at least one trusted Discord user ID:
-
-```sh
-notx discord --configure
-notx discord
-```
-
-In an allowed channel, send `!notx your message`. Leave the channel allowlist blank only if the trusted user IDs should be allowed in every channel the bot can read. Discord chat cannot run terminal commands in this build. Keep the bot token private.
+Never attach API keys, `config.json`, gateway tokens, private prompts, or personal data. This test establishes compatibility only for the tested device/software combination.

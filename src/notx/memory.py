@@ -16,6 +16,7 @@ def _read() -> list[dict[str, str]]:
     if not isinstance(data, list) or len(data) > MAX_NOTES or any(
         not isinstance(item, dict)
         or not isinstance(item.get("text"), str)
+        or not item["text"].strip() or len(item["text"]) > MAX_NOTE_CHARS
         or not isinstance(item.get("created_at"), str)
         for item in data
     ):
@@ -32,7 +33,7 @@ def add_note(text: str) -> dict[str, str]:
     if len(cleaned) > MAX_NOTE_CHARS:
         raise ValueError(f"A memory note cannot exceed {MAX_NOTE_CHARS:,} characters.")
     note = {"text": cleaned, "created_at": datetime.now(timezone.utc).isoformat()}
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    CONFIG_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     with file_lock(MEMORY_FILE):
         notes = _read()
         if len(notes) >= MAX_NOTES:
@@ -65,13 +66,15 @@ def search_notes(query: str) -> list[dict[str, str]]:
     return [note for note in notes if term in note["text"].casefold()]
 
 
-def delete_note(index: int) -> dict[str, str]:
+def delete_note(index: int, *, expected: dict | None = None) -> dict[str, str]:
     if not isinstance(index, int) or isinstance(index, bool) or index < 1:
         raise ValueError("Memory note numbers start at 1.")
     with file_lock(MEMORY_FILE):
         notes = _read()
         if index > len(notes):
             raise ValueError("Memory note not found.")
+        if expected is not None and notes[index - 1] != expected:
+            raise ValueError("Memory changed; list the notes and confirm again.")
         removed = notes.pop(index - 1)
         write_json(MEMORY_FILE, notes)
     return removed
