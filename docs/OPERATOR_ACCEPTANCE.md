@@ -13,7 +13,8 @@ The repository is public; GitHub CLI and sign-in are not required.
 ```sh
 git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
-git switch --detach 993aecb6ce5c210a1317aec7e337f1452317955a
+git fetch origin pull/14/head:refs/remotes/origin/pr/14
+git switch --detach refs/remotes/origin/pr/14
 git rev-parse HEAD
 ```
 
@@ -84,9 +85,9 @@ Use a disposable workspace and non-secret marker files.
 3. Exit with `/exit`; reopen with `notx run --project alpha --conversation ID`.
 4. Confirm the conversation cannot be reopened under a different project.
 5. Install and inspect a local instruction-only skill. Verify its manifest and permission behavior; test removal.
-6. Deny a requested file-write approval and verify no file is created. Repeat with a disposable file and approve; verify its bytes.
-7. Test conversation attachment import/list/export, deletion cascade, backup and restore into a fresh empty state directory using `notx-conversations`.
-8. Test a nonzero terminal command and verify it is reported as failure, not success.
+6. Select Custom access and grant `write_text_file` before testing file-write approval. Deny one requested write and verify no file is created; approve a second disposable write and verify its bytes.
+7. Grant the terminal tool in Custom access before testing terminal approval. Test a nonzero terminal command and verify it is reported as failure, not success.
+8. Test conversation attachment import/list/export, deletion cascade, backup and restore into a fresh empty state directory using `notx-conversations`.
 
 ## Emergency STOP
 
@@ -112,9 +113,9 @@ notx resume
 
 Repeat during a long model request. A provider may continue billing for a request already received; do not claim remote cancellation.
 
-## Deferred features: negative acceptance
+## Product-scope exclusions: negative acceptance
 
-Confirm the V1 install, CLI help, setup wizard and wheel do **not** offer Discord/Telegram bot setup, voice/STT/TTS, executable plugin installation/lifecycle, scheduler/recurrence, browser automation, remote approvals or Web/PWA. These are deferred and must not be presented as working V1 features. Legacy source files may remain inert, but they must not become runtime or installation dependencies.
+Confirm the V1 install, CLI help, setup wizard and wheel do **not** offer Discord/Telegram bots or automation, voice/STT/TTS, executable third-party plugin lifecycle, scheduler/recurrence, browser automation, remote approvals, desktop/computer control, Web/PWA dashboards, or advanced phone/app automation. These are excluded from the NotX product plan and have no implied V2/V3/V4 commitment. Legacy source files may remain inert only for compatibility tests; they must not become runtime or installation dependencies.
 
 ## Platform result
 
