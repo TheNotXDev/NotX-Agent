@@ -92,7 +92,7 @@ The current build provides:
 
 # Installation
 
-The public default branch does not yet contain the complete V1 candidate. These instructions fetch the current integration candidate; it is not a released or Owner-accepted build. Record the exact SHA printed by `git rev-parse HEAD` and use that same revision for all acceptance evidence.
+The repository is public. These instructions use the public HTTPS clone URL and the `integration/v1-final-candidate` branch, which currently contains the V1 candidate. This is a pre-release candidate, not a released or Owner-accepted build. The same clone command is used on Windows, Android/Termux, and Linux. For formal acceptance testing, record the exact SHA printed by `git rev-parse HEAD` and use that same revision across platforms.
 
 Choose the instructions for your operating system. Follow the commands in order. Commands below assume a fresh installation unless stated otherwise.
 
@@ -123,12 +123,9 @@ Python must report version 3.11 or newer. Use `py -0p` to list installed version
 
 ```powershell
 cd $HOME
-git clone https://github.com/TheNotXDev/NotX-Agent.git
+git clone --branch integration/v1-final-candidate --single-branch https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
-git fetch origin refs/heads/integration/v1-final-candidate:refs/remotes/origin/integration/v1-final-candidate
-git switch --detach refs/remotes/origin/integration/v1-final-candidate
 git rev-parse HEAD
-# Record this exact SHA as CANDIDATE_SHA and use it on every platform.
 ```
 
 **Re-testing the same candidate on another machine or later:** use the recorded SHA, never the moving branch tip:
@@ -230,12 +227,9 @@ Python must be version 3.11 or newer.
 
 ```sh
 cd ~
-git clone https://github.com/TheNotXDev/NotX-Agent.git
+git clone --branch integration/v1-final-candidate --single-branch https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
-git fetch origin refs/heads/integration/v1-final-candidate:refs/remotes/origin/integration/v1-final-candidate
-git switch --detach refs/remotes/origin/integration/v1-final-candidate
 git rev-parse HEAD
-# Record this exact SHA as CANDIDATE_SHA and use it on every platform.
 ```
 
 **Re-testing the same candidate on another machine or later:** use the recorded SHA, never the moving branch tip:
@@ -330,12 +324,9 @@ Python must be version 3.11 or newer. If your distribution provides an older Pyt
 
 ```sh
 cd ~
-git clone https://github.com/TheNotXDev/NotX-Agent.git
+git clone --branch integration/v1-final-candidate --single-branch https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
-git fetch origin refs/heads/integration/v1-final-candidate:refs/remotes/origin/integration/v1-final-candidate
-git switch --detach refs/remotes/origin/integration/v1-final-candidate
 git rev-parse HEAD
-# Record this exact SHA as CANDIDATE_SHA and use it on every platform.
 ```
 
 **Re-testing the same candidate on another machine or later:** use the recorded SHA, never the moving branch tip:
