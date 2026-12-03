@@ -369,15 +369,23 @@ def cleanup_candidates(*, db_path: Path = DB_PATH) -> list[dict]:
 
 def storage_status(*, db_path: Path = DB_PATH) -> dict:
     if not db_path.exists():
-        return {"path": str(db_path), "exists": False, "size_bytes": 0, "integrity": "not_created"}
+        return {"path": str(db_path), "exists": False, "size_bytes": 0, "free_bytes": None,
+                "integrity": "not_created"}
+    import shutil
+    try:
+        free_bytes = shutil.disk_usage(db_path.parent).free
+    except OSError:
+        free_bytes = None
     with _database(db_path) as db:
         integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
         counts = {
             "conversations": db.execute("SELECT COUNT(*) FROM conversations").fetchone()[0],
             "messages": db.execute("SELECT COUNT(*) FROM messages").fetchone()[0],
+            "attachments": db.execute("SELECT COUNT(*) FROM attachments").fetchone()[0],
+            "tool_steps": db.execute("SELECT COUNT(*) FROM tool_steps").fetchone()[0],
         }
     return {"path": str(db_path), "exists": True, "size_bytes": db_path.stat().st_size,
-            "integrity": integrity, **counts}
+            "free_bytes": free_bytes, "integrity": integrity, **counts}
 
 
 def backup_conversations(destination: Path, *, db_path: Path = DB_PATH) -> Path:
