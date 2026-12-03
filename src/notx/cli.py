@@ -83,6 +83,8 @@ def _parser():
     run.add_argument("--project", default="", help="Associate a new conversation with a project ID")
     mobile=sub.add_parser("mobile",help="Inspect and control an authorized Android device through ADB"); mobile.add_argument("action",choices=("devices","info","tap","text","key")); mobile.add_argument("args",nargs="*")
     gateway=sub.add_parser("gateway",help="Start the local authenticated API"); gateway.add_argument("--host",default="127.0.0.1"); gateway.add_argument("--port",type=int,default=8765)
+    gateway.add_argument("--configure-token", action="store_true",
+                         help="Set or rotate the bearer token using hidden input, then exit")
     sub.add_parser("stop",help="Emergency-stop NotX requests")
     sub.add_parser("resume",help="Resume NotX after two confirmations")
     sub.add_parser("update",help="Show source update instructions")
@@ -512,6 +514,17 @@ def main(argv=None):
                 if len(args.args) != 2: print("Usage: notx mobile key SERIAL KEY", file=sys.stderr); return 2
                 print(mobile_tools.press_key(args.args[0], args.args[1])); return 0
         if args.command=="gateway":
+            if args.configure_token:
+                try:
+                    token = _hidden_secret("New gateway token (hidden; at least 32 characters): ")
+                except KeyboardInterrupt:
+                    print("Token unchanged.", file=sys.stderr)
+                    return 130
+                if len(token) < 32:
+                    raise ValueError("Use at least 32 printable non-space ASCII characters.")
+                update_config(lambda cfg: cfg["gateway"].update(api_token=token))
+                print("Gateway token saved.")
+                return 0
             from .gateway import serve
             serve(args.host,args.port); return 0
         if args.command=="stop": emergency_stop(); print("NotX emergency stop enabled. New chat/API requests are blocked."); return 0
