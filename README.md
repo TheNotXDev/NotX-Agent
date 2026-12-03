@@ -98,7 +98,7 @@ Choose the instructions for your operating system. Follow the commands in order.
 
 ## 1. Windows
 
-These instructions use **PowerShell**.
+These instructions use **PowerShell**. The same steps work on a Windows PC or Windows Server VPS with winget.
 
 ### Step 1 — Install Python and Git
 
@@ -110,14 +110,21 @@ Install Python 3.11 or newer and Git for Windows. Without winget, use the Window
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-If Windows Package Manager (`winget`) is available, open PowerShell and run:
+Open PowerShell and install both prerequisites with winget:
 
 ```powershell
-winget install --id Python.Python.3.11 -e
-winget install --id Git.Git -e
+winget install --id Python.Python.3.11 -e --accept-package-agreements --accept-source-agreements
+winget install --id Git.Git -e --accept-package-agreements --accept-source-agreements
 ```
 
-Python must report version 3.11 or newer. Use `py -0p` to list installed versions and select an installed supported version (for example, `py -3.11` or `py -3.12`). If the launcher is unavailable, verify `python --version` and use `python -m venv .venv` instead of the `py` command below.
+Close and reopen PowerShell so PATH changes are loaded. Confirm the tools:
+
+```powershell
+py -3.11 --version
+git --version
+```
+
+Python 3.11 or newer is required. If `py -3.11` is unavailable, run `py -0p` and select an installed Python 3.11+ version in the virtual-environment command below.
 
 ### Step 2 — Clone the public repository
 
@@ -143,7 +150,7 @@ If you already have the repository cloned, use a clean checkout so existing work
 ### Step 3 — Create and activate a virtual environment
 
 ```powershell
-py -3.11 -m venv .venv  # replace 3.11 with your selected installed supported version
+py -3.11 -m venv .venv  # replace 3.11 with your selected installed Python 3.11+ version
 .\.venv\Scripts\Activate.ps1
 ```
 
@@ -159,6 +166,8 @@ This change applies only to the current PowerShell process. It does not permanen
 ### Step 4 — Install NotX
 
 ```powershell
+python -m pip install --upgrade pip setuptools wheel
+python -m pip install --upgrade pip setuptools wheel
 python -m pip install -e ".[dev]"
 ```
 
@@ -211,7 +220,7 @@ pkg update && pkg upgrade -y
 ### Step 3 — Install prerequisites
 
 ```sh
-pkg install -y python git
+pkg install -y python git clang make pkg-config
 ```
 
 Check the installed versions:
@@ -302,7 +311,7 @@ To exit the interactive chat, type `/exit`.
 
 ## 3. Linux
 
-The following commands use **Ubuntu or Debian**. On another distribution, install the equivalent Python 3.11+, Python venv/pip, and Git packages with that distribution's package manager.
+The following commands use **Ubuntu 24.04+ or Debian 13+**, including a typical Ubuntu/Debian VPS. These releases provide Python 3.11 or newer from their standard repositories. On an older release or another distribution, first install Python 3.11+, its venv/pip support, and Git using that distribution's official package manager.
 
 ### Step 1 — Install system prerequisites
 
@@ -354,6 +363,7 @@ source .venv/bin/activate
 
 ```sh
 python -m pip install --upgrade pip
+python -m pip install --upgrade pip setuptools wheel
 python -m pip install -e ".[dev]"
 ```
 
