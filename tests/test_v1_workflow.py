@@ -266,3 +266,14 @@ def test_cleanup_suggests_only_inactive_conversations_under_pressure(tmp_path, m
     monkeypatch.setattr(shutil, "disk_usage", lambda _: SimpleNamespace(free=1))
     assert [row["id"] for row in conversations.cleanup_candidates(db_path=db)] == [first]
     assert conversations.get_conversation(first, db_path=db)["id"] == first
+
+@pytest.mark.parametrize("count,reason", [(1, "could not verify"), (2, "one alternative")])
+def test_failed_read_correction_cannot_start_another_round(state, monkeypatch, count, reason):
+    config.update_config(lambda c: c.update(provider={"name": "local", "model": "fixture"}))
+    monkeypatch.chdir(state)
+    correction = _turn("read_text_file", {"path": "fallback.txt"})
+    correction["tool_calls"] *= count
+    turns = iter((_turn("read_text_file", {"path": "missing.txt"}), {"content": "Retry"}, correction))
+    monkeypatch.setattr(providers, "chat_completion_turn", lambda *args: next(turns))
+    with pytest.raises(RuntimeError, match=reason):
+        agent.run_objective("Read missing.txt then fallback.txt")
