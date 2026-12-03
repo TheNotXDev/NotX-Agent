@@ -92,7 +92,7 @@ The current build provides:
 
 # Installation
 
-The public default branch does not yet contain the entire V1 stack. These instructions select a published, tested V1 snapshot after cloning. For formal acceptance of a different PR, use the exact SHA assigned by the Owner.
+The public default branch does not yet contain the complete V1 candidate. These instructions fetch the current PR #14 review candidate; it is not a released or Owner-accepted build. Record the exact SHA printed by `git rev-parse HEAD` and use that same revision for all acceptance evidence.
 
 Choose the instructions for your operating system. Follow the commands in order. Commands below assume a fresh installation unless stated otherwise.
 
