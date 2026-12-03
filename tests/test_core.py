@@ -1095,7 +1095,8 @@ def test_env_verify_exit_code_reflects_dependency_probe(monkeypatch, capsys, pro
 
 
 @pytest.mark.skipif(__import__("os").name != "nt", reason="Windows job containment")
-def test_windows_timeout_cleans_descendant_after_parent_exit(tmp_path):
+@pytest.mark.parametrize("interrupt", ["timeout", "stop"])
+def test_windows_interrupt_cleans_descendant_after_parent_exit(tmp_path, monkeypatch, interrupt):
     import ctypes
     import sys
     from ctypes import wintypes
@@ -1104,9 +1105,25 @@ def test_windows_timeout_cleans_descendant_after_parent_exit(tmp_path):
     pid_file = tmp_path / "child.pid"
     child = "import os,pathlib,sys,time;pathlib.Path(sys.argv[1]).write_text(str(os.getpid()));time.sleep(120)"
     parent = "import subprocess,sys;subprocess.Popen([sys.executable,'-c',*sys.argv[1:]])"
+    from contextlib import contextmanager
+    leaders = []
+    start = safety.managed_child
+
+    @contextmanager
+    def capture_leader(*args, **options):
+        with start(*args, **options) as process:
+            leaders.append(process)
+            yield process
+
+    monkeypatch.setattr(safety, "managed_child", capture_leader)
+    if interrupt == "stop":
+        monkeypatch.setattr(safety, "is_stopped", lambda: bool(
+            leaders and pid_file.exists() and leaders[0].poll() is not None))
     result = safety.run_managed_process([sys.executable, "-c", parent, child, str(pid_file)],
-                                        timeout=3, capture_output=True)
-    assert result["timed_out"] and result["exit_code"] == 124
+                                        timeout=3 if interrupt == "timeout" else 15, capture_output=True)
+    assert result["exit_code"] == (124 if interrupt == "timeout" else 130)
+    assert result["timed_out" if interrupt == "timeout" else "stopped"]
+    assert leaders[0].returncode == 0  # The original leader exited normally.
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     kernel.OpenProcess.restype = wintypes.HANDLE

@@ -2,7 +2,15 @@
 
 # V1 local operations
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:9c859523eb06158d2eea2d2f32a95acde0b5be6ea8307bc3a059c1fc912d2cce -->
+
 These commands operate on the current workspace and local NotX state. Supply paths and digests for artifacts you have reviewed.
+
+Before importing a local model, run `notx model-file inspect PATH.gguf`. It reads the header and reports the file size, CPU architecture, logical CPUs, destination free space and available host RAM where known. The RAM comparison excludes runtime overhead and can exceed container or process limits. Verify actual inference separately with your local endpoint; this inspection never starts one.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 

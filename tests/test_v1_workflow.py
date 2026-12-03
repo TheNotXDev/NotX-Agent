@@ -75,6 +75,19 @@ def test_final_text_check_reserves_a_tool_call(state, monkeypatch):
     with pytest.raises(RuntimeError, match="tool-call limit"):
         agent.run_objective("check", expect_text=["receipt.txt", "0"*64])
 
+
+def test_failed_assistant_persistence_does_not_print_success(state, monkeypatch, capsys):
+    save = conversations.append_message
+    def append(cid, role, text):
+        if role == "assistant":
+            raise sqlite3.OperationalError("disk full")
+        return save(cid, role, text)
+    monkeypatch.setattr(conversations, "append_message", append)
+    monkeypatch.setattr(providers, "chat_completion_turn", lambda *a: {"content": "uncommitted answer"})
+    assert cli.main(["run", "--objective", "Say hello"]) != 0
+    assert "uncommitted answer" not in capsys.readouterr().out
+
+
 def test_tool_step_is_persisted_before_dispatch_and_cascade_deleted(state, monkeypatch):
     cid = conversations.create_conversation(project_id="sample")
     mid = conversations.append_message(cid, "user", "Inspect the directory")["id"]

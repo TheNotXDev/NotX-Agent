@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import hashlib
 import os
 from pathlib import Path
+import platform
 import re
 import secrets
 import shutil
@@ -93,6 +94,50 @@ def _candidate(path, options, filename):
         os.unlink(tmp, **options)
 
 
+def _available_memory():
+    """Host estimate only. May exceed a process or container's actual limit."""
+    try:
+        pages = os.sysconf("SC_AVPHYS_PAGES")
+        size = os.sysconf("SC_PAGE_SIZE")
+        return pages * size if pages >= 0 and size > 0 else None
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+@contextmanager
+def _model_source(source):
+    initial = source.lstat()
+    if not stat.S_ISREG(initial.st_mode) or getattr(initial, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise ValueError("Choose a regular local GGUF file.")
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(source, flags), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not os.path.samestat(initial, info) or not stat.S_ISREG(info.st_mode):
+            raise ValueError("Model file changed during access.")
+        header = stream.read(24)
+        version = int.from_bytes(header[4:8], "little")
+        if len(header) != 24 or header[:4] != b"GGUF" or version not in (2, 3):
+            raise ValueError("Expected a GGUF v2 or v3 header.")
+        stream.seek(0)
+        yield stream, info.st_size, version
+
+
+def inspect_model(source: Path) -> dict:
+    """Report observed resources without installing, loading or accepting a model."""
+    require_running()
+    with _model_source(source) as (_, size, version):
+        parent = config.CONFIG_DIR / "models"
+        while not parent.exists() and parent != parent.parent:
+            parent = parent.parent
+        free = shutil.disk_usage(parent).free
+        ram = _available_memory()
+        return {"version": version, "file_bytes": size, "architecture": platform.machine(),
+                "logical_cpus": os.cpu_count(), "available_ram_bytes": ram,
+                "ram_exceeds_file_size": None if ram is None else ram > size,
+                "free_storage_bytes": free, "space_for_copy": free >= size + 256 * 1024 * 1024,
+                "inference_verified": False}
+
+
 @supervised
 def import_model(source: Path, digest: str, license_reference: str):
     filename = _filename(digest)
@@ -105,30 +150,25 @@ def import_model(source: Path, digest: str, license_reference: str):
                             f"operator-supplied license: {license_reference}", "high", config=config.load_config()):
         raise PermissionError("Model import was not approved.")
     require_running()
-    with _directory() as (path, options), source.open("rb") as src:
-        info = os.fstat(src.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_size < 24:
-            raise ValueError("Invalid GGUF model file.")
-        if shutil.disk_usage(config.CONFIG_DIR).free < info.st_size + 256 * 1024 * 1024:
+    with _directory() as (path, options), _model_source(source) as (src, size, _):
+        if shutil.disk_usage(config.CONFIG_DIR).free < size + 256 * 1024 * 1024:
             raise OSError("Insufficient space for a local model copy and 256 MiB reserve.")
-        header = src.read(24)
-        if header[:4] != b"GGUF" or int.from_bytes(header[4:8], "little") not in (2, 3):
-            raise ValueError("Only GGUF versions 2 and 3 are supported.")
-        src.seek(0)
         with _candidate(path, options, filename) as out:
             checksum = hashlib.sha256()
             while data := src.read(1024 * 1024):
                 require_running()
-                if out.tell() + len(data) > info.st_size:
+                if out.tell() + len(data) > size:
                     raise ValueError("Model changed during import.")
                 checksum.update(data)
                 out.write(data)
+            if out.tell() != size:
+                raise ValueError("Model changed during import.")
             if checksum.hexdigest() != digest:
                 raise ValueError("Model SHA-256 mismatch.")
             out.flush()
             os.fsync(out.fileno())
             require_running()
-    return {"path": str(config.CONFIG_DIR / "models" / filename), "sha256": digest, "bytes": info.st_size}
+    return {"path": str(config.CONFIG_DIR / "models" / filename), "sha256": digest, "bytes": size}
 
 
 @supervised

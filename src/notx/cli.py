@@ -7,7 +7,7 @@ from .config import CONFIG_FILE,load_config,update_config
 from .memory import add_note,clear_notes,delete_note,list_notes,search_notes
 from .providers import BUILTIN_PROVIDERS,configured_provider,validate_provider
 from .setup_menu import CancelSetup, choose
-from .safety import EmergencyStop, emergency_stop,is_stopped,resume,require_running,stop_token
+from .safety import EmergencyStop, emergency_stop,is_stopped,resume,require_running,stop_token,supervised
 
 
 def _hidden_secret(prompt):
@@ -55,6 +55,7 @@ def _parser():
     model.add_argument("--base-url",default=""); model.add_argument("--verify",action="store_true",help="verify the configured provider and model with one small request")
     files = sub.add_parser("model-file", help="Manage verified local GGUF copies (no downloads)")
     operations = files.add_subparsers(dest="operation", required=True)
+    operations.add_parser("inspect", help="Read model header and estimate host resources").add_argument("file")
     add = operations.add_parser("import")
     add.add_argument("file")
     add.add_argument("--sha256", required=True)
@@ -164,10 +165,27 @@ def _setup(*, line=False):
     print("Start an objective with: notx run")
     return 0
 
-def _chat(conversation_id=None, project_id="", *, objective=None, expect_text=None):
-    require_running()
+@supervised
+def _chat_turn(store, conversation_id, text, history, expect_text):
     from .agent import run_objective
     from .execution_journal import record_execution
+
+    require_running()
+    message = store.append_message(conversation_id, "user", text)
+    with record_execution(conversation_id, message["id"]) as journal:
+        options = {"expect_text": expect_text} if expect_text is not None else {}
+        answer = run_objective(text, list(history), **options)
+    require_running()
+    store.append_message(conversation_id, "assistant", answer)
+    require_running()
+    print("\nNotX> " + _display_text(answer))
+    if journal.outcomes:
+        print("Observed tool results:\n" + journal.summary())
+    return answer
+
+
+def _chat(conversation_id=None, project_id="", *, objective=None, expect_text=None):
+    require_running()
     from . import conversations as store
 
     if expect_text is not None and objective is None:
@@ -209,14 +227,7 @@ def _chat(conversation_id=None, project_id="", *, objective=None, expect_text=No
         if not text:
             continue
         try:
-            message = store.append_message(conversation_id, "user", text)
-            with record_execution(conversation_id, message["id"]) as journal:
-                options = {"expect_text": expect_text} if expect_text is not None else {}
-                answer = run_objective(text, list(history), **options)
-            print("\nNotX> " + _display_text(answer))
-            store.append_message(conversation_id, "assistant", answer)
-            if journal.outcomes:
-                print("Observed tool results:\n" + journal.summary())
+            answer = _chat_turn(store, conversation_id, text, history, expect_text)
             history.extend([{"role": "user", "content": text}, {"role": "assistant", "content": answer}])
             if objective is not None:
                 return 0
@@ -323,9 +334,11 @@ def main(argv=None):
                 print("Provider profile updated.")
             return 0
         if args.command == "model-file":
-            from .model_files import import_model, remove_model
+            from .model_files import import_model, inspect_model, remove_model
             from pathlib import Path
-            if args.operation == "import":
+            if args.operation == "inspect":
+                print(json.dumps(inspect_model(Path(args.file)), indent=2))
+            elif args.operation == "import":
                 print(json.dumps(import_model(Path(args.file), args.sha256, args.license), indent=2))
             else:
                 remove_model(args.sha256)

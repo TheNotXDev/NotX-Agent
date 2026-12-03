@@ -22,7 +22,19 @@ For system installs and remote skill downloads, this deliberately tightens the o
 
 <!-- coderabbit-ai-generated-section:v1:698302d5c2366905e94ad8fef7c1f8eaa3ad66f38c50d30b9b085072ae9fcd95 -->
 
-## V1 candidate decisions
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1beb32a6e93ec3b43d66cd054d38020386e05d80556277a01c6ec3e8835cb4db -->
+
+## Current runtime decisions
+
+Use one 300-second monotonic budget for provider polling, approval polling, managed processes and result acceptance. OS calls, storage locks and process cleanup may delay return. A timeout does not latch STOP or authorize a retry. An optional operator-specified final text check consumes one tool call and uses the current read permission. A successful check covers only that file condition.
+
+Project installs check declared requirements offline. A failed check is recoverable by explicitly installing compatible local wheels and repeating verification; it never triggers command replay or a network resolver.
+
+## Prior candidate decisions and open items as of `280b990`
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 - Persist the complete ordered list of tool identities for each CLI round before executing it. Verify the reported outcomes against the database. Store no raw parameters or tool output in the execution journal. Do not replay side effects after a crash.
 - Keep access profiles as permission ceilings. Scope optional Trusted mode to reading/listing in one existing workspace. Suggest suppresses tool execution and Ask requests approval. Bind the built-in handler to its existing schema; no executable plugin discovery.
@@ -30,13 +42,7 @@ For system installs and remote skill downloads, this deliberately tightens the o
 - Install operator-supplied, hash-checked offline wheels only in the project venv with approval, then repeat the package probe. Import GGUF copies explicitly after a hash, license reference and disk-space check; do not launch a server or fetch weights. A license reference is operator input, not license verification.
 - Keep instruction-only skills backward-compatible. Offer an explicit full Git commit pin and compatibility metadata; unpinned installs remain possible. Disk-pressure cleanup only suggests old conversations; it never deletes them.
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:14712d8aed4e03f373589b2ad7219308ac662d86913c750a5a7974cde328a0ed -->
-
-Use one 300-second monotonic budget per CLI or gateway objective. Provider polling, approval polling, managed subprocesses and result acceptance check it. An expired turn cannot resume or return a late answer. Kernel I/O, storage locks and cleanup can delay the return to the caller; this is not a hard response-time guarantee. General dependency resolution, FTS and model hardware assessment remain unfinished. See the [operator commands](V1_LOCAL_OPERATIONS.md).
-
-<!-- /coderabbit-ai-generated:v1 -->
+See the [operator commands](V1_LOCAL_OPERATIONS.md). Whole-objective deadlines, general repair and dependency resolution, FTS, and model hardware assessment are unfinished. Web/PWA requires owner-approved requirements.
 
 <!-- /coderabbit-ai-generated:v1 -->
 

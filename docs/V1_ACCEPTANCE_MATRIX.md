@@ -36,7 +36,23 @@ These results distinguish feature tests from operator acceptance. A scoped PASS 
 
 
 
-<!-- /coderabbit-ai-generated:v1 -->## Remaining prerequisites
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:99a9f1ffcc43c38b3cc42a2131d9a91990cbb0e6d42c76d6f1b88ff7b389b3c3 -->
+
+## Current follow-up
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ba05f437fbf2ab1daa66edbc7bbd540db99b0b3419f1216b3cc55615600c905e -->
+
+The shared 300-second objective budget, Windows job containment and optional final workspace text check are implemented. Offline wheel installation now verifies declared environment requirements; `notx project-verify` can repeat that check without reinstalling. See the [operator commands](V1_LOCAL_OPERATIONS.md). Native operator sessions and approved hosted-provider acceptance are still required. A GGUF resource check reports observable host and storage information; only a real inference test can establish that the selected model runs.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+## Earlier prerequisites recorded through `280b990`
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 - **FEATURE-TESTED (research deliverable only):** the two supplied Hermes ZIPs were CRC-verified, found complementary with zero path overlap, and selected source modules were inspected directly. See `HERMES_SOURCE_ANALYSIS.md`. No Hermes code has been copied. ZIP commit provenance remains unverified because there is no `.git` directory. The supplied research PDF is a separate 1 Dec 2026 pinned-source report, not a substitute for the ZIP source audit.
 - **BLOCKED:** an approved hosted provider test account; native Windows, macOS and Android ARM64 Termux targets; owner-approved Web/PWA requirements.
@@ -44,13 +60,7 @@ These results distinguish feature tests from operator acceptance. A scoped PASS 
 
 <!-- coderabbit-ai-generated-section:v1:a6d8ebdce2d7490d85d13460ae1ef57ec72f6db041ac5a1ae27daa806840eb0d -->
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:fae595abde9181abbe0121e741fe530599f8e4e2b74c4703ca68e49fdf57bec6 -->
-
-- **IMPLEMENTED:** a shared 300-second budget for objective execution, project dependency verification after installation, and Windows job containment before starting commands. General dependency repair, broader model recovery, model hardware assessment and native acceptance remain open.
-
-<!-- /coderabbit-ai-generated:v1 -->
+- **IN PROGRESS:** whole-objective deadlines, broader model recovery, general dependency repair, local-model compatibility checks, and native acceptance. See [implementation decisions](IMPLEMENTATION_DECISIONS.md).
 
 <!-- /coderabbit-ai-generated:v1 -->
 - **NOT STARTED or deferred:** terminal branding until the core passes; voice; Discord/Telegram activation; browser automation, remote approvals and broader app integrations.
