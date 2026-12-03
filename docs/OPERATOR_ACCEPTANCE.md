@@ -49,8 +49,10 @@ notx env --verify
 
 Windows PowerShell:
 
+First verify the selected interpreter is Python 3.11 or newer. Use `py -0p` to list installed versions and choose one (for example, `py -3.11` or `py -3.12`). If the Python launcher is unavailable, verify `python --version` and use `python` instead.
+
 ```powershell
-py -3.11 -m venv .venv  # or substitute another installed Python 3.11+ version
+py -3.11 -m venv .venv  # replace 3.11 with the selected installed supported version
 .\.venv\Scripts\Activate.ps1
 $env:NOTX_HOME = "$HOME\.notx-acceptance"
 python -m pip install --upgrade pip
