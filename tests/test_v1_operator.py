@@ -118,22 +118,43 @@ def test_mobile_cli_denial_exits_unsuccessfully(arguments, monkeypatch, capsys):
     assert "Cancelled." in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("answers", ["", "y\n"])
-def test_resume_eof_keeps_original_stop_generation(tmp_path, answers):
+def _operator_cli(state, args, stdin=""):
     import os
     import subprocess
     import sys
     from pathlib import Path
 
-    marker = tmp_path / "STOP"
-    marker.write_text("test-generation\n")
-    result = subprocess.run(
-        [sys.executable, "-m", "notx", "resume"], input=answers, text=True,
+    return subprocess.run(
+        [sys.executable, "-m", "notx", *args], input=stdin, text=True,
         capture_output=True, timeout=10,
-        env={**os.environ, "NOTX_HOME": str(tmp_path),
+        env={**os.environ, "NOTX_HOME": str(state),
              "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")},
     )
+
+
+@pytest.mark.parametrize("answers", ["", "y\n"])
+def test_resume_eof_keeps_original_stop_generation(tmp_path, answers):
+    marker = tmp_path / "STOP"
+    marker.write_text("test-generation\n")
+    result = _operator_cli(tmp_path, ["resume"], answers)
     assert result.returncode == 1
     assert "Still stopped." in result.stdout
     assert "Traceback" not in result.stderr
     assert marker.read_text() == "test-generation\n"
+
+
+@pytest.mark.parametrize(("command", "answers"), [
+    (["memory", "delete", "1"], ""), (["memory", "clear"], ""),
+    (["approval", "always-approval"], ""), (["soul", "edit"], "new identity\n.\n"),
+])
+def test_eof_cancels_pending_edit_without_changing_operator_data(tmp_path, command, answers):
+    assert _operator_cli(tmp_path, ["memory", "add", "keep"]).returncode == 0
+    assert _operator_cli(tmp_path, ["approval", "always-ask"]).returncode == 0
+    (tmp_path / "SOUL.md").write_text("original")
+    def snapshot():
+        return {p.name: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()}
+    before = snapshot()
+    result = _operator_cli(tmp_path, command, answers)
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    assert snapshot() == before

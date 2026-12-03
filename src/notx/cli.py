@@ -25,6 +25,15 @@ def _hidden_secret(prompt):
     return value
 
 
+def _confirmed(prompt: str, *, allow_yes: bool = False) -> bool:
+    """Closing input at a confirmation prompt declines the pending change."""
+    try:
+        answer = input(prompt).strip().casefold()
+    except EOFError:
+        return False
+    return answer == "y" or (allow_yes and answer == "yes")
+
+
 def _display_text(value: str) -> str:
     """Render untrusted text without terminal control-sequence injection."""
     return "".join(
@@ -390,12 +399,12 @@ def main(argv=None):
                     raise ValueError("Memory note not found.")
                 expected = notes[index - 1]
                 print("Selected note:", ascii(expected["text"]))
-                if input("Delete this memory note? [y/N] ").strip().lower()!="y":
+                if not _confirmed("Delete this memory note? [y/N] "):
                     print("Cancelled."); return 1
                 removed=delete_note(index, expected=expected)
                 print("Deleted: "+_display_text(removed["text"]))
             elif args.action=="clear":
-                if input("Delete ALL saved memory notes? [y/N] ").strip().lower()!="y":
+                if not _confirmed("Delete ALL saved memory notes? [y/N] "):
                     print("Cancelled."); return 1
                 print(f"Deleted {clear_notes()} memory notes.")
             else:
@@ -416,7 +425,7 @@ def main(argv=None):
             from .approvals import approval_mode, set_approval_mode
             if args.mode:
                 mode = args.mode.replace("-", "_")
-                if mode == "always_approval" and input("Enable Always Approval for routine actions? High-risk actions will still require approval. [y/N] ").strip().casefold() not in ("y", "yes"):
+                if mode == "always_approval" and not _confirmed("Enable Always Approval for routine actions? High-risk actions will still require approval. [y/N] ", allow_yes=True):
                     print("Approval policy unchanged."); return 1
                 set_approval_mode(mode)
             print("Approval mode: " + approval_mode(load_config()))
@@ -442,7 +451,7 @@ def main(argv=None):
                 if not content:
                     print("SOUL content cannot be empty.", file=sys.stderr)
                     return 2
-                if input("Save this SOUL.md to the local NotX configuration? [y/N] ").strip().lower() != "y":
+                if not _confirmed("Save this SOUL.md to the local NotX configuration? [y/N] "):
                     print("SOUL edit cancelled; existing content was not changed.")
                     return 1
                 print("Saved local SOUL.md: " + str(write_local_soul(content)))
@@ -540,14 +549,8 @@ def main(argv=None):
         if args.command=="resume":
             token = stop_token()
             if token is None: print("NotX is not stopped."); return 0
-            try:
-                confirmed = (
-                    input("Are you sure you want to resume NotX? [y/N] ").strip().lower() == "y"
-                    and input("Second confirmation: resume NotX now? [y/N] ").strip().lower() == "y"
-                )
-            except EOFError:
-                confirmed = False
-            if not confirmed:
+            if not (_confirmed("Are you sure you want to resume NotX? [y/N] ")
+                    and _confirmed("Second confirmation: resume NotX now? [y/N] ")):
                 print("Still stopped.")
                 return 1
             if not resume(expected_token=token):
