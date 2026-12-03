@@ -26,7 +26,7 @@ Evidence snapshot: 2026-12-03. Current integration candidate: PR #14, branch `fi
 | #10 | Persistent conversations and interactive continuation | Open/draft/unmerged; its standalone CI passed 9/9 on the recorded head. |
 | #11 | Skill-root symlink protection | Open/draft/unmerged; its standalone CI passed 9/9 on the recorded head. |
 | #12 | Guided setup, journal, restore and V1 integration work | Open/draft/unmerged; its standalone CI passed 9/9 on the recorded head. |
-| #13 | Remove stale commands and disable deferred messaging adapters | Open/draft/unmerged; review findings include stale acceptance SHA, missing Custom write grants, and incorrect skill-inspect example. Revalidate against current PR #14 branch. |
+| #13 | Remove stale commands and disable deferred messaging adapters | Open/draft/unmerged; its three documentation findings (candidate checkout, Custom write/terminal grants, and skill-inspect path) have been corrected on PR #14's working branch. The PR #13 review threads remain formally unresolved until that branch is updated/reviewed. |
 | #14 | Public install, restore integrity and bounded read recovery | Open/draft/unmerged; exact-head CI passed 9/9 at the recorded pre-documentation snapshot. Run CI again after this documentation update. |
 
 Separate PR workflows do not prove that the entire stack is integrated. The final candidate must pass one complete workflow on one exact SHA.
