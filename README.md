@@ -63,7 +63,7 @@ The current build provides:
 - [Configuration and data locations](#configuration-and-data-locations)
 - [Security model and current limitations](#security-model-and-current-limitations)
 - [Development and tests](#development-and-tests)
-- [Roadmap](#roadmap)
+- [V1 status and scope](#v1-status-and-scope)
 - [Troubleshooting](#troubleshooting)
 - [License](#license)
 
@@ -125,7 +125,9 @@ Python must report version 3.11 or newer. If `py` is unavailable, try `python --
 cd $HOME
 git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
-git switch --detach 993aecb6ce5c210a1317aec7e337f1452317955a
+git fetch origin pull/14/head:refs/remotes/origin/pr/14
+git switch --detach refs/remotes/origin/pr/14
+git rev-parse HEAD
 ```
 
 If you already have the repository cloned, use a clean checkout for the candidate so that existing work stays untouched.
@@ -201,7 +203,7 @@ pkg update && pkg upgrade -y
 ### Step 3 — Install prerequisites
 
 ```sh
-pkg install -y python git gh
+pkg install -y python git
 ```
 
 Check the installed versions:
@@ -209,7 +211,6 @@ Check the installed versions:
 ```sh
 python --version
 git --version
-gh --version
 ```
 
 Python must be version 3.11 or newer.
@@ -220,7 +221,9 @@ Python must be version 3.11 or newer.
 cd ~
 git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
-git switch --detach 993aecb6ce5c210a1317aec7e337f1452317955a
+git fetch origin pull/14/head:refs/remotes/origin/pr/14
+git switch --detach refs/remotes/origin/pr/14
+git rev-parse HEAD
 ```
 
 If you already cloned the repository, simply move into its directory:
@@ -304,7 +307,9 @@ Python must be version 3.11 or newer. If your distribution provides an older Pyt
 cd ~
 git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
-git switch --detach 993aecb6ce5c210a1317aec7e337f1452317955a
+git fetch origin pull/14/head:refs/remotes/origin/pr/14
+git switch --detach refs/remotes/origin/pr/14
+git rev-parse HEAD
 ```
 
 ### Step 3 — Create and activate a virtual environment
@@ -672,13 +677,13 @@ notx skills remove my-skill
 
 <!-- coderabbit-ai-generated-section:v1:83194aeef1e23eb947d8b56913094fbeb0c1529463251c4b10c2b152eaf901b3 -->
 
-Installation and removal ask for confirmation. Only the validated `SKILL.md` file is copied; skill code is not executed. Remote installation from a supplied public GitHub repository URL is supported; NotX clones without submodules and copies only the selected `SKILL.md`, without executing repository code. Use a full Git commit with `--revision` to pin a CLI installation. Remote catalog search, signature verification, automatic updates and executable skills are deferred. See [local operations](docs/V1_LOCAL_OPERATIONS.md).
+Installation and removal ask for confirmation. Only the validated `SKILL.md` file is copied; skill code is not executed. Remote installation from a supplied public GitHub repository URL is supported; NotX clones without submodules and copies only the selected `SKILL.md`, without executing repository code. Use a full Git commit with `--revision` to pin a CLI installation. Remote skill catalogs, publisher signatures and automatic skill updates are outside the NotX product scope. See [local operations](docs/V1_LOCAL_OPERATIONS.md).
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-## Deferred integrations
+## Features outside the NotX product scope
 
-Voice, Discord and Telegram are outside V1. The messaging adapters and existing settings are retained, but the core CLI does not offer bot startup or setup.
+Voice and speech interfaces, Discord/Telegram bots or automations, executable third-party plugins, schedulers, browser automation, desktop/computer control, remote approvals, Web/PWA dashboards, and advanced phone/app automation are excluded from the product plan. They have no V1 implementation and no V2/V3/V4 roadmap commitment. Legacy adapter source may remain inert for compatibility or historical tests; it is not an available product feature.
 
 ## Android mobile control (ADB)
 
@@ -712,7 +717,7 @@ notx mobile text DEVICE_SERIAL hello
 notx mobile key DEVICE_SERIAL HOME
 ```
 
-Screen taps, text input, and key events always require high-risk `Approve` confirmation, even in Always Approval mode. Text input and key events use strict allowlists. This is not yet full phone automation: app-specific workflows, screenshots, accessibility-tree inspection, remote wireless pairing, and background device management remain future work.
+Screen taps, text input, and key events always require high-risk `Approve` confirmation, even in Always Approval mode. Text input and key events use strict allowlists. This is limited ADB interaction only. App-specific workflows, screenshots, accessibility-tree inspection, wireless pairing management, and background device management are not part of the NotX product scope.
 
 ## Local API gateway
 
@@ -832,22 +837,13 @@ The tests workflow builds a wheel and runs Ubuntu, Windows and Intel macOS jobs.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-## Roadmap
+## V1 status and scope
 
-The following are future areas of work and are **not available as completed features in the current build**:
+V1 is an objective-driven local terminal agent. The current candidate includes guided setup, provider configuration, persistent conversations and attachments, operator notes, SOUL customization, Standard/Custom/Full access profiles, approvals, Emergency STOP, a bounded objective tool loop, workspace tools, supervised terminal execution, instruction-only skills, local model support, a restricted localhost gateway, limited ADB actions, backup/restore, and installation/diagnostics.
 
-- Broader permission-enforced tool catalog, browser automation, and full desktop/computer control.
-<!-- coderabbit-ai-generated:v1 -->
+The V1 implementation is not yet fully accepted. Remaining gates are tracked in [the V1 acceptance matrix](docs/V1_ACCEPTANCE_MATRIX.md) and [the workstream register](docs/WORKSTREAM_B_PROGRESS.md). They include whole-objective deadline/verification coverage, durable gateway execution journaling, bounded dependency-repair decisions, broader local-model compatibility evidence, Windows descendant-process verification, hosted-provider live verification, and native operator acceptance on Windows, macOS, and Android/Termux.
 
-<!-- coderabbit-ai-generated-section:v1:259403ce5cef69c52a679106072e6a5802c2f55c9bdc0ee67592d7c4e7a5488a -->
-
-- Remote skill catalog search, publisher signature verification and automatic updates.
-
-<!-- /coderabbit-ai-generated:v1 -->
-- Browser automation and research workflows.
-- More advanced autonomous memory and persistent task management (beyond the current operator-saved notes and conversation history).
-- Broader Windows, Termux, and device-specific validation.
-- General dependency resolution, automatic repair/replay, and broader hardware/model compatibility assessment.
+Features listed under [Features outside the NotX product scope](#features-outside-the-notx-product-scope) are exclusions, not future roadmap promises.
 
 ## Troubleshooting
 
@@ -891,12 +887,6 @@ notx model --provider PROVIDER_NAME --name MODEL_NAME
 
 For custom endpoints, also provide `--base-url`. Never share your API key when asking for help.
 
-
-- Confirm that the optional dependency is installed.
-- Confirm Message Content Intent is enabled in the Developer Portal.
-- Check that the bot is online and can read/send messages in the channel.
-- Check the configured trusted user IDs and optional channel IDs.
-- Use the `!notx ` message prefix.
 
 ## Contributing
 
