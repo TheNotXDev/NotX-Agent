@@ -84,3 +84,68 @@ def test_windows_failed_lock_acquisition_does_not_unlock(tmp_path, monkeypatch):
     with pytest.raises(OSError, match="Windows lock busy"), storage.file_lock(tmp_path / "state"):
         pytest.fail("lock was not acquired")
     assert operations == [1]
+
+
+def test_windows_lock_retries_contention_and_unlocks_once(tmp_path, monkeypatch):
+    import errno
+    from types import SimpleNamespace
+
+    operations = []
+    attempts = 0
+
+    def locking(fd, mode, length):
+        nonlocal attempts
+        operations.append(mode)
+        if mode == 1:
+            attempts += 1
+            if attempts == 1:
+                raise OSError(errno.EACCES, "lock busy")
+
+    monkeypatch.setattr(storage, "os", SimpleNamespace(name="nt", open=os.open, SEEK_END=os.SEEK_END))
+    monkeypatch.setitem(
+        sys.modules, "msvcrt",
+        SimpleNamespace(LK_NBLCK=1, LK_UNLCK=2, locking=locking),
+    )
+    monkeypatch.setattr(storage.time, "sleep", lambda delay: None)
+
+    with storage.file_lock(tmp_path / "state"):
+        assert attempts == 2
+
+    assert operations == [1, 1, 2]
+
+
+def test_windows_lock_contention_times_out_without_unlock(tmp_path, monkeypatch):
+    import errno
+    from types import SimpleNamespace
+
+    class FakeClock:
+        now = 0.0
+
+        def monotonic(self):
+            return self.now
+
+        def sleep(self, delay):
+            self.now += delay
+
+    clock = FakeClock()
+    operations = []
+
+    def locking(fd, mode, length):
+        operations.append(mode)
+        raise OSError(errno.EACCES, "lock busy")
+
+    monkeypatch.setattr(storage, "os", SimpleNamespace(name="nt", open=os.open, SEEK_END=os.SEEK_END))
+    monkeypatch.setitem(
+        sys.modules, "msvcrt",
+        SimpleNamespace(LK_NBLCK=1, LK_UNLCK=2, locking=locking),
+    )
+    monkeypatch.setattr(storage.time, "monotonic", clock.monotonic)
+    monkeypatch.setattr(storage.time, "sleep", clock.sleep)
+
+    with pytest.raises(TimeoutError, match="Timed out waiting for storage lock"):
+        with storage.file_lock(tmp_path / "state"):
+            pytest.fail("lock was not acquired")
+
+    assert clock.now >= 30.0
+    assert operations
+    assert set(operations) == {1}
