@@ -1,60 +1,56 @@
-<!-- coderabbit-ai-generated:v1 -->
-
 # NotX V1 acceptance matrix
 
-<!-- coderabbit-ai-generated:v1 -->
+Evidence snapshot: 2026-12-03. This matrix distinguishes implementation, CI, live tests and native operator acceptance. A scoped PASS is not a full V1 release sign-off.
 
-<!-- coderabbit-ai-generated-section:v1:2393a41f902ba5fb3d9e254983d64bbd4a57ed7dcd096dd976c359b739fe373b -->
+| ID | Area | Result | Evidence and remaining limit |
+|---|---|---|---|
+| 01 | Installation and guided setup | CI-TESTED | Isolated wheel and installed CLI checks; setup selection/cancellation tests. Native installs still require operator runs. |
+| 02 | Hosted provider connectivity | BLOCKED | No Owner-approved hosted account/model and spending limit. Adapter fixtures are not live-provider evidence. |
+| 03 | Local model configuration | LIVE-TESTED (limited) | Real CPU inference with llama.cpp and Qwen2.5-0.5B-Instruct Q4_K_M. General model/hardware compatibility is not established. |
+| 04 | Objective planning and verification | PARTIAL | CLI tool rounds persist ordered tool identities and verify recorded outcomes. Whole-objective deadlines and broader semantic completion verification remain unfinished; gateway execution journaling is incomplete. |
+| 05 | Tool registry and execution | CI-TESTED | Twelve built-in tool schemas dispatch through permission checks. Workspace creation verifies bytes; nonzero command exit is failure. |
+| 06 | Access profiles and approvals | CI-TESTED | Standard/Custom/Full profiles, per-tool grants, denied/revoked/interrupted action tests and high-risk approvals. |
+| 07 | Dependency handling | PARTIAL | Allowlisted host dependency checks/install and hash-checked offline wheel install into a project venv are implemented. General dependency repair is not established and must remain bounded to V1 needs. |
+| 08 | Instruction skills | CI-TESTED | Pinned Git fixture, manifest validation, OS/Python constraints, local read/install/remove and path/symlink protections. Native filesystem acceptance remains required. |
+| 09 | Conversations and attachments | CI-TESTED | Continuation, project scoping, migration, attachment import/list/export, cascade deletion, search, backup and restore tests. Separate people sharing one OS account still need separate OS accounts/private state. |
+| 10 | Emergency STOP and subprocesses | CI-TESTED / Linux LIVE-TESTED | Supervised POSIX groups and Windows child trees tested. Native platform runs remain required; Windows descendants after leader exit need further verification. |
+| 11 | Bounded read recovery | LIVE-TESTED (narrow) | Local model recovered from one named file-read failure to one operator-named alternative. No side-effect replay or automatic paid-model retry. |
+| 12 | Android ARM64 Termux | BLOCKED | No physical Android/Termux acceptance run. |
+| 13 | Native Windows/macOS/Linux operator acceptance | BLOCKED | Hosted CI is not a substitute for native operator sessions. |
+| 14 | Excluded interfaces | PASS (negative check) | No active V1 CLI/dependency path for excluded integrations. Legacy adapter files are inert. |
+| 15 | Integrated regression/package verification | CI-TESTED on cited candidate only | PR #14 candidate SHA `3a3c754a0b65c7a693eb4a50ef5c09adfa6eb050`: [workflow 47051908290](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47051908290), 9/9 jobs passed. Re-run after every subsequent code/documentation commit and verify the final exact SHA. |
 
-Evidence snapshot: 2026-12-03 UTC. PR heads and workflow runs below were re-fetched from GitHub. These results distinguish feature tests from operator acceptance. A scoped PASS establishes only the behavior in its evidence column. The full product has not passed acceptance.
+## V1 completion blockers
 
-| ID | Result | Evidence and scope |
-|---|---|---|
-| 01 Install and guided setup | PASS | Isolated wheel and installed CLI checks; numbered setup and cancellation tests. Prior Linux terminal evidence includes arrow keys and masked entry. |
-| 02 Hosted connectivity | BLOCKED | No approved hosted account/model and spending budget. Adapter fixtures do not meet this gate. |
-| 03 Local configuration | PASS | Real CPU inference with llama.cpp and Qwen2.5-0.5B-Instruct Q4_K_M. Offline GGUF import/remove tested; no automatic download or hardware recommendation. |
-| 04 Objective planning | PASS for CLI tool rounds | The CLI stores the ordered tools for the round before dispatch and verifies persisted outcomes at completion. Local model chose two workspace reads. No independent proof of broad semantic goals or durable gateway plan. |
-| 05 Tool execution | PASS | Twelve schemas dispatch through handlers after permission checks. Workspace create verifies bytes; a nonzero command exit is failure. |
-| 06 Approval | PASS | Regression suite covers denied, revoked, and interrupted work; explicit Ask/Suggest/Trusted choices restrict objective tools. Trusted read scope cannot grant a missing access permission. |
-| 07 Project dependencies | PASS for offline wheels | Real project venv creation, pip installation and repeat metadata probe. Rejection and digest mismatch cause no project installation. No general resolver or automatic replay of a failed user command. |
-| 08 Skills | PASS | Real pinned Git fixture, instruction validation, OS/Python checks, local read and install/remove. Windows junction and directory-sharing tests. Prior Linux Qwen run used an installed skill. |
-| 09 Conversation continuation | PASS | Tests cover continuation, project isolation, atomic migration, attachments, search, cascade deletion, backup and restore into empty state. Search uses escaped substring matching. No automatic deletion. |
-| 10 STOP | PASS for supervised processes | Active POSIX groups and Windows child trees tested; Ctrl-C and timeout regressions. Previously detached processes outside supervision are not covered. |
-| 11 Recovery | PASS for named local reads | Live local inference first failed reading first.txt and then read fallback.txt. The final report contained the observed fallback contents. One correction; no automatic side-effect retries or paid-model retry. |
-| 12 Physical Android ARM64 Termux | BLOCKED | No physical device was available. |
-| 13 Native operator acceptance | BLOCKED | Ubuntu sandbox with real processes and terminal. Hosted Windows/Intel macOS test execution is automated evidence only. |
-| 14 Deferred interfaces | PASS | Voice absent; Discord/Telegram have no active V1 CLI route or wheel extra. Legacy sources retained. |
-| 15 Regression coverage and docs | PASS | Actual pytest, source compilation and isolated wheel checks. See the runs below for skips per OS. |
-| 16 Dashboard/branding | NOT TESTED | Intentionally deferred until core acceptance. |
+1. Finish whole-objective deadline enforcement and completion verification; keep the bounded CLI tool-round journal and add durable gateway objective journaling/lifecycle reporting.
+2. Decide and implement only the bounded dependency-repair behavior actually required for V1 supported environments; do not build a universal package manager.
+3. Expand local-model compatibility and recovery tests across supported OpenAI-compatible and Anthropic tool-call response formats without automatic side-effect replay.
+4. Verify Windows process descendants when the leader exits before descendants, and close any remaining STOP/supervisor gaps.
+5. Resolve/revalidate the outstanding PR #6 review threads and all current PR #13/#14 review findings.
+6. Run native operator acceptance on Android ARM64 Termux, Windows and macOS. Record exact OS/device, Python version, commands and exit codes.
+7. Run a live hosted-provider check only after the Project Owner approves the account, model and spending limit.
+8. Run the complete integrated test suite, wheel build and installed CLI checks on one final exact candidate SHA; then obtain explicit Project Owner acceptance.
 
-| PR | Implementation SHA | Standalone Tests run |
-|---|---|---|
-| #6 | `ee914b175764fbe6e5eb15853a7bcf7ee81d2d51` | [46968697979](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697979) |
-| #10 | `f0c0cb7e835ff36f118d6250434e713124359a4f` | [46968694297](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968694297) |
-| #11 | `b1931ddfcc2abefc2fa0b9fcac767aa689f4be0f` | [46968697539](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697539) |
-| #12 | `280b990cdb2fa77664183eb1eff9d100c615f869` | [46970989563](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46970989563) |
+## Features excluded from the NotX product plan
 
+The following are not V1 features and have no implied V2/V3/V4 roadmap commitment:
 
+- Voice, speech-to-text and text-to-speech.
+- Discord or Telegram bots, messaging automation or remote approvals.
+- Executable third-party plugin lifecycle.
+- Scheduler, recurring tasks or background automation service.
+- Browser automation, web research automation or remote computer use.
+- Desktop/computer control and advanced Android app automation, screenshots or accessibility workflows.
+- Web/PWA dashboard and gradient dashboard branding.
 
-<!-- /coderabbit-ai-generated:v1 -->## Remaining prerequisites
+Legacy source files may remain inert where required for compatibility or negative tests. They must not be installed, activated, advertised as available features, or treated as future roadmap commitments.
 
-- **FEATURE-TESTED (research deliverable only):** the two supplied Hermes ZIPs were CRC-verified, found complementary with zero path overlap, and selected source modules were inspected directly. See `HERMES_SOURCE_ANALYSIS.md`. No Hermes code has been copied. ZIP commit provenance remains unverified because there is no `.git` directory. The supplied research PDF is a separate 1 Dec 2026 pinned-source report, not a substitute for the ZIP source audit.
-- **BLOCKED:** an approved hosted provider test account; native Windows, macOS and Android ARM64 Termux targets; owner-approved Web/PWA requirements.
-<!-- coderabbit-ai-generated:v1 -->
+## Evidence definitions
 
-<!-- coderabbit-ai-generated-section:v1:a6d8ebdce2d7490d85d13460ae1ef57ec72f6db041ac5a1ae27daa806840eb0d -->
+- **IMPLEMENTED** — code exists.
+- **CI-TESTED** — the named GitHub workflow passed on the exact cited commit.
+- **LIVE-TESTED** — a real process/model/provider was exercised; fixtures do not qualify.
+- **PLATFORM-VERIFIED** — an operator completed the procedure on the named native OS/device.
+- **OWNER-ACCEPTED** — the Project Owner explicitly approved the final candidate.
 
-- **IN PROGRESS:** whole-objective deadlines, broader model recovery, general dependency repair, local-model compatibility checks, and native acceptance. See [implementation decisions](IMPLEMENTATION_DECISIONS.md).
-
-<!-- /coderabbit-ai-generated:v1 -->
-- **NOT STARTED or deferred:** terminal branding until the core passes; voice; Discord/Telegram activation; browser automation, remote approvals and broader app integrations.
-
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:01f8d6c8879f408e99ba1307354e67de5af3e8e6338e82f162d84418ae9ea95a -->
-
-For native verification use the [operator checklist](OPERATOR_ACCEPTANCE.md). Do not share credentials or trace logs containing private prompts.
-
-PR #14 follow-up: workspace authorization, bounded read recovery and restore integrity are CI-TESTED at `636bf638eb09a6e40f33c4bb82fa62e5e46c7f55` ([nine jobs](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47051352706)). See the [remaining-work register](WORKSTREAM_B_PROGRESS.md) for outstanding operator gates.
-
-<!-- /coderabbit-ai-generated:v1 -->
+A green PR workflow alone does not mean V1 is complete or released.
