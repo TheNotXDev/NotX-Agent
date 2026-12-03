@@ -93,3 +93,14 @@ def test_anthropic_invalid_text_is_not_a_verified_response(monkeypatch, text):
         providers.verify_provider(cfg)
     with pytest.raises(RuntimeError, match="text"):
         providers.chat_completion_turn(cfg,[{"role":"user","content":"hello"}],[{}])
+
+
+def test_setup_rejects_malformed_access_without_modifying_state(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "config.json"
+    path.write_text('{"access":null,"memory":{"enabled":false}}')
+    monkeypatch.setattr(config, "CONFIG_FILE", path)
+    choices = iter(["standard", "n"])
+    monkeypatch.setattr("builtins.input", lambda _: next(choices))
+    assert cli.main(["setup", "--line"]) == 2
+    assert "Access configuration" in capsys.readouterr().err
+    assert json.loads(path.read_text()) == {"access": None, "memory": {"enabled": False}}

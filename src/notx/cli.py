@@ -155,6 +155,8 @@ def _setup(*, line=False):
 
     def save_setup(current):
         access = current.setdefault("access", {})
+        if not isinstance(access, dict):
+            raise ValueError("Access configuration must be a JSON object.")
         access["mode"] = mode
         access["allowed_tools"] = custom_tools if mode == "custom" else []
         if provider_update is not None:
