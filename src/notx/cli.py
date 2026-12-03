@@ -524,7 +524,12 @@ def main(argv=None):
                     return 130
                 if len(token) < 32:
                     raise ValueError("Use at least 32 printable non-space ASCII characters.")
-                update_config(lambda cfg: cfg["gateway"].update(api_token=token))
+                def rotate_token(cfg):
+                    section = cfg.get("gateway")
+                    if not isinstance(section, dict):
+                        raise ValueError("Gateway configuration must be a JSON object.")
+                    section["api_token"] = token
+                update_config(rotate_token)
                 print("Gateway token saved.")
                 return 0
             from .gateway import serve

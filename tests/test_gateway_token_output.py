@@ -82,3 +82,16 @@ def test_ipv6_gateway_announces_usable_url(tmp_path, monkeypatch, capsys):
     gateway.serve("::1", 8877)
     url = urlsplit(capsys.readouterr().out.splitlines()[0].removeprefix("NotX API: "))
     assert (url.scheme, url.hostname, url.port) == ("http", "::1", 8877)
+
+
+def test_token_rotation_rejects_malformed_gateway_without_modifying_state(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "config.json"
+    path.write_text('{"gateway":null}')
+    monkeypatch.setattr(config, "CONFIG_FILE", path)
+    token = "synthetic-gateway-test-token-more-than-32"
+    monkeypatch.setattr(cli, "_hidden_secret", lambda _: token)
+    assert cli.main(["gateway", "--configure-token"]) == 2
+    output = capsys.readouterr()
+    assert "Gateway configuration" in output.err
+    assert token not in output.err + output.out
+    assert path.read_text() == '{"gateway":null}'
