@@ -166,8 +166,7 @@ This change applies only to the current PowerShell process. It does not permanen
 ### Step 4 — Install NotX
 
 ```powershell
-python -m pip install --upgrade pip setuptools wheel
-python -m pip install --upgrade pip setuptools wheel
+python -m pip install --upgrade pip setuptools wheell
 python -m pip install -e ".[dev]"
 ```
 
@@ -220,7 +219,7 @@ pkg update && pkg upgrade -y
 ### Step 3 — Install prerequisites
 
 ```sh
-pkg install -y python git clang make pkg-config
+pkg install -y python git
 ```
 
 Check the installed versions:
@@ -272,6 +271,7 @@ When the environment is active, your shell prompt will usually show `.venv`.
 ### Step 6 — Install NotX
 
 ```sh
+python -m pip install --upgrade pip setuptools wheel
 python -m pip install -e ".[dev]"
 ```
 
@@ -362,7 +362,6 @@ source .venv/bin/activate
 ### Step 4 — Install NotX
 
 ```sh
-python -m pip install --upgrade pip
 python -m pip install --upgrade pip setuptools wheel
 python -m pip install -e ".[dev]"
 ```
