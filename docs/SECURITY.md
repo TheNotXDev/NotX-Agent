@@ -36,16 +36,16 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 
 ## Limitations
 - The Full System profile is a saved preference, not an OS permission escalation.
-- The autonomous tool set is limited to workspace operations, explicitly approved argv-based terminal commands, environment/skill management, and limited ADB interactions; browser automation and broad computer/application control are not implemented.
-- The terminal runtime is an interactive foreground session, not a managed daemon/service yet.
+- The V1 tool set is limited to registered workspace, terminal, environment/package, instruction-skill, local model-file and approved ADB operations. Browser automation, executable third-party plugins, scheduler services, messaging bots and broad computer/application control are not implemented.
+- The terminal runtime is an interactive foreground session, not a managed daemon/service. Gateway requests do not yet have a durable conversation association.
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:8446322c5df9eab34f1dbf230fdb835673b05bb95a5bbf5255519d2c60ba6ec6 -->
 
-- The package, Git, ADB and model-requested terminal paths use the managed subprocess runner. A STOP result carries exit code 130 and the stopped flag; the tool dispatcher treats it as an interruption. The manual terminal also returns 130. On POSIX, managed groups that ignore SIGTERM are escalated to SIGKILL. Windows uses taskkill /T /F and can fall back to terminating only the direct child. Detached processes are outside this guarantee. Native Windows CI for the earlier PR heads does not verify the latest audit branch.
+- The package, Git, ADB and model-requested terminal paths use the managed subprocess runner. A STOP result carries exit code 130 and the stopped flag; the tool dispatcher treats it as an interruption. The manual terminal also returns 130. On POSIX, managed groups that ignore SIGTERM are escalated to SIGKILL. Windows uses taskkill /T /F and can fall back to terminating only the direct child. Detached processes are outside this guarantee. Hosted CI on the current V1 candidate exercises Windows jobs, but it is not native operator acceptance. Native Windows process-tree and ACL behavior still requires an operator run.
 
 <!-- /coderabbit-ai-generated:v1 -->
-- The API is local-only. TLS, remote authentication, rate limiting, and deployment hardening are not implemented.
+- The API gateway is loopback-only and is not hardened for public or remote deployment. TLS, remote authentication, and production deployment hardening are not implemented. Do not expose it through a public interface or reverse proxy.
 - Do not commit API keys, tokens, passwords, or private configuration.
 
 <!-- coderabbit-ai-generated:v1 -->
