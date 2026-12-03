@@ -35,7 +35,7 @@ git rev-parse HEAD
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-The SHA above identifies the audited V1 candidate snapshot. If testing a later candidate, use and record its exact published SHA.
+Record the SHA printed by `git rev-parse HEAD` and compare it with the exact candidate revision assigned for the acceptance run. A hosted CI result does not replace the physical-device test.
 
 ## 3. Install in an isolated environment
 
