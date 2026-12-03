@@ -39,3 +39,20 @@ def test_managed_child_terminated_at_outer_deadline(tmp_path, monkeypatch):
     assert child.returncode is not None and child.returncode != 0
     assert not marker.exists()
     safety.require_running()
+
+def test_provider_request_uses_remaining_objective_budget(monkeypatch):
+    from types import SimpleNamespace
+
+    captured = {}
+    monkeypatch.setattr(providers, "configured_provider", lambda _: SimpleNamespace(
+        name="local", model="fixture", api_key="", base_url="http://127.0.0.1:8080/v1"
+    ))
+    def send(url, payload, headers, timeout):
+        captured["timeout"] = timeout
+        return {"choices": [{"message": {"content": "bounded"}}]}
+    monkeypatch.setattr(providers, "_post_json", send)
+    with safety.objective_deadline(4):
+        assert providers.chat_completion({"provider": {"name": "local"}}, [
+            {"role": "user", "content": "hello"}
+        ]) == "bounded"
+    assert 0 < captured["timeout"] <= 4
