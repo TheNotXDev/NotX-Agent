@@ -211,3 +211,41 @@ def test_storage_status_and_delete_cascade_cover_attachments_and_tool_steps(tmp_
     after = storage_status(db_path=db)
     assert (after["conversations"], after["messages"], after["attachments"], after["tool_steps"]) == (0, 0, 0, 0)
 
+
+
+def test_restore_accepts_canonical_version_three_backup(tmp_path):
+    from notx.conversations import restore_conversations
+
+    source_db = tmp_path / "source.sqlite3"
+    conversation_id = create_conversation("canonical v3", db_path=source_db)
+    append_message(conversation_id, "assistant", "preserved", db_path=source_db)
+    backup = backup_conversations(tmp_path / "canonical-backup.sqlite3", db_path=source_db)
+
+    restored = restore_conversations(backup, db_path=tmp_path / "restored.sqlite3")
+    assert get_conversation(conversation_id, db_path=restored)["messages"][0]["content"] == "preserved"
+
+
+def test_restore_rejects_backup_missing_messages_role_check(tmp_path):
+    from notx.conversations import restore_conversations
+
+    source_db = tmp_path / "source.sqlite3"
+    create_conversation("tamper schema", db_path=source_db)
+    backup = backup_conversations(tmp_path / "tampered-backup.sqlite3", db_path=source_db)
+
+    # Alter only the messages.role CHECK expression in sqlite_schema. Columns,
+    # indexes, foreign keys, data and every other table definition stay intact.
+    with sqlite3.connect(backup) as connection:
+        connection.execute("PRAGMA writable_schema = ON")
+        changed = connection.execute(
+            "UPDATE sqlite_schema SET sql=replace(sql, ?, '') "
+            "WHERE type='table' AND name='messages'",
+            (" CHECK(role IN ('user','assistant','system'))",),
+        )
+        assert changed.rowcount == 1
+        connection.execute("PRAGMA schema_version = 999")
+        connection.execute("PRAGMA writable_schema = OFF")
+
+    destination = tmp_path / "restored.sqlite3"
+    with pytest.raises(ValueError, match="CHECK constraints"):
+        restore_conversations(backup, db_path=destination)
+    assert not destination.exists()
