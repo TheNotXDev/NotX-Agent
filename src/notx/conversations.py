@@ -227,29 +227,30 @@ def create_conversation(title: str = "New conversation", project_id: str = "", *
         raise ValueError("Conversation title must be non-empty and within the supported length.")
     if not isinstance(project_id, str):
         raise ValueError("Project ID must be text.")
-    with _database(db_path) as db:
-        return _insert_conversation(db, title.strip(), project_id, _now())
-
-
-def _insert_conversation(db, title, project_id, now):
     conversation_id = str(uuid.uuid4())
-    db.execute(
-        "INSERT INTO conversations(id,title,project_id,created_at,updated_at) VALUES(?,?,?,?,?)",
-        (conversation_id, title, project_id, now, now),
-    )
+    now = _now()
+    with _database(db_path) as db:
+        db.execute(
+            "INSERT INTO conversations(id,title,project_id,created_at,updated_at) VALUES(?,?,?,?,?)",
+            (conversation_id, title.strip(), project_id, now, now),
+        )
     return conversation_id
 
 
 def start_gateway_objective() -> tuple[str, int]:
-    """Reserve a journal and its objective marker together, without request text."""
+    """Reserve a private journal record for a gateway objective without request text."""
+    conversation_id = str(uuid.uuid4())
+    now = _now()
     with _database() as db:
-        now = _now()
-        cid = _insert_conversation(db, "Gateway objective", "", now)
+        db.execute(
+            "INSERT INTO conversations(id,title,project_id,created_at,updated_at) VALUES(?,?,?,?,?)",
+            (conversation_id, "Gateway objective", "", now, now),
+        )
         row = db.execute(
             "INSERT INTO messages(conversation_id,role,content,created_at) VALUES(?,?,?,?)",
-            (cid, "user", "Gateway objective accepted", now),
+            (conversation_id, "user", "Gateway objective accepted", now),
         )
-        return cid, row.lastrowid
+        return conversation_id, int(row.lastrowid)
 
 
 def append_message(conversation_id: str, role: str, content: str, *, db_path: Path = DB_PATH) -> dict[str, str | int]:
@@ -409,7 +410,7 @@ def restore_conversations(source: Path, *, db_path: Path = DB_PATH) -> Path:
         raise ValueError("Choose a regular conversation backup file.")
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with file_lock(db_path):
-        if db_path.exists() or db_path.is_symlink():
+        if any(os.path.lexists(str(db_path) + suffix) for suffix in ("", "-wal", "-shm", "-journal")):
             raise ValueError("Restore requires an empty NotX state directory; existing data was not changed.")
         with TemporaryDirectory(prefix=".restore-", dir=db_path.parent) as scratch:
             staged = Path(scratch) / "history.sqlite3"
@@ -445,7 +446,15 @@ def _validate_restored(db: sqlite3.Connection) -> None:
     if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or db.execute("PRAGMA foreign_key_check").fetchone():
         raise ValueError("Backup did not pass its SQLite integrity checks.")
     _migrate(db)
-    for name, columns in (("messages", "id, conversation_id, role, content"),
-                          ("attachments", "id, conversation_id, name, data"),
-                          ("tool_steps", "id, conversation_id, message_id, tool, status")):
-        db.execute(f"SELECT {columns} FROM {name} LIMIT 0")
+    # integrity_check tests the schema contained in the backup. It cannot
+    # detect an absent constraint. Compare the actual columns and relationships
+    # to the current migration output before publishing the staged database.
+    from contextlib import closing
+    with closing(sqlite3.connect(":memory:")) as reference:
+        reference.row_factory = sqlite3.Row
+        _migrate(reference)
+        for table, in reference.execute("SELECT name FROM sqlite_schema WHERE type='table'"):
+            for pragma in ("table_xinfo", "foreign_key_list"):
+                query = f"PRAGMA {pragma}({table})"  # table originates in our own schema
+                if db.execute(query).fetchall() != reference.execute(query).fetchall():
+                    raise ValueError("Backup schema does not match the NotX conversation store.")
