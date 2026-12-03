@@ -795,7 +795,7 @@ NotX is designed to operate within permissions granted by its operator. AI infer
 
 - **Limited autonomous tools:** the terminal agent can list/read workspace files, create new files, and request argv-based terminal commands. Terminal commands always require high-risk approval; this is not unrestricted computer control.
 - **No browser automation:** browser control and web-research automation are not implemented.
-- **Limited Android controls:** ADB can inspect authorized devices and perform approved taps, restricted text entry, and allowlisted key events. App workflows, screenshots, accessibility inspection, and full device automation are not implemented.
+- **Limited Android controls:** ADB can inspect authorized devices and perform approved taps, restricted text entry, and allowlisted key events. App workflows, screenshots, accessibility inspection, and full device automation are outside the NotX product scope.
 - **Full System is not root:** it does not bypass OS, Android sandbox, or account permissions.
 - **Local API only:** the gateway is not hardened for public internet deployment.
 <!-- coderabbit-ai-generated:v1 -->
