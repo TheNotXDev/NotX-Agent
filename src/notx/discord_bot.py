@@ -1,4 +1,4 @@
-"""Optional Discord chat adapter. It never executes local terminal commands."""
+"""Legacy Discord adapter retained for reference; disabled and not part of NotX V1."""
 from __future__ import annotations
 import asyncio
 import os
@@ -20,7 +20,7 @@ def _discord_settings():
         raise RuntimeError("Discord configuration must be a JSON object.")
     token = os.environ.get("NOTX_DISCORD_TOKEN", "").strip() or str(settings.get("token", "")).strip()
     if not token:
-        raise RuntimeError("Discord bot token is missing. Run 'notx discord --configure'.")
+        raise RuntimeError("Discord integration is deferred and unavailable in NotX V1.")
     raw_users = settings.get("allowed_user_ids", [])
     raw_channels = settings.get("allowed_channel_ids", [])
     if not isinstance(raw_users, list) or not raw_users or not isinstance(raw_channels, list):
@@ -50,12 +50,13 @@ def _discord_settings():
 
 
 def run_discord_bot() -> None:
+    raise RuntimeError("Discord integration is deferred and unavailable in NotX V1.")
     require_running()
     try:
         import discord
         from discord.ext import commands
     except ImportError:
-        raise RuntimeError("Discord support is optional. Install with: python -m pip install -e '.[discord]'") from None
+        raise RuntimeError("Discord integration is deferred and unavailable in NotX V1.") from None
 
     token, allowed_users, allowed_channels = _discord_settings()
     intents = discord.Intents.default()
@@ -114,4 +115,4 @@ def run_discord_bot() -> None:
     try:
         bot.run(token, log_handler=None)
     except discord.LoginFailure:
-        raise RuntimeError("Discord rejected the bot token. Reconfigure with 'notx discord --configure'.") from None
+        raise RuntimeError("Discord integration is deferred and unavailable in NotX V1.") from None
