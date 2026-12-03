@@ -129,6 +129,8 @@ git fetch origin refs/heads/integration/v1-final-candidate:refs/remotes/origin/i
 git switch --detach refs/remotes/origin/integration/v1-final-candidate
 git rev-parse HEAD
 # Record this exact SHA as CANDIDATE_SHA and use it on every platform.
+```
+
 **Re-testing the same candidate on another machine or later:** use the recorded SHA, never the moving branch tip:
 
 ```sh
@@ -138,8 +140,6 @@ git rev-parse HEAD
 ```
 
 Replace `CANDIDATE_SHA` with the exact 40-character SHA recorded during the first checkout and verify the printed value matches it. Every Windows, Linux and Termux acceptance run must use that same SHA. If the candidate changes, record a new SHA and restart acceptance for all platforms.
-
-```
 
 If you already have the repository cloned, use a clean checkout for the candidate so that existing work stays untouched.
 
@@ -236,6 +236,8 @@ git fetch origin refs/heads/integration/v1-final-candidate:refs/remotes/origin/i
 git switch --detach refs/remotes/origin/integration/v1-final-candidate
 git rev-parse HEAD
 # Record this exact SHA as CANDIDATE_SHA and use it on every platform.
+```
+
 **Re-testing the same candidate on another machine or later:** use the recorded SHA, never the moving branch tip:
 
 ```sh
@@ -245,8 +247,6 @@ git rev-parse HEAD
 ```
 
 Replace `CANDIDATE_SHA` with the exact 40-character SHA recorded during the first checkout and verify the printed value matches it. Every Windows, Linux and Termux acceptance run must use that same SHA. If the candidate changes, record a new SHA and restart acceptance for all platforms.
-
-```
 
 If you already cloned the repository, simply move into its directory:
 
@@ -333,6 +333,8 @@ git fetch origin refs/heads/integration/v1-final-candidate:refs/remotes/origin/i
 git switch --detach refs/remotes/origin/integration/v1-final-candidate
 git rev-parse HEAD
 # Record this exact SHA as CANDIDATE_SHA and use it on every platform.
+```
+
 **Re-testing the same candidate on another machine or later:** use the recorded SHA, never the moving branch tip:
 
 ```sh
@@ -342,8 +344,6 @@ git rev-parse HEAD
 ```
 
 Replace `CANDIDATE_SHA` with the exact 40-character SHA recorded during the first checkout and verify the printed value matches it. Every Windows, Linux and Termux acceptance run must use that same SHA. If the candidate changes, record a new SHA and restart acceptance for all platforms.
-
-```
 
 ### Step 3 — Create and activate a virtual environment
 
