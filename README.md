@@ -92,7 +92,7 @@ The current build provides:
 
 # Installation
 
-The public default branch does not yet contain the complete V1 candidate. These instructions fetch the current PR #14 review candidate; it is not a released or Owner-accepted build. Record the exact SHA printed by `git rev-parse HEAD` and use that same revision for all acceptance evidence.
+The public default branch does not yet contain the complete V1 candidate. These instructions fetch the current integration candidate; it is not a released or Owner-accepted build. Record the exact SHA printed by `git rev-parse HEAD` and use that same revision for all acceptance evidence.
 
 Choose the instructions for your operating system. Follow the commands in order. Commands below assume a fresh installation unless stated otherwise.
 
@@ -276,7 +276,7 @@ To exit the interactive chat, type `/exit`.
 - Keep Termux open while using the foreground NotX session.
 - Android may stop background processes because of battery optimization or memory pressure. A foreground terminal session is not a 24/7 service manager.
 - Do not run NotX as root. The Full System profile does not bypass Android's app sandbox or grant device-control permissions.
-- Limited ADB foundations are available for authorized-device discovery, basic device information, and explicitly approved taps, restricted text entry, and allowlisted key events when ADB is configured. Full app workflows, screenshots, accessibility inspection, and unrestricted phone automation are not implemented.
+- Limited ADB foundations are available for authorized-device discovery, basic device information, and explicitly approved taps, restricted text entry, and allowlisted key events when ADB is configured. Full app workflows, screenshots, accessibility inspection, and unrestricted phone automation are outside the NotX product plan.
 - Test platform-specific behavior on the actual Android device; passing Linux CI tests does not prove Termux compatibility.
 
 ---
@@ -632,7 +632,7 @@ To clear all notes, run:
 notx memory clear
 ```
 
-Deletion and clearing require confirmation. Notes are stored locally and can be added to the agent's context. This is not yet an autonomous, self-organizing long-term memory system.
+Deletion and clearing require confirmation. Notes are stored locally and can be added to the agent's context. NotX V1 provides operator-managed local notes; autonomous self-organizing memory is outside the NotX product plan.
 
 ## SOUL.md identity
 
@@ -659,7 +659,7 @@ The CLI asks you to confirm enabling this mode. To restore the default:
 notx approval always-ask
 ```
 
-High- and critical-risk actions always require an explicit `Approve` response, even in Always Approval mode. In the terminal interface, unanswered approval prompts are repeated after five minutes, up to three reminders (four total attempts), then automatically cancelled. This is not yet a remote asynchronous notification service. No response is never treated as consent.
+High- and critical-risk actions always require an explicit `Approve` response, even in Always Approval mode. In the terminal interface, unanswered approval prompts are repeated after five minutes, up to three reminders (four total attempts), then automatically cancelled. Remote asynchronous notification and approval services are outside the NotX product plan. No response is never treated as consent.
 
 ## Local skills
 
@@ -794,7 +794,7 @@ NotX is designed to operate within permissions granted by its operator. AI infer
 ### Important limitations
 
 - **Limited autonomous tools:** the terminal agent can list/read workspace files, create new files, and request argv-based terminal commands. Terminal commands always require high-risk approval; this is not unrestricted computer control.
-- **No browser automation:** browser control and web-research automation are not implemented.
+- **Browser/computer automation:** browser control and web-research automation are outside the NotX product plan.
 - **Limited Android controls:** ADB can inspect authorized devices and perform approved taps, restricted text entry, and allowlisted key events. App workflows, screenshots, accessibility inspection, and full device automation are outside the NotX product scope.
 - **Full System is not root:** it does not bypass OS, Android sandbox, or account permissions.
 - **Local API only:** the gateway is not hardened for public internet deployment.
