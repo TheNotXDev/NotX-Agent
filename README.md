@@ -141,7 +141,7 @@ git rev-parse HEAD
 
 Replace `CANDIDATE_SHA` with the exact 40-character SHA recorded during the first checkout and verify the printed value matches it. Every Windows, Linux and Termux acceptance run must use that same SHA. If the candidate changes, record a new SHA and restart acceptance for all platforms.
 
-If you already have the repository cloned, use a clean checkout for the candidate so that existing work stays untouched.
+If you already have the repository cloned, use a clean checkout so existing work stays untouched, then run `git fetch origin` and `git checkout --detach CANDIDATE_SHA` using the SHA recorded on the first platform.
 
 ### Step 3 — Create and activate a virtual environment
 
@@ -248,10 +248,13 @@ git rev-parse HEAD
 
 Replace `CANDIDATE_SHA` with the exact 40-character SHA recorded during the first checkout and verify the printed value matches it. Every Windows, Linux and Termux acceptance run must use that same SHA. If the candidate changes, record a new SHA and restart acceptance for all platforms.
 
-If you already cloned the repository, simply move into its directory:
+If you already cloned the repository, move into its directory and check out the exact SHA recorded on the first platform:
 
 ```sh
 cd ~/NotX-Agent
+git fetch origin
+git checkout --detach CANDIDATE_SHA
+git rev-parse HEAD
 ```
 
 ### Step 5 — Create and activate a virtual environment
