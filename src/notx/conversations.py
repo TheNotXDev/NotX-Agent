@@ -479,36 +479,32 @@ def _validate_restored(db: sqlite3.Connection) -> None:
             raise ValueError("Backup CHECK constraints do not match the NotX conversation store.")
 
 
-def _check_constraints(create_sql: str | None) -> tuple[str, ...]:
-    """Return normalized CHECK expressions from one canonical CREATE TABLE statement."""
+def _check_constraints(create_sql: str | None) -> tuple[tuple[str, ...], ...]:
+    """Compare canonical CHECK tokens; quoted values are data, not keywords."""
     import re
 
-    sql = create_sql or ""
-    marker = re.compile(r"\bCHECK\s*\(", re.IGNORECASE)
+    tokens = []
+    for match in re.finditer(
+        r"""\s+|--[^\n]*|/\*.*?\*/|'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|[\w$]+|.""",
+        create_sql or "", flags=re.DOTALL,
+    ):
+        token = match[0]
+        if token.isspace() or token.startswith(("--", "/*")):
+            continue
+        tokens.append(token.lower() if token.isascii() and token.isidentifier() else token)
+
     expressions = []
-    position = 0
-    while match := marker.search(sql, position):
-        index = match.end()
-        start = index
-        depth = 1
-        quote = None
-        while index < len(sql) and depth:
-            char = sql[index]
-            if quote:
-                if char == quote:
-                    if quote == "'" and index + 1 < len(sql) and sql[index + 1] == quote:
-                        index += 1
-                    else:
-                        quote = None
-            elif char in ("'", '"', "`"):
-                quote = char
-            elif char == "(":
-                depth += 1
-            elif char == ")":
-                depth -= 1
-            index += 1
+    i = 0
+    while i < len(tokens) - 1:
+        if tokens[i:i + 2] != ["check", "("]:
+            i += 1
+            continue
+        i += 2
+        start, depth = i, 1
+        while i < len(tokens) and depth:
+            depth += (tokens[i] == "(") - (tokens[i] == ")")
+            i += 1
         if depth:
             raise ValueError("Backup contains a malformed CHECK constraint.")
-        expressions.append(re.sub(r"\s+", "", sql[start:index - 1]).casefold())
-        position = index
+        expressions.append(tuple(tokens[start:i - 1]))
     return tuple(expressions)

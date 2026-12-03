@@ -249,3 +249,21 @@ def test_restore_rejects_backup_missing_messages_role_check(tmp_path):
     with pytest.raises(ValueError, match="CHECK constraints"):
         restore_conversations(backup, db_path=destination)
     assert not destination.exists()
+
+
+@pytest.mark.parametrize("role", ["Assistant", "assist ant"])
+def test_restore_preserves_case_and_spacing_in_role_constraint(tmp_path, role):
+    from contextlib import closing
+    from notx.conversations import restore_conversations
+
+    source = tmp_path / "original"
+    create_conversation(db_path=source)
+    with closing(sqlite3.connect(source)) as original:
+        schema = "\n".join(original.iterdump())
+    backup = tmp_path / "incompatible"
+    with closing(sqlite3.connect(backup)) as other:
+        other.executescript(schema.replace("'assistant'", repr(role)))
+    destination = tmp_path / "restored"
+    with pytest.raises(ValueError, match="CHECK constraints"):
+        restore_conversations(backup, db_path=destination)
+    assert not destination.exists()
