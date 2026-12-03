@@ -81,8 +81,6 @@ The current build provides:
 <!-- /coderabbit-ai-generated:v1 -->
 - An API key from a supported hosted provider, or a running local OpenAI-compatible inference server.
 
-Optional:
-- GitHub CLI (`gh`) makes private-repository authentication and cloning easier.
 
 > **Important:** A ChatGPT subscription does not include API credits for OpenAI or other hosted providers. Provider API usage and billing are separate.
 
@@ -113,53 +111,19 @@ winget install --id Python.Python.3.12 -e
 winget install --id Git.Git -e
 ```
 
-Install GitHub CLI as well (recommended for private repository access):
-
-```powershell
-winget install --id GitHub.cli -e
-```
-
-Close and reopen PowerShell after installation. Check that the commands are available:
-
-```powershell
-py --version
-git --version
-gh --version
-```
-
 Python must report version 3.11 or newer. If `py` is unavailable, try `python --version` and use `python` instead of `py` in the remaining commands.
 
-### Step 2 — Sign in to GitHub
-
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:8c9c42525f433fcbea3aa5d26c07419dc5b76c04fe74b424c791b9d6b418b313 -->
-
-GitHub sign-in is optional for cloning. To authenticate for development:
-
-<!-- /coderabbit-ai-generated:v1 -->
-
-```powershell
-gh auth login
-```
-
-Follow the prompts and complete browser authentication. Verify the account:
-
-```powershell
-gh auth status
-```
-
-### Step 3 — Clone the repository
+### Step 2 — Clone the public repository
 
 ```powershell
 cd $HOME
-gh repo clone TheNotXDev/NotX-Agent
+git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
 ```
 
 If you already have the repository cloned, go into its folder instead of cloning it again.
 
-### Step 4 — Create and activate a virtual environment
+### Step 3 — Create and activate a virtual environment
 
 ```powershell
 py -3.12 -m venv .venv
@@ -175,7 +139,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 
 This change applies only to the current PowerShell process. It does not permanently change the system execution policy.
 
-### Step 5 — Install NotX
+### Step 4 — Install NotX
 
 ```powershell
 python -m pip install --upgrade pip
@@ -184,7 +148,7 @@ python -m pip install -e ".[dev]"
 
 
 
-### Step 6 — Verify the installation
+### Step 5 — Verify the installation
 
 ```powershell
 notx --help
@@ -200,7 +164,7 @@ If PowerShell says that `notx` is not recognized, confirm that the virtual envir
 .\.venv\Scripts\Activate.ps1
 ```
 
-### Step 7 — Configure and launch NotX
+### Step 6 — Configure and launch NotX
 
 ```powershell
 notx setup
@@ -216,7 +180,7 @@ To leave the interactive session, enter `/exit`.
 
 ## 2. Android with Termux
 
-Use the current Termux app from a trusted source such as F-Droid or the official Termux GitHub releases. Avoid mixing Termux and plugin apps installed from different sources because Android signature mismatches can prevent them from working together.
+Use the current Termux app from a trusted source such as F-Droid or the official Termux GitHub releases. Avoid mixing Termux and add-on apps installed from different sources because Android signature mismatches can prevent them from working together.
 
 ### Step 1 — Install Termux
 
@@ -244,31 +208,11 @@ gh --version
 
 Python must be version 3.11 or newer.
 
-### Step 4 — Authenticate with GitHub
-
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:c83374dae727d998622447684789ba88428564e6f67dc17049dfdfbd3caed800 -->
-
-Sign-in is optional for public HTTPS clones. To use an authenticated GitHub CLI session:
-
-<!-- /coderabbit-ai-generated:v1 -->
-
-```sh
-gh auth login
-```
-
-Follow the prompts. Check the authentication status:
-
-```sh
-gh auth status
-```
-
-### Step 5 — Clone the repository
+### Step 4 — Clone the public repository
 
 ```sh
 cd ~
-gh repo clone TheNotXDev/NotX-Agent
+git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
 ```
 
@@ -278,7 +222,7 @@ If you already cloned the repository, simply move into its directory:
 cd ~/NotX-Agent
 ```
 
-### Step 6 — Create and activate a virtual environment
+### Step 5 — Create and activate a virtual environment
 
 ```sh
 python -m venv .venv
@@ -287,7 +231,7 @@ source .venv/bin/activate
 
 When the environment is active, your shell prompt will usually show `.venv`.
 
-### Step 7 — Install NotX
+### Step 6 — Install NotX
 
 ```sh
 python -m pip install --upgrade pip
@@ -296,7 +240,7 @@ python -m pip install -e ".[dev]"
 
 
 
-### Step 8 — Verify the installation
+### Step 7 — Verify the installation
 
 ```sh
 notx --help
@@ -306,7 +250,7 @@ python -m compileall -q src
 pytest -q
 ```
 
-### Step 9 — Configure and launch NotX
+### Step 8 — Configure and launch NotX
 
 ```sh
 notx setup
@@ -330,7 +274,7 @@ To exit the interactive chat, type `/exit`.
 
 ## 3. Linux
 
-The following commands use **Ubuntu or Debian**. On another distribution, install the equivalent Python 3.11+, Python venv/pip, Git, and GitHub CLI packages with that distribution's package manager.
+The following commands use **Ubuntu or Debian**. On another distribution, install the equivalent Python 3.11+, Python venv/pip, and Git packages with that distribution's package manager.
 
 ### Step 1 — Install system prerequisites
 
@@ -348,41 +292,15 @@ git --version
 
 Python must be version 3.11 or newer. If your distribution provides an older Python version, install a supported version before continuing.
 
-Install GitHub CLI if you want to use it for private repository authentication. Follow the official installation instructions for your Linux distribution: https://github.com/cli/cli/blob/trunk/docs/install_linux.md
-
-### Step 2 — Authenticate with GitHub
-
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:b03e9098b4a1de61985daf89d6f6767ec88b4b72e0b2fdcf4e61f1ade8af8dcc -->
-
-Public HTTPS clones do not require authentication. To sign in with the optional GitHub CLI:
-
-<!-- /coderabbit-ai-generated:v1 -->
-
-```sh
-gh auth login
-gh auth status
-```
-
-Complete the login flow with an account that has access to the repository.
-
-### Step 3 — Clone the repository
+### Step 2 — Clone the public repository
 
 ```sh
 cd ~
-gh repo clone TheNotXDev/NotX-Agent
-cd NotX-Agent
-```
-
-If you use Git over HTTPS or SSH without GitHub CLI, authenticate Git first, then clone:
-
-```sh
 git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
 ```
 
-### Step 4 — Create and activate a virtual environment
+### Step 3 — Create and activate a virtual environment
 
 ```sh
 python3 -m venv .venv
@@ -841,7 +759,7 @@ NotX is designed to operate within permissions granted by its operator. AI infer
 - **Limited Android controls:** ADB can inspect authorized devices and perform approved taps, restricted text entry, and allowlisted key events. App workflows, screenshots, accessibility inspection, and full device automation are not implemented.
 - **Full System is not root:** it does not bypass OS, Android sandbox, or account permissions.
 - **Local API only:** the gateway is not hardened for public internet deployment.
-- **Platform validation:** a Windows/Linux CI matrix is configured, but the latest GitHub Actions jobs have not completed yet. Termux still requires testing on a real Android installation.
+- **Platform validation:** the current candidate's hosted CI matrix is green for Ubuntu, Windows, and Intel macOS. This is CI evidence, not native operator acceptance. Termux still requires testing on a real Android installation.
 
 Review the [Security model](docs/SECURITY.md) before enabling local capabilities. See [Architecture](docs/ARCHITECTURE.md) for the runtime flow and module responsibilities.
 
@@ -866,7 +784,7 @@ python -m compileall -q src
 pytest -q
 ```
 
-The [GitHub Actions workflow](.github/workflows/tests.yml) builds the wheel and runs tests on Ubuntu with Python 3.11–3.14, and on Windows and Intel macOS with Python 3.11 and 3.14. Termux is not covered by that matrix and must be tested on a real Android installation.
+The GitHub Actions workflow builds the wheel and runs its configured Ubuntu, Windows, and Intel macOS matrix. The latest candidate has green hosted CI, but hosted runners do not replace native operator acceptance. Termux is not covered and must be tested on a real Android installation.
 
 ## Roadmap
 
@@ -916,20 +834,6 @@ python --version
 ```
 
 Install Python 3.11 or newer, create the virtual environment again with that interpreter, and reinstall NotX.
-
-### Private repository clone is denied
-
-Confirm that you are signed in to the correct GitHub account and that the account has access:
-
-```sh
-gh auth status
-```
-
-If needed, authenticate again:
-
-```sh
-gh auth login
-```
 
 ### Provider configuration fails
 
