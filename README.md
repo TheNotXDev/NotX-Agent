@@ -113,7 +113,7 @@ Install Python 3.11 or newer and Git for Windows. Without winget, use the Window
 If Windows Package Manager (`winget`) is available, open PowerShell and run:
 
 ```powershell
-winget install --id Python.Python.3.12 -e
+winget install --id Python.Python.3.11 -e
 winget install --id Git.Git -e
 ```
 
@@ -128,6 +128,17 @@ cd NotX-Agent
 git fetch origin refs/heads/integration/v1-final-candidate:refs/remotes/origin/integration/v1-final-candidate
 git switch --detach refs/remotes/origin/integration/v1-final-candidate
 git rev-parse HEAD
+# Record this exact SHA as CANDIDATE_SHA and use it on every platform.
+**Re-testing the same candidate on another machine or later:** use the recorded SHA, never the moving branch tip:
+
+```sh
+git fetch origin
+git checkout --detach CANDIDATE_SHA
+git rev-parse HEAD
+```
+
+Replace `CANDIDATE_SHA` with the exact 40-character SHA recorded during the first checkout and verify the printed value matches it. Every Windows, Linux and Termux acceptance run must use that same SHA. If the candidate changes, record a new SHA and restart acceptance for all platforms.
+
 ```
 
 If you already have the repository cloned, use a clean checkout for the candidate so that existing work stays untouched.
@@ -135,7 +146,7 @@ If you already have the repository cloned, use a clean checkout for the candidat
 ### Step 3 — Create and activate a virtual environment
 
 ```powershell
-py -3.12 -m venv .venv
+py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
@@ -224,6 +235,17 @@ cd NotX-Agent
 git fetch origin refs/heads/integration/v1-final-candidate:refs/remotes/origin/integration/v1-final-candidate
 git switch --detach refs/remotes/origin/integration/v1-final-candidate
 git rev-parse HEAD
+# Record this exact SHA as CANDIDATE_SHA and use it on every platform.
+**Re-testing the same candidate on another machine or later:** use the recorded SHA, never the moving branch tip:
+
+```sh
+git fetch origin
+git checkout --detach CANDIDATE_SHA
+git rev-parse HEAD
+```
+
+Replace `CANDIDATE_SHA` with the exact 40-character SHA recorded during the first checkout and verify the printed value matches it. Every Windows, Linux and Termux acceptance run must use that same SHA. If the candidate changes, record a new SHA and restart acceptance for all platforms.
+
 ```
 
 If you already cloned the repository, simply move into its directory:
@@ -310,6 +332,17 @@ cd NotX-Agent
 git fetch origin refs/heads/integration/v1-final-candidate:refs/remotes/origin/integration/v1-final-candidate
 git switch --detach refs/remotes/origin/integration/v1-final-candidate
 git rev-parse HEAD
+# Record this exact SHA as CANDIDATE_SHA and use it on every platform.
+**Re-testing the same candidate on another machine or later:** use the recorded SHA, never the moving branch tip:
+
+```sh
+git fetch origin
+git checkout --detach CANDIDATE_SHA
+git rev-parse HEAD
+```
+
+Replace `CANDIDATE_SHA` with the exact 40-character SHA recorded during the first checkout and verify the printed value matches it. Every Windows, Linux and Termux acceptance run must use that same SHA. If the candidate changes, record a new SHA and restart acceptance for all platforms.
+
 ```
 
 ### Step 3 — Create and activate a virtual environment
