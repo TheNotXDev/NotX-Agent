@@ -117,8 +117,14 @@ append_message(key, "user", marker, db_path=path)
 """
 
     def write(index):
-        subprocess.run([sys.executable, "-c", worker, str(path), str(index)],
-                       timeout=25, check=True, capture_output=True)
+        result = subprocess.run(
+            [sys.executable, "-c", worker, str(path), str(index)],
+            timeout=25, check=False, capture_output=True, text=True,
+        )
+        assert result.returncode == 0, (
+            f"worker {index} failed with {result.returncode}: "
+            f"stdout={result.stdout!r} stderr={result.stderr!r}"
+        )
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(write, range(8)))
