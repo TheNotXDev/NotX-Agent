@@ -466,3 +466,49 @@ def _validate_restored(db: sqlite3.Connection) -> None:
                 query = f"PRAGMA {pragma}({table})"  # table originates in our own schema
                 if db.execute(query).fetchall() != reference.execute(query).fetchall():
                     raise ValueError("Backup schema does not match the NotX conversation store.")
+        expected_checks = {
+            row["name"]: _check_constraints(row["sql"])
+            for row in reference.execute("SELECT name, sql FROM sqlite_schema WHERE type='table'")
+        }
+        actual_checks = {
+            row["name"]: _check_constraints(row["sql"])
+            for row in db.execute("SELECT name, sql FROM sqlite_schema WHERE type='table'")
+            if row["name"] in expected_checks
+        }
+        if actual_checks != expected_checks:
+            raise ValueError("Backup CHECK constraints do not match the NotX conversation store.")
+
+
+def _check_constraints(create_sql: str | None) -> tuple[str, ...]:
+    """Return normalized CHECK expressions from one canonical CREATE TABLE statement."""
+    import re
+
+    sql = create_sql or ""
+    marker = re.compile(r"\\bCHECK\\s*\\(", re.IGNORECASE)
+    expressions = []
+    position = 0
+    while match := marker.search(sql, position):
+        index = match.end()
+        start = index
+        depth = 1
+        quote = None
+        while index < len(sql) and depth:
+            char = sql[index]
+            if quote:
+                if char == quote:
+                    if quote == "'" and index + 1 < len(sql) and sql[index + 1] == quote:
+                        index += 1
+                    else:
+                        quote = None
+            elif char in ("'", '"', "`"):
+                quote = char
+            elif char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+            index += 1
+        if depth:
+            raise ValueError("Backup contains a malformed CHECK constraint.")
+        expressions.append(re.sub(r"\\s+", "", sql[start:index - 1]).casefold())
+        position = index
+    return tuple(expressions)
