@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import os
 import stat
 import tempfile
 import threading
+import time
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -35,8 +37,22 @@ def file_lock(path: Path) -> Iterator[None]:
                 if handle.tell() == 0:
                     handle.write(b"0")
                     handle.flush()
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                deadline = time.monotonic() + 30.0
+                while True:
+                    handle.seek(0)
+                    try:
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError as exc:
+                        lock_conflict = (
+                            exc.errno in {errno.EACCES, errno.EAGAIN, errno.EDEADLK}
+                            or getattr(exc, "winerror", None) == 33
+                        )
+                        if not lock_conflict:
+                            raise
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError(f"Timed out waiting for storage lock: {lock_path}") from exc
+                        time.sleep(0.05)
             else:
                 import fcntl
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
