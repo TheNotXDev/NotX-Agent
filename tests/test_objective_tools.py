@@ -140,7 +140,7 @@ def test_objective_failure_is_recorded_without_request_content(monkeypatch):
 
     events = []
 
-    def fail_objective(text, history=None, *, expect_text=None):
+    def fail_objective(text, history=None):
         raise RuntimeError("private request text")
 
     monkeypatch.setattr(agent, "_run_objective", fail_objective)
@@ -182,7 +182,7 @@ def test_workspace_read_bounds_bytes_after_open(tmp_path, monkeypatch):
     path.write_bytes(b"small")
     original = tool_runtime.os.open
     def grow(path_arg, flags, *args, **kwargs):
-        if path_arg == path:
+        if path_arg == path or (path_arg == path.name and "dir_fd" in kwargs):
             path.write_bytes(b"x" * (tool_runtime.MAX_READ_BYTES + 1))
         return original(path_arg, flags, *args, **kwargs)
     monkeypatch.setattr(tool_runtime.os, "open", grow)
@@ -243,3 +243,47 @@ def test_created_file_is_verified_before_dispatch_reports_success(tmp_path, monk
     with pytest.raises(OSError, match="read-back verification"):
         tool_runtime.execute_tool("write_text_file", {"path": "new", "content": "expected"})
     assert not (tmp_path / "new").exists()
+
+
+def test_trusted_read_uses_the_workspace_named_in_the_authorization(tmp_path, monkeypatch):
+    from notx import tool_runtime
+
+    first, second = tmp_path / "first", tmp_path / "second"
+    for root in (first, second):
+        root.mkdir()
+        (root / "note").write_text(root.name)
+    original = {"access": {"mode": "standard"}, "workspace": {"root": str(first)},
+                "approval": {"policy": "trusted", "trusted_root": str(first)}}
+    changed = {**original, "workspace": {"root": str(second)}}
+    snapshots = iter([original, original])
+    monkeypatch.setattr(tool_runtime, "load_config", lambda: next(snapshots, changed))
+    result = tool_runtime.execute_tool("read_text_file", {"path": "note"})
+    assert result == "first"
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX directory descriptors")
+def test_workspace_child_operations_remain_in_pinned_directory(tmp_path):
+    import os
+    from notx.tool_runtime import _workspace_directory
+
+    parent = tmp_path / "work"
+    child = parent / "notes"
+    child.mkdir(parents=True)
+    with _workspace_directory(parent, child) as (_, options):
+        child.rename(parent / "original")
+        child.mkdir()
+        fd = os.open("record", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, **options)
+        os.close(fd)
+    assert (parent / "original" / "record").is_file()
+    assert not (child / "record").exists()
+
+
+@pytest.mark.skipif(__import__("os").name != "nt", reason="Windows directory pin")
+def test_workspace_directory_remains_pinned_until_listing_finishes(tmp_path):
+    from notx.tool_runtime import _workspace_directory
+
+    child = tmp_path / "notes"
+    child.mkdir()
+    with _workspace_directory(tmp_path, child):
+        with pytest.raises(PermissionError):
+            child.rename(tmp_path / "moved")
+    child.rename(tmp_path / "moved")
