@@ -533,6 +533,7 @@ This is a foreground session. See [provider profiles](docs/PROVIDERS.md) for loc
 | `notx approval always-approval` | Enable routine low/medium-risk auto-approval after confirmation |
 | `notx soul` | Show active SOUL.md instructions |
 | `notx soul path` | Show the active SOUL.md file path |
+| `notx soul edit` | Edit the operator-owned SOUL.md override |
 | `notx skills list` | List installed local skills |
 | `notx skills inspect PATH` | Inspect a local SKILL.md file |
 | `notx skills install PATH` | Install a local skill manifest after confirmation |
@@ -543,12 +544,19 @@ This is a foreground session. See [provider profiles](docs/PROVIDERS.md) for loc
 | `notx stop` | Enable the persistent emergency stop |
 | `notx resume` | Resume after two separate confirmations |
 | `notx update` | Show source update instructions |
+| `notx-conversations new --project PROJECT` | Create a conversation |
 | `notx-conversations list --project PROJECT` | List conversations in a project |
+| `notx-conversations show ID` | Display a conversation |
+| `notx-conversations search QUERY --project PROJECT` | Search conversation messages |
+| `notx-conversations add ID --role user/assistant/system CONTENT` | Append a message |
+| `notx-conversations delete ID` | Delete a conversation after confirmation |
 | `notx-conversations steps ID` | Show recorded tool-step outcomes |
 | `notx-conversations attach ID FILE` | Attach a local file to a conversation |
 | `notx-conversations attachments ID` | List conversation attachments |
 | `notx-conversations export-attachment ID ATTACHMENT_ID PATH` | Export an attachment without overwriting an existing path |
 | `notx-conversations backup PATH` / `restore PATH` | Back up or restore conversation state |
+| `notx-conversations cleanup-candidates` | Suggest inactive conversations without deleting them |
+| `notx-conversations status` | Show storage size and database integrity |
 
 ## Access profiles and terminal permissions
 
