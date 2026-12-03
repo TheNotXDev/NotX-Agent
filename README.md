@@ -506,6 +506,13 @@ This is a foreground session. See [provider profiles](docs/PROVIDERS.md) for loc
 | `notx acc --revoke-tool terminal` | Revoke terminal permission in Custom mode |
 | `notx model` | Show provider settings |
 | `notx model --provider NAME --name MODEL` | Configure a provider |
+| `notx model --verify` | Verify the configured provider with one small request |
+| `notx profile list` | List saved provider profiles |
+| `notx profile save/use/remove NAME` | Manage a saved provider profile |
+| `notx model-file import PATH.gguf --sha256 DIGEST --license REF` | Import a verified local GGUF copy; does not download or run it |
+| `notx model-file remove DIGEST` | Remove a managed GGUF copy after approval |
+| `notx project-install PATH.whl --sha256 DIGEST` | Install a reviewed offline wheel into the workspace environment |
+| `notx policy suggest/ask/trusted` | Set the objective-tool interaction policy |
 | `notx run` | Start the persistent terminal chat |
 | `notx mobile devices` | List connected/authorized Android devices |
 | `notx mobile info SERIAL` | Read basic Android device information |
@@ -518,6 +525,8 @@ This is a foreground session. See [provider profiles](docs/PROVIDERS.md) for loc
 | `notx memory delete NUMBER` | Delete one note after confirmation |
 | `notx memory clear` | Delete all notes after confirmation |
 | `notx tools` | List registered tools |
+| `notx approval` | Show the routine-action approval mode |
+| `notx approval always-ask/always-approval` | Configure routine-action approval mode |
 | `notx soul` | Show active SOUL.md instructions |
 | `notx soul path` | Show the active SOUL.md file path |
 | `notx approval` | Show current approval mode |
@@ -532,6 +541,12 @@ This is a foreground session. See [provider profiles](docs/PROVIDERS.md) for loc
 | `notx stop` | Enable the persistent emergency stop |
 | `notx resume` | Resume after two separate confirmations |
 | `notx update` | Show source update instructions |
+| `notx-conversations list --project PROJECT` | List conversations in a project |
+| `notx-conversations steps ID` | Show recorded tool-step outcomes |
+| `notx-conversations attach ID FILE` | Attach a local file to a conversation |
+| `notx-conversations attachments ID` | List conversation attachments |
+| `notx-conversations export-attachment ID ATTACHMENT_ID PATH` | Export an attachment without overwriting an existing path |
+| `notx-conversations backup PATH` / `restore PATH` | Back up or restore conversation state |
 
 ## Access profiles and terminal permissions
 
@@ -799,9 +814,9 @@ The following are future areas of work and are **not available as completed feat
 
 <!-- /coderabbit-ai-generated:v1 -->
 - Browser automation and research workflows.
-- More advanced memory and persistent task management.
+- More advanced autonomous memory and persistent task management (beyond the current operator-saved notes and conversation history).
 - Broader Windows, Termux, and device-specific validation.
-- More capable local environment diagnostics, automatic dependency installation, and guided repair.
+- General dependency resolution, automatic repair/replay, and broader hardware/model compatibility assessment.
 
 ## Troubleshooting
 
