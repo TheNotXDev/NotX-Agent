@@ -55,6 +55,7 @@ def test_wheel_excludes_deferred_messaging_and_installs_cli(tmp_path):
         capture_output=True,
         text=True,
         env=env,
+        cwd=tmp_path,
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
