@@ -59,7 +59,7 @@ The taskkill fallback described below applies to the pre-job runner through `280
 - The package, Git, ADB and model-requested terminal paths use the managed subprocess runner. A STOP result carries exit code 130 and the stopped flag; the tool dispatcher treats it as an interruption. The manual terminal also returns 130. On POSIX, managed groups that ignore SIGTERM are escalated to SIGKILL. Windows uses taskkill /T /F and can fall back to terminating only the direct child. Detached processes are outside this guarantee. Native Windows CI for the earlier PR heads does not verify the latest audit branch.
 
 <!-- /coderabbit-ai-generated:v1 -->
-- The API is local-only. TLS, remote authentication, rate limiting, and deployment hardening are not implemented.
+- The API is intentionally loopback-only. Public deployment, TLS termination, remote authentication, production rate limiting and deployment hardening are outside the NotX product plan.
 - Do not commit API keys, tokens, passwords, or private configuration.
 
 <!-- coderabbit-ai-generated:v1 -->
