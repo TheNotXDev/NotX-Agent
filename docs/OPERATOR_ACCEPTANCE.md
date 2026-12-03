@@ -115,7 +115,7 @@ Repeat during a long model request. A provider may continue billing for a reques
 
 ## Product-scope exclusions: negative acceptance
 
-Confirm the V1 install, CLI help, setup wizard and wheel do **not** offer Discord/Telegram bots or automation, voice/STT/TTS, executable third-party plugin lifecycle, scheduler/recurrence, browser automation, remote approvals, desktop/computer control, Web/PWA dashboards, or advanced phone/app automation. These are excluded from the NotX product plan and have no implied V2/V3/V4 commitment. Legacy source files may remain inert only for compatibility tests; they must not become runtime or installation dependencies.
+Confirm the V1 install, CLI help, setup wizard and wheel do **not** offer Discord/Telegram bots or automation, voice/STT/TTS, graphical desktop UI, executable third-party plugin lifecycle, scheduler/recurrence, browser automation, remote approvals, desktop/computer control, Web/PWA dashboards, autonomous self-improvement/self-modifying code, or advanced phone/app automation. These are excluded from the NotX product plan and have no implied V2/V3/V4 commitment. Legacy source files may remain inert only for compatibility tests; they must not become runtime or installation dependencies.
 
 ## Platform result
 
