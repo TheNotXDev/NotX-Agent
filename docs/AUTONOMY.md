@@ -41,15 +41,15 @@ Discord and Telegram adapters are not part of the NotX product scope and have no
 
 ## V1 work still requiring completion or stronger evidence
 
-- Whole-objective deadline enforcement and completion verification beyond individual CLI tool rounds.
-- Durable execution journaling and lifecycle reporting for gateway-triggered objectives.
-- A bounded decision on dependency repair for the V1 supported environments; do not turn this into a universal package manager.
-- Broader compatibility and recovery tests across supported local model servers and model response formats.
-- Native Windows process-descendant verification, especially when a process leader exits before descendants.
-- Real hosted-provider verification using an Owner-approved account and spending limit.
-- Native operator acceptance on Windows, macOS, and Android ARM64 Termux.
+- Run the full integrated test suite, wheel build and installed CLI checks on the new integration branch; PR #12's earlier green workflow is not evidence for the new combined branch.
+- Revalidate the 16 unresolved PR #6 review threads and the three PR #13 documentation findings against the combined source.
+- Expand local-model compatibility and recovery tests across supported local servers and tool-call response formats.
+- Complete native operator acceptance on Windows, macOS, Linux and Android ARM64 Termux.
+- Run a live hosted-provider verification only with an Owner-approved account, model and spending limit.
 
-These are V1 completion or acceptance items, not promises to add unrelated interfaces or automation systems.
+The 300-second objective deadline, explicit optional final text condition, CLI tool-step journal and gateway objective lifecycle journal are implemented on the preserved PR #12 base. The integration branch adds a provider timeout cap and ports workspace/restore hardening; its tests are still pending.
+
+These are V1 verification and acceptance gates, not promises to add unrelated interfaces or automation systems.
 
 
 ## Environment and dependency installer
