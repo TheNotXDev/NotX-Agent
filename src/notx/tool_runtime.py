@@ -1,6 +1,7 @@
 """Permission-enforced built-in tools for the NotX objective loop."""
 from __future__ import annotations
 
+from contextlib import ExitStack, contextmanager
 import json
 import os
 import stat
@@ -136,10 +137,9 @@ def workspace_root(config: dict | None = None) -> Path:
     return root.resolve()
 
 
-def _workspace_path(value: str, *, must_exist: bool) -> Path:
+def _workspace_path(value: str, *, root: Path, must_exist: bool) -> Path:
     if not isinstance(value, str) or not value or "\x00" in value:
         raise ValueError("A valid workspace-relative path is required.")
-    root = workspace_root()
     candidate = Path(value).expanduser()
     if candidate.is_absolute() and candidate.is_symlink():
         raise PermissionError("Symbolic-link paths are not accepted by workspace tools.")
@@ -162,6 +162,29 @@ def _workspace_path(value: str, *, must_exist: bool) -> Path:
     if not candidate.parent.exists() and not must_exist:
         raise FileNotFoundError("Parent directory does not exist; NotX will not create directories implicitly.")
     return candidate
+
+
+@contextmanager
+def _workspace_directory(root: Path, directory: Path):
+    """Pin each directory from the resolved workspace through the operation."""
+    relative = directory.relative_to(root)
+    with ExitStack() as stack:
+        if os.name == "nt":
+            from .storage import pin_windows_directory
+            current = root
+            stack.enter_context(pin_windows_directory(current))
+            for part in relative.parts:
+                current = current / part
+                stack.enter_context(pin_windows_directory(current))
+            yield current, {}
+        else:
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            fd = os.open(root, flags)
+            stack.callback(os.close, fd)
+            for part in relative.parts:
+                fd = os.open(part, flags, dir_fd=fd)
+                stack.callback(os.close, fd)
+            yield fd, {"dir_fd": fd}
 
 
 def available_tools(config: dict | None = None) -> list[dict]:
@@ -215,28 +238,37 @@ def execute_tool(name: str, arguments: dict[str, Any]) -> str:
 def _list_directory(arguments, config):
     if set(arguments) - {"path"}:
         raise ValueError("Unexpected list_directory argument.")
-    path = _workspace_path(arguments.get("path", "."), must_exist=True)
+    root = workspace_root(config)
+    path = _workspace_path(arguments.get("path", "."), root=root, must_exist=True)
     if not path.is_dir():
         raise ValueError("Requested path is not a directory.")
     entries = []
-    for entry in nsmallest(MAX_DIRECTORY_ENTRIES, path.iterdir(), key=lambda item: item.name.casefold()):
-        entries.append({"name": entry.name, "type": "symlink" if entry.is_symlink() else "directory" if entry.is_dir() else "file"})
-    return json.dumps({"path": str(path.relative_to(workspace_root())), "entries": entries})
+    with _workspace_directory(root, path) as (directory, _), os.scandir(directory) as scan:
+        for entry in nsmallest(MAX_DIRECTORY_ENTRIES, scan, key=lambda item: item.name.casefold()):
+            entries.append({"name": entry.name, "type": "symlink" if entry.is_symlink() else
+                            "directory" if entry.is_dir(follow_symlinks=False) else "file"})
+    return json.dumps({"path": str(path.relative_to(root)), "entries": entries})
 
 
 def _read_text_file(arguments, config):
     if set(arguments) != {"path"}:
         raise ValueError("read_text_file requires only the path argument.")
-    path = _workspace_path(arguments["path"], must_exist=True)
-    expected = path.lstat()
-    if not stat.S_ISREG(expected.st_mode):
+    root = workspace_root(config)
+    path = _workspace_path(arguments["path"], root=root, must_exist=True)
+    if path == root:
         raise ValueError("Only regular workspace files can be read.")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
-    with os.fdopen(os.open(path, flags), "rb") as stream:
-        actual = os.fstat(stream.fileno())
-        if not stat.S_ISREG(actual.st_mode) or not os.path.samestat(expected, actual):
-            raise ToolDenied("Workspace file changed during access.")
-        data = stream.read(MAX_READ_BYTES + 1)
+    with _workspace_directory(root, path.parent) as (_, options):
+        leaf = path.name if options else path
+        expected = os.stat(leaf, follow_symlinks=False, **options)
+        if (not stat.S_ISREG(expected.st_mode) or
+                getattr(expected, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise ValueError("Only regular workspace files can be read.")
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+        with os.fdopen(os.open(leaf, flags, **options), "rb") as stream:
+            actual = os.fstat(stream.fileno())
+            if not stat.S_ISREG(actual.st_mode) or not os.path.samestat(expected, actual):
+                raise ToolDenied("Workspace file changed during access.")
+            data = stream.read(MAX_READ_BYTES + 1)
     if len(data) > MAX_READ_BYTES:
         raise ValueError("File exceeds the 200 KB read limit.")
     try:
@@ -272,7 +304,8 @@ def _write_text_file(arguments, config):
         raise ValueError("write_text_file requires path and text content.")
     if len(arguments["content"]) > MAX_WRITE_CHARS:
         raise ValueError("File content exceeds the 100,000-character limit.")
-    path = _workspace_path(arguments["path"], must_exist=False)
+    root = workspace_root(config)
+    path = _workspace_path(arguments["path"], root=root, must_exist=False)
     if not request_approval(
         "Create new workspace file " + str(path),
         "medium",
@@ -281,31 +314,33 @@ def _write_text_file(arguments, config):
         return DeniedToolResult(json.dumps({"cancelled": True, "reason": "Approval not granted."}))
     require_running()
     _require_current_grant("write_text_file")
-    if _workspace_path(arguments["path"], must_exist=False) != path:
+    if workspace_root(load_config()) != root or _workspace_path(arguments["path"], root=root, must_exist=False) != path:
         raise ToolDenied("Workspace path changed during approval.")
     # O_EXCL prevents a race from overwriting a file created after the path check.
-    try:
-        content = arguments["content"].encode("utf-8")
-        descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
-    except FileExistsError:
-        raise FileExistsError(f"Refusing to overwrite existing file: {arguments['path']}") from None
-    identity = os.fstat(descriptor)
-    try:
-        with os.fdopen(descriptor, "w+b") as stream:
-            stream.write(content)
-            stream.flush()
-            os.fsync(stream.fileno())
-            stream.seek(0)
-            if stream.read(len(content) + 1) != content or not os.path.samestat(identity, path.lstat()):
-                raise OSError("Created file did not pass read-back verification.")
-    except Exception:
+    with _workspace_directory(root, path.parent) as (_, options):
+        leaf = path.name if options else path
         try:
-            if os.path.samestat(identity, path.lstat()):
-                path.unlink()
-        except OSError:
-            pass
-        raise
-    return json.dumps({"created": str(path.relative_to(workspace_root()))})
+            content = arguments["content"].encode("utf-8")
+            descriptor = os.open(leaf, os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600, **options)
+        except FileExistsError:
+            raise FileExistsError(f"Refusing to overwrite existing file: {arguments['path']}") from None
+        identity = os.fstat(descriptor)
+        try:
+            with os.fdopen(descriptor, "w+b") as stream:
+                stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
+                stream.seek(0)
+                if stream.read(len(content) + 1) != content or not os.path.samestat(identity, os.stat(leaf, follow_symlinks=False, **options)):
+                    raise OSError("Created file did not pass read-back verification.")
+        except Exception:
+            try:
+                if os.path.samestat(identity, os.stat(leaf, follow_symlinks=False, **options)):
+                    os.unlink(leaf, **options)
+            except OSError:
+                pass
+            raise
+    return json.dumps({"created": str(path.relative_to(root))})
 
 
 def _inspect_environment(arguments, config):

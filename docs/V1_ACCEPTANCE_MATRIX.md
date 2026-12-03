@@ -49,4 +49,12 @@ Evidence snapshot: 2026-12-03 UTC. PR #6, #10, #11 and #12 heads and workflows w
 <!-- /coderabbit-ai-generated:v1 -->
 - **NOT STARTED or deferred:** terminal branding until the core passes; voice; Discord/Telegram activation; browser automation, remote approvals and broader app integrations.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:01f8d6c8879f408e99ba1307354e67de5af3e8e6338e82f162d84418ae9ea95a -->
+
 For native verification use the [operator checklist](OPERATOR_ACCEPTANCE.md). Do not share credentials or trace logs containing private prompts.
+
+PR #14 follow-up: workspace authorization, bounded read recovery and restore integrity are CI-TESTED at `636bf638eb09a6e40f33c4bb82fa62e5e46c7f55` ([nine jobs](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47051352706)). See the [remaining-work register](WORKSTREAM_B_PROGRESS.md) for outstanding operator gates.
+
+<!-- /coderabbit-ai-generated:v1 -->

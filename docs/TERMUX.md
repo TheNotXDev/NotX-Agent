@@ -20,14 +20,19 @@ NotX requires Python 3.11 or newer. Do not run it as root.
 
 GitHub CLI and GitHub sign-in are not required for this public HTTPS repository.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c7a03c499fb3ca03dfb6cc1a9bd1546d48489d0c55dde17b5ef8142a6ea9d300 -->
+
 ```sh
 cd ~
 git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
-git fetch origin refs/pull/12/head:refs/remotes/origin/pr/12
-git switch --detach 280b990cdb2fa77664183eb1eff9d100c615f869
+git switch --detach 993aecb6ce5c210a1317aec7e337f1452317955a
 git rev-parse HEAD
 ```
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 The SHA above identifies the audited V1 candidate snapshot. If testing a later candidate, use and record its exact published SHA.
 
