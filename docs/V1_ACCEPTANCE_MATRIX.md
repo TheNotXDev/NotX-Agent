@@ -1,6 +1,6 @@
 # NotX V1 acceptance matrix
 
-Evidence snapshot: 2026-12-03. This matrix separates implementation evidence, CI, live testing and native operator acceptance. The current integration branch has not yet run CI; PR #12's 9/9 result applies only to its exact base SHA, not to this branch.
+Evidence snapshot: 2026-12-03. This matrix separates implementation evidence, CI, live testing and native operator acceptance. CI status must be taken from the latest PR #15 workflow for its exact current head; PR #12's earlier 9/9 result does not transfer to this integration branch.
 
 | ID | Area | Status | Evidence and remaining limit |
 |---|---|---|---|
@@ -20,12 +20,12 @@ Evidence snapshot: 2026-12-03. This matrix separates implementation evidence, CI
 | 14 | Local API gateway | IMPLEMENTED ON PR #12 BASE; INTEGRATION TEST PENDING | Authenticated loopback gateway, bounded request size/concurrency, objective execution and durable journal lifecycle. It is not hardened for public internet deployment. |
 | 15 | Android ADB and Termux | IMPLEMENTED NARROWLY; PLATFORM BLOCKED | Authorized device listing, basic device info, approved taps, restricted text and allowlisted key events. Physical Android ARM64 Termux is the primary real-device acceptance target; no device acceptance run exists. |
 | 16 | Excluded interfaces | NEGATIVE-SCOPE CHECK | Voice/STT/TTS, graphical desktop/Web/PWA UI, Discord/Telegram bots, executable plugins, scheduler, browser/computer use, remote approvals, autonomous self-improvement/self-modifying code and advanced phone automation are excluded from V1. |
-| 17 | Integrated regression and packaging | BLOCKED ON THIS BRANCH | PR #12 base passed 9/9 at [workflow 47132001748](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47132001748). The integration branch has new code/docs and must pass one complete workflow on its own exact final SHA. |
+| 17 | Integrated regression and packaging | CI-TESTED ON CURRENT SNAPSHOT | PR #15 integration workflow [47147640676](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47147640676) passed 9/9 on SHA `40cbc7914cc63833d485e82910a4328ef2f48554`. Any later code or documentation commit requires checking the latest workflow against the new exact HEAD. |
 | 18 | Native operator acceptance | BLOCKED | Separate native Windows, macOS, Linux and Android ARM64 Termux sessions are still required. Hosted CI is not native operator acceptance. |
 
 ## V1 completion blockers
 
-1. Run full integrated CI, compile, pytest, wheel build and installed CLI checks on the final integration branch SHA. Fix every regression.
+1. Keep the full integrated CI, compile, pytest, wheel build and installed CLI checks green on the exact current PR #15 HEAD. Any new commit invalidates the previous exact-head result.
 2. Revalidate all 16 unresolved PR #6 review threads against the integrated source. Resolve only findings proven fixed or invalid; pay special attention to process-tree tests.
 3. Recheck the three PR #13 documentation findings against the integration branch. The candidate checkout, Custom write/terminal grants and skill-inspect path have been corrected, but original review threads remain formally unresolved.
 4. Run native operator acceptance on Windows, macOS and Linux.
