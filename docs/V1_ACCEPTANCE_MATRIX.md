@@ -6,7 +6,7 @@
 
 <!-- coderabbit-ai-generated-section:v1:2393a41f902ba5fb3d9e254983d64bbd4a57ed7dcd096dd976c359b739fe373b -->
 
-These results distinguish feature tests from operator acceptance. A scoped PASS establishes only the behavior in its evidence column. The full product has not passed acceptance.
+Evidence snapshot: 2026-12-03 UTC. PR heads and workflow runs below were re-fetched from GitHub. These results distinguish feature tests from operator acceptance. A scoped PASS establishes only the behavior in its evidence column. The full product has not passed acceptance.
 
 | ID | Result | Evidence and scope |
 |---|---|---|
@@ -32,7 +32,7 @@ These results distinguish feature tests from operator acceptance. A scoped PASS 
 | #6 | `ee914b175764fbe6e5eb15853a7bcf7ee81d2d51` | [46968697979](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697979) |
 | #10 | `f0c0cb7e835ff36f118d6250434e713124359a4f` | [46968694297](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968694297) |
 | #11 | `b1931ddfcc2abefc2fa0b9fcac767aa689f4be0f` | [46968697539](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697539) |
-| #12 | `af8e8f4f054db8edee7ac2010bc720245bada0ca` | [46970078816](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46970078816) |
+| #12 | `280b990cdb2fa77664183eb1eff9d100c615f869` | [46970989563](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46970989563) |
 
 
 
