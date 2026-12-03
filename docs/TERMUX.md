@@ -26,23 +26,29 @@ GitHub CLI and GitHub sign-in are not required for this public HTTPS repository.
 
 ```sh
 cd ~
-git clone https://github.com/TheNotXDev/NotX-Agent.git
+git clone --branch integration/v1-final-candidate --single-branch https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
-git fetch origin refs/heads/integration/v1-final-candidate:refs/remotes/origin/integration/v1-final-candidate
-git switch --detach refs/remotes/origin/integration/v1-final-candidate
 git rev-parse HEAD
 ```
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-Record the SHA printed by `git rev-parse HEAD` and compare it with the exact candidate revision assigned for the acceptance run. A hosted CI result does not replace the physical-device test.
+Record the 40-character SHA printed by `git rev-parse HEAD` as `EXPECTED_SHA` during the first platform run. For every repeat run or other platform, use the same recorded commit rather than a moving branch tip:
+
+```sh
+git fetch origin
+git checkout --detach EXPECTED_SHA
+git rev-parse HEAD
+```
+
+Replace `EXPECTED_SHA` with the exact recorded value and stop if the printed SHA differs. If the candidate changes, record a new SHA and restart acceptance on every platform. A hosted CI result does not replace the physical-device test.
 
 ## 3. Install in an isolated environment
 
 ```sh
 python -m venv .venv
 . .venv/bin/activate
-python -m pip install --upgrade pip
+python -m pip install --upgrade pip setuptools wheel
 python -m pip install -e ".[dev]"
 mkdir -p "$HOME/.notx-termux-test"
 chmod 700 "$HOME/.notx-termux-test"
