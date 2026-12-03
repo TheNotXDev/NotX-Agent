@@ -104,3 +104,15 @@ def test_setup_rejects_malformed_access_without_modifying_state(tmp_path, monkey
     assert cli.main(["setup", "--line"]) == 2
     assert "Access configuration" in capsys.readouterr().err
     assert json.loads(path.read_text()) == {"access": None, "memory": {"enabled": False}}
+
+
+@pytest.mark.parametrize("arguments", [["tap", "1", "2"], ["text", "hello"], ["key", "HOME"]])
+def test_mobile_cli_denial_exits_unsuccessfully(arguments, monkeypatch, capsys):
+    from notx import mobile
+
+    monkeypatch.setattr(mobile, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(mobile, "_device", lambda serial: serial)
+    monkeypatch.setattr(mobile, "request_approval", lambda *a, **kw: False)
+    monkeypatch.setattr(mobile, "_run", lambda *a: pytest.fail("denied action executed"))
+    assert cli.main(["mobile", arguments[0], "device-1", *arguments[1:]]) == 1
+    assert "Cancelled." in capsys.readouterr().out

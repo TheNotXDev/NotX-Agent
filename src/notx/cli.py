@@ -509,10 +509,10 @@ def main(argv=None):
             if args.action == "tap":
                 if len(args.args) != 3: print("Usage: notx mobile tap SERIAL X Y", file=sys.stderr); return 2
                 print(mobile_tools.tap(args.args[0], int(args.args[1]), int(args.args[2]))); return 0
-            if args.action == "text":
+            elif args.action == "text":
                 if len(args.args) < 2: print("Usage: notx mobile text SERIAL TEXT", file=sys.stderr); return 2
                 print(mobile_tools.type_text(args.args[0], " ".join(args.args[1:]))); return 0
-            if args.action == "key":
+            elif args.action == "key":
                 if len(args.args) != 2: print("Usage: notx mobile key SERIAL KEY", file=sys.stderr); return 2
                 print(mobile_tools.press_key(args.args[0], args.args[1])); return 0
         if args.command=="gateway":
