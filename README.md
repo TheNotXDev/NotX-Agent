@@ -166,7 +166,7 @@ This change applies only to the current PowerShell process. It does not permanen
 ### Step 4 — Install NotX
 
 ```powershell
-python -m pip install --upgrade pip setuptools wheell
+python -m pip install --upgrade pip setuptools wheel
 python -m pip install -e ".[dev]"
 ```
 
