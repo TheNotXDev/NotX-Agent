@@ -6,6 +6,7 @@ the operator explicitly deletes them.
 """
 from __future__ import annotations
 
+from collections import Counter
 import json
 import os
 import sqlite3
@@ -466,6 +467,8 @@ def _validate_restored(db: sqlite3.Connection) -> None:
                 query = f"PRAGMA {pragma}({table})"  # table originates in our own schema
                 if db.execute(query).fetchall() != reference.execute(query).fetchall():
                     raise ValueError("Backup schema does not match the NotX conversation store.")
+            if _unique_indexes(db, table) != _unique_indexes(reference, table):
+                raise ValueError("Backup unique indexes do not match the NotX conversation store.")
         expected_checks = {
             row["name"]: _check_constraints(row["sql"])
             for row in reference.execute("SELECT name, sql FROM sqlite_schema WHERE type='table'")
@@ -477,6 +480,20 @@ def _validate_restored(db: sqlite3.Connection) -> None:
         }
         if actual_checks != expected_checks:
             raise ValueError("Backup CHECK constraints do not match the NotX conversation store.")
+
+
+def _unique_indexes(db: sqlite3.Connection, table: str) -> Counter:
+    """Compare enforced uniqueness without depending on generated index names."""
+    indexes = db.execute(
+        'SELECT name, origin, partial FROM pragma_index_list(?) WHERE "unique" = 1', (table,)
+    ).fetchall()
+    return Counter(
+        (origin, partial, tuple(map(tuple, db.execute(
+            'SELECT cid, "desc", coll FROM pragma_index_xinfo(?) WHERE "key" = 1 ORDER BY seqno',
+            (name,),
+        ))))
+        for name, origin, partial in indexes
+    )
 
 
 def _check_constraints(create_sql: str | None) -> tuple[tuple[str, ...], ...]:

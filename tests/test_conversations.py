@@ -267,3 +267,17 @@ def test_restore_preserves_case_and_spacing_in_role_constraint(tmp_path, role):
     with pytest.raises(ValueError, match="CHECK constraints"):
         restore_conversations(backup, db_path=destination)
     assert not destination.exists()
+
+
+def test_restore_rejects_extra_uniqueness_that_prevents_normal_messages(tmp_path):
+    from contextlib import closing
+    from notx.conversations import restore_conversations
+
+    backup = tmp_path / "incompatible.sqlite"
+    create_conversation(db_path=backup)
+    with closing(sqlite3.connect(backup)) as db:
+        db.execute("CREATE UNIQUE INDEX one_per_role ON messages(role)")
+    destination = tmp_path / "restored.sqlite"
+    with pytest.raises(ValueError, match="unique indexes"):
+        restore_conversations(backup, db_path=destination)
+    assert not destination.exists()
