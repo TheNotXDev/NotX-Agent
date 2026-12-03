@@ -8,6 +8,10 @@ Record the revision under test, date, operator, environment and exit status. Pre
 
 Use a supported Termux installation on a real Android device. The repository is public; GitHub CLI and GitHub sign-in are not required for cloning. Use a fresh private working directory and a clean operator account. Replace EXPECTED with the exact **published candidate SHA** supplied by the owner; a mismatch stops the run. Keep the phone awake during process tests.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ebec622425cb35a610bd971b9524d1b7ee16448d8c8b7a9d4170f9e8ecd11c19 -->
+
 ```bash
 pkg install -y git python
 umask 077
@@ -23,7 +27,7 @@ run termux-info
 run python --version
 run git clone https://github.com/TheNotXDev/NotX-Agent.git source
 cd source
-run git fetch origin refs/pull/12/head:refs/remotes/origin/pr/12
+run git fetch origin
 read -rp 'Expected published candidate SHA: ' EXPECTED
 run git checkout --detach "$EXPECTED"
 run git rev-parse HEAD
@@ -51,6 +55,8 @@ run notx tools
 run notx acc custom
 run notx acc --allow-tool terminal
 ```
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 For a real foreground STOP check run the next command with `Approve`. From a second Termux session use the **same** absolute venv and NOTX_HOME printed by the first shell (`echo "$VIRTUAL_ENV" "$NOTX_HOME"`). Wait for READY, then run `notx stop`. The first command must return 130. Re-run the named process tests to check the resistant grandchild separately.
 

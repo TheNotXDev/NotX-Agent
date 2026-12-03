@@ -6,13 +6,18 @@ This checklist is for native operator acceptance, not CI. Record the exact candi
 
 The repository is public; GitHub CLI and sign-in are not required.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:92a134abd8165719afaafa1773796c40d181b88f509f8a827558e2bbf63c3320 -->
+
 ```sh
 git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
-git fetch origin refs/pull/12/head:refs/remotes/origin/pr/12
-git switch --detach 280b990cdb2fa77664183eb1eff9d100c615f869
+git switch --detach 993aecb6ce5c210a1317aec7e337f1452317955a
 git rev-parse HEAD
 ```
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Stop if the printed SHA differs from the candidate being formally accepted. For a newer release candidate, update the expected SHA before running this checklist.
 

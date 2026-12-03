@@ -1,4 +1,27 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:bfc5bd5b92034f83b45db145c124553986eb0b3f6d27541b13a88f3e9d811a61 -->
+
 # NotX V1 workstream progress
+
+## Remaining-work register — reconciliation on the PR #13 stack
+
+Core changes at `354954deea14c3ca0cfa66574ec1fe99168e738d`; public installation snapshot `993aecb6ce5c210a1317aec7e337f1452317955a` passed [all nine jobs](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47042839770). Current candidate runs are [listed by branch](https://github.com/TheNotXDev/NotX-Agent/actions/workflows/tests.yml?query=branch%3Afix%2Fv1-public-install-reconciliation); a green result on another SHA is insufficient.
+
+| ID / priority | Modules | Evidence | Next action or limit |
+|---|---|---|---|
+| R1 P0 | conversations, restore tests | IMPLEMENTED — reject orphan SQLite sidecars and incorrect table/foreign key layouts. Four new regressions failed before the change and passed after. | Preserve damaged state separately; restore into a fresh directory. |
+| R2 P0 | agent, V1 workflow tests | LIVE-TESTED — real local Qwen read a named alternative after an induced read failure. Two regressions prevent multiple corrective calls and repeated attempts after another failure. | No automatic replay of side effects or paid-model retries. |
+| R3 P1 | README, security, acceptance and Termux guides | IMPLEMENTED — ordinary public clone; candidate instructions select an explicit revision. | Confirm candidate SHA before operator testing. |
+| R4 P1 | local regression/package matrix | IMPLEMENTED — Ubuntu pytest: 272 passed, 4 Windows-only skips on each of Python 3.11–3.14; compile, wheel and isolated launchers passed. | Hosted runs and operator acceptance are distinct. |
+| R5 P1 | hosted provider, ACLs, native runtime | BLOCKED — no owner-approved paid account/budget or physical/native operator sessions. | Operator: use the native checklist, inspect Windows ACLs, record Termux ARM64 installation, active STOP and real provider results; do not send secrets. |
+| R6 P1 | dependency manager, plans, supervisor | IMPLEMENTED — inherited offline venv wheel verification and ordered CLI tool-round journal. | General dependency repair, whole-objective verification, gateway journaling and Windows descendants after a leader exits remain unverified or unfinished. |
+| R7 future | messaging, voice, plugins, scheduler, browser, Web/PWA, desktop control, remote approvals | DEFERRED | No activation or implementation in this milestone. |
+
+Earlier evidence below refers to the indicated revisions.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Evidence snapshot: 2026-12-03 UTC. This tracker records the currently verified PR heads and distinguishes implementation, automated CI, live tests, and operator acceptance. It is not a declaration that V1 is complete.
 

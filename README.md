@@ -86,7 +86,13 @@ The current build provides:
 
 ---
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b17fe71910573f7fffac85574cc050a60ef6dda6b2880c174212638602ef919c -->
+
 # Installation
+
+The public default branch does not yet contain the entire V1 stack. These instructions select a published, tested V1 snapshot after cloning. For formal acceptance of a different PR, use the exact SHA assigned by the Owner.
 
 Choose the instructions for your operating system. Follow the commands in order. Commands below assume a fresh installation unless stated otherwise.
 
@@ -119,9 +125,10 @@ Python must report version 3.11 or newer. If `py` is unavailable, try `python --
 cd $HOME
 git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
+git switch --detach 993aecb6ce5c210a1317aec7e337f1452317955a
 ```
 
-If you already have the repository cloned, go into its folder instead of cloning it again.
+If you already have the repository cloned, use a clean checkout for the candidate so that existing work stays untouched.
 
 ### Step 3 — Create and activate a virtual environment
 
@@ -142,7 +149,6 @@ This change applies only to the current PowerShell process. It does not permanen
 ### Step 4 — Install NotX
 
 ```powershell
-python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
@@ -214,6 +220,7 @@ Python must be version 3.11 or newer.
 cd ~
 git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
+git switch --detach 993aecb6ce5c210a1317aec7e337f1452317955a
 ```
 
 If you already cloned the repository, simply move into its directory:
@@ -234,7 +241,6 @@ When the environment is active, your shell prompt will usually show `.venv`.
 ### Step 6 — Install NotX
 
 ```sh
-python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
@@ -298,6 +304,7 @@ Python must be version 3.11 or newer. If your distribution provides an older Pyt
 cd ~
 git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
+git switch --detach 993aecb6ce5c210a1317aec7e337f1452317955a
 ```
 
 ### Step 3 — Create and activate a virtual environment
@@ -307,7 +314,9 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-### Step 5 — Install NotX
+
+
+<!-- /coderabbit-ai-generated:v1 -->### Step 5 — Install NotX
 
 ```sh
 python -m pip install --upgrade pip
@@ -784,7 +793,13 @@ NotX is designed to operate within permissions granted by its operator. AI infer
 - **Limited Android controls:** ADB can inspect authorized devices and perform approved taps, restricted text entry, and allowlisted key events. App workflows, screenshots, accessibility inspection, and full device automation are not implemented.
 - **Full System is not root:** it does not bypass OS, Android sandbox, or account permissions.
 - **Local API only:** the gateway is not hardened for public internet deployment.
-- **Platform validation:** the current candidate's hosted CI matrix is green for Ubuntu, Windows, and Intel macOS. This is CI evidence, not native operator acceptance. Termux still requires testing on a real Android installation.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:321b8e39e165b4ce11b01b92b66887182cb648f036169d6270bc48f2ba673835 -->
+
+- **Platform validation:** [PR #13 run 47042839770](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47042839770) tested the pinned installation snapshot. Hosted results do not establish native operator or physical Android acceptance.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Review the [Security model](docs/SECURITY.md) before enabling local capabilities. See [Architecture](docs/ARCHITECTURE.md) for the runtime flow and module responsibilities.
 
@@ -809,7 +824,13 @@ python -m compileall -q src
 pytest -q
 ```
 
-The GitHub Actions workflow builds the wheel and runs its configured Ubuntu, Windows, and Intel macOS matrix. The latest candidate has green hosted CI, but hosted runners do not replace native operator acceptance. Termux is not covered and must be tested on a real Android installation.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:88333d5fcb00e31adebb98134827149fe0d858f43f61774b817cce92aa9abb85 -->
+
+The tests workflow builds a wheel and runs Ubuntu, Windows and Intel macOS jobs. Check the run attached to the exact revision under test. Physical Android is outside this matrix.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Roadmap
 
