@@ -24,6 +24,12 @@
 | `access.py` | Access-profile preferences and tool allow-list |
 | `providers.py` | OpenAI-compatible and Anthropic API adapters |
 | `agent.py` | Prompt assembly, memory and SOUL context, chat orchestration |
+| `conversation_cli.py` | Conversation lifecycle, search, attachment and backup CLI |
+| `conversations.py` | SQLite conversation, message, attachment and project-scoped persistence |
+| `execution_journal.py` | Durable planned tool identities and observed outcomes |
+| `project_packages.py` | Approved offline wheel installation and verification in workspace virtual environments |
+| `provider_profiles.py` | Saved, validated provider configuration profiles |
+| `model_files.py` | Hash-checked local GGUF import and managed-copy removal |
 | `soul.py` | Operator-editable SOUL.md loading |
 | `approvals.py` | Routine approval modes, high-risk confirmation, timeout reminders |
 | `skills.py` | Local and public-GitHub SKILL.md validation and management |
