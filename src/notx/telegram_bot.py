@@ -1,4 +1,4 @@
-"""Optional allowlisted Telegram chat adapter; it cannot execute local tools."""
+"""Legacy Telegram adapter retained for reference; disabled and not part of NotX V1."""
 from __future__ import annotations
 
 import asyncio
@@ -25,7 +25,7 @@ def _telegram_settings():
     raw_users = settings.get("allowed_user_ids", [])
     raw_chats = settings.get("allowed_chat_ids", [])
     if not token:
-        raise RuntimeError("Telegram bot token is missing. Run 'notx telegram --configure'.")
+        raise RuntimeError("Telegram integration is deferred and unavailable in NotX V1.")
     if not isinstance(raw_users, list) or not raw_users or not isinstance(raw_chats, list):
         raise RuntimeError("Configure at least one allowed Telegram user ID.")
     def parse(values, *, positive=False):
@@ -50,12 +50,13 @@ def _telegram_settings():
 
 
 def run_telegram_bot() -> None:
+    raise RuntimeError("Telegram integration is deferred and unavailable in NotX V1.")
     require_running()
     try:
         from telegram import Update
         from telegram.ext import Application, ContextTypes, MessageHandler, filters
     except ImportError:
-        raise RuntimeError("Telegram support is optional. Install with: python -m pip install -e '.[telegram]'") from None
+        raise RuntimeError("Telegram integration is deferred and unavailable in NotX V1.") from None
 
     token, allowed_users, allowed_chats = _telegram_settings()
     histories = OrderedDict()
