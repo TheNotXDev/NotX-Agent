@@ -122,10 +122,16 @@ append_message(key, "user", marker, db_path=path)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(write, range(8)))
-    assert storage_status(db_path=path) == {
-        "path": str(path), "exists": True, "size_bytes": path.stat().st_size,
-        "integrity": "ok", "conversations": 8, "messages": 8,
-    }
+    status = storage_status(db_path=path)
+    assert status["path"] == str(path)
+    assert status["exists"] is True
+    assert status["size_bytes"] == path.stat().st_size
+    assert status["integrity"] == "ok"
+    assert status["conversations"] == 8
+    assert status["messages"] == 8
+    assert status["attachments"] == 0
+    assert status["tool_steps"] == 0
+    assert status["free_bytes"] is None or status["free_bytes"] > 0
     for row in list_conversations(db_path=path):
         messages = get_conversation(row["id"], db_path=path)["messages"]
         assert [message["content"] for message in messages] == [row["project_id"]]
