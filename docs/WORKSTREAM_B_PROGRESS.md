@@ -4,7 +4,7 @@ Evidence snapshot: 2026-12-03 UTC. This tracker records the currently verified P
 
 ## Current PR evidence
 
-PRs #6, #10, #11 and #12 were re-fetched from GitHub; each is open, draft, mergeable and unmerged, with a successful nine-job workflow on its current head. PR #13 is also open, draft, mergeable and unmerged; its current workflow is queued, so it is not yet CI-verified.
+PRs #6, #10, #11 and #12 were re-fetched from GitHub; each is open, draft, mergeable and unmerged, with a successful nine-job workflow on its current head. PR #13 is the separate repository-wide cleanup PR and remains open, draft and unmerged; always inspect its latest head and workflow on GitHub before treating the cleanup as CI-verified.
 
 | PR | Current head | Workflow run | Jobs |
 |---|---|---|---|
@@ -12,7 +12,6 @@ PRs #6, #10, #11 and #12 were re-fetched from GitHub; each is open, draft, merge
 | [#10 Conversation persistence](https://github.com/TheNotXDev/NotX-Agent/pull/10) | `f0c0cb7e835ff36f118d6250434e713124359a4f` | [46968694297](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968694297) | 9/9 passed |
 | [#11 Skill storage](https://github.com/TheNotXDev/NotX-Agent/pull/11) | `b1931ddfcc2abefc2fa0b9fcac767aa689f4be0f` | [46968697539](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697539) | 9/9 passed |
 | [#12 V1 candidate](https://github.com/TheNotXDev/NotX-Agent/pull/12) | `280b990cdb2fa77664183eb1eff9d100c615f869` | [46970989563](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46970989563) | 9/9 passed |
-| [#13 Repository cleanup](https://github.com/TheNotXDev/NotX-Agent/pull/13) | `8bb9c25214c7f78df0b3fcce5f9624846c0c3737` | [47051260845](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47051260845) | Queued; not yet verified |
 
 A green workflow proves only the jobs run on that commit. It does not resolve review threads, prove native operator acceptance, or establish every V1 product requirement. The CodeRabbit report says PR #6 still has 16 formally unresolved review threads; those require explicit reviewer resolution. No PR has been merged.
 
