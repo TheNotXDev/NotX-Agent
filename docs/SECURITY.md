@@ -36,8 +36,8 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 
 ## Limitations
 - The Full System profile is a saved preference, not an OS permission escalation.
-- The autonomous tool set is limited to workspace operations, explicitly approved argv-based terminal commands, environment/skill management, and limited ADB interactions; browser automation and broad computer/application control are not implemented.
-- The terminal runtime is an interactive foreground session, not a managed daemon/service yet.
+- The autonomous tool set is limited to workspace operations, explicitly approved argv-based terminal commands, environment/skill management, and limited ADB interactions; browser automation and broad computer/application control are outside the NotX product scope.
+- The terminal runtime is an interactive foreground session; managed daemon/service operation is outside the NotX product scope.
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:8446322c5df9eab34f1dbf230fdb835673b05bb95a5bbf5255519d2c60ba6ec6 -->
