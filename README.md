@@ -841,7 +841,7 @@ The tests workflow builds a wheel and runs Ubuntu, Windows and Intel macOS jobs.
 
 V1 is an objective-driven local terminal agent. The current candidate includes guided setup, provider configuration, persistent conversations and attachments, operator notes, SOUL customization, Standard/Custom/Full access profiles, approvals, Emergency STOP, a bounded objective tool loop, workspace tools, supervised terminal execution, instruction-only skills, local model support, a restricted localhost gateway, limited ADB actions, backup/restore, and installation/diagnostics.
 
-The V1 implementation is not yet fully accepted. Remaining gates are tracked in [the V1 acceptance matrix](docs/V1_ACCEPTANCE_MATRIX.md) and [the workstream register](docs/WORKSTREAM_B_PROGRESS.md). Remaining gates are broader local-model compatibility evidence, native operator acceptance on Windows, macOS and Android/Termux, live hosted-provider verification with Owner-approved credentials and budget, and final integrated CI on the exact candidate SHA.
+The V1 implementation is not yet fully accepted. Remaining gates are tracked in [the V1 acceptance matrix](docs/V1_ACCEPTANCE_MATRIX.md) and [the workstream register](docs/WORKSTREAM_B_PROGRESS.md). Remaining gates are broader local-model compatibility evidence, native operator acceptance on Windows, macOS, Linux and Android/Termux, live hosted-provider verification with Owner-approved credentials and budget, and explicit Project Owner acceptance. Check the latest PR #15 workflow for CI status on the current exact head.
 
 Features listed under [Features outside the NotX product scope](#features-outside-the-notx-product-scope) are exclusions, not future roadmap promises.
 
