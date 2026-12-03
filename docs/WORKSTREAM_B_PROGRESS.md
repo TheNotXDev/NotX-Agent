@@ -2,7 +2,7 @@
 
 Evidence snapshot: 2026-12-03. Integration branch: `integration/v1-final-candidate`, created from the latest PR #12 head `c44e1c648c0e6f40ac857ffb0aac07a6b060a814`. PR #14 was not a safe integration base: it had diverged from the latest PR #13 and omitted four newer PR #12 commits, including objective deadline, gateway journaling and Windows Job Object supervision. The integration branch selectively ports PR #14 workspace and restore hardening while preserving those PR #12 capabilities.
 
-**Important:** the base PR #12 revision passed its standalone workflow [47132001748](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47132001748), 9/9 jobs. The new integration commits have not yet run CI. Do not transfer the base result to this branch.
+**Integrated CI:** PR #15 workflow [47147640676](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47147640676) passed 9/9 on SHA `40cbc7914cc63833d485e82910a4328ef2f48554`. Any later commit requires checking a new workflow against the new exact HEAD; do not reuse an older pass.
 
 ## Feature status
 
@@ -35,12 +35,13 @@ Evidence snapshot: 2026-12-03. Integration branch: `integration/v1-final-candida
 | #12 | Open, draft, unmerged | Latest head `c44e1c648c0e6f40ac857ffb0aac07a6b060a814`; workflow [47132001748](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47132001748), 9/9. This is the preserved integration base. |
 | #13 | Open, draft, unmerged | Standalone workflow [47051808995](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47051808995), 9/9. Three documentation findings are corrected in the integration branch; original review threads remain unresolved. |
 | #14 | Open, draft, unmerged | Head `d9a6803d3ff6cfc3160a02760ed171e40c534f99` had no workflow result and diverged from current PR #13. Do not treat it as the final integrated candidate. Its workspace and restore hardening have been selectively ported. |
+| #15 | Open, draft, unmerged | Integration candidate based on the latest PR #12 head. Workflow [47147640676](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47147640676) passed 9/9 on SHA `40cbc7914cc63833d485e82910a4328ef2f48554`. Verify the latest run again after any subsequent commit. |
 
 The integration branch has no CI result yet. Separate PR workflow passes do not prove the combined stack passes.
 
 ## Remaining V1 gates
 
-1. Run full integrated CI, package build and installed CLI checks on one exact integration branch SHA; fix every regression before further feature work.
+1. Keep the full integrated CI, package build and installed CLI checks green on the exact current PR #15 HEAD; any later commit requires a new exact-head run.
 2. Review the combined PR #12 objective deadline, gateway journal, Windows Job Object supervision and PR #14 restore/workspace hardening together.
 3. Revalidate all 16 PR #6 review threads against current code. Pay particular attention to the Windows descendant-exit tests and readiness evidence; do not resolve comments based only on the old branch.
 4. Recheck all three PR #13 documentation findings on the integrated branch and verify there are no stale checkout instructions or incorrect CLI examples.
