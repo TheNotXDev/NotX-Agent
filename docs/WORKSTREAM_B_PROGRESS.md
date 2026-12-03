@@ -2,7 +2,7 @@
 
 Evidence snapshot: 2026-12-03. Integration branch: `integration/v1-final-candidate`, created from the latest PR #12 head `c44e1c648c0e6f40ac857ffb0aac07a6b060a814`. PR #14 was not a safe integration base: it had diverged from the latest PR #13 and omitted four newer PR #12 commits, including objective deadline, gateway journaling and Windows Job Object supervision. The integration branch selectively ports PR #14 workspace and restore hardening while preserving those PR #12 capabilities.
 
-**Integrated CI:** PR #15 workflow [47147640676](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47147640676) passed 9/9 on SHA `40cbc7914cc63833d485e82910a4328ef2f48554`. Any later commit requires checking a new workflow against the new exact HEAD; do not reuse an older pass.
+**Integrated CI:** PR #15 workflow [47148400157](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47148400157) passed 9/9 on SHA `eb14b284516968fa555a5730f417cdd61662d239`. Check [PR #15 checks](https://github.com/TheNotXDev/NotX-Agent/pull/15/checks) for the current exact HEAD; any later commit requires a new successful workflow.
 
 ## Feature status
 
@@ -29,15 +29,19 @@ Evidence snapshot: 2026-12-03. Integration branch: `integration/v1-final-candida
 
 | PR | Current state | Notes |
 |---|---|---|
-| #6 | Open, draft, unmerged | Standalone workflow on `ee914b175764fbe6e5eb15853a7bcf7ee81d2d51`: [46968697979](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697979), 9/9. Sixteen review threads remain formally unresolved; revalidate against the integration branch and resolve only after proof. |
-| #10 | Open, draft, unmerged | Standalone workflow on `f0c0cb7e835ff36f118d6250434e713124359a4f`: [46968694297](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968694297), 9/9. |
-| #11 | Open, draft, unmerged | Standalone workflow on `b1931ddfcc2abefc2fa0b9fcac767aa689f4be0f`: [46968697539](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697539), 9/9. |
-| #12 | Open, draft, unmerged | Latest head `c44e1c648c0e6f40ac857ffb0aac07a6b060a814`; workflow [47132001748](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47132001748), 9/9. This is the preserved integration base. |
-| #13 | Open, draft, unmerged | Standalone workflow [47051808995](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47051808995), 9/9. Three documentation findings are corrected in the integration branch; original review threads remain unresolved. |
-| #14 | Open, draft, unmerged | Head `d9a6803d3ff6cfc3160a02760ed171e40c534f99` had no workflow result and diverged from current PR #13. Do not treat it as the final integrated candidate. Its workspace and restore hardening have been selectively ported. |
-| #15 | Open, draft, unmerged | Integration candidate based on the latest PR #12 head. Workflow [47147640676](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47147640676) passed 9/9 on SHA `40cbc7914cc63833d485e82910a4328ef2f48554`. Verify the latest run again after any subsequent commit. |
+| #4 | Open, non-draft | Foundational terminal runtime/optional Discord interface, based on `main`. It is part of the stacked history; do not merge independently of its dependent work. |
+| #5 | Open, non-draft | Guarded tools, approvals, skills, ADB and early messaging support, based on PR #4. Later V1 scope cleanup disables messaging adapters. |
+| #6 | Open, draft, unmerged | Objective runtime, tool registry, approvals, STOP and provider foundation. Standalone workflow on `ee914b175764fbe6e5eb15853a7bcf7ee81d2d51`: [46968697979](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697979), 9/9. Sixteen review threads remain formally unresolved; revalidate against PR #15. |
+| #8 | Open, draft, superseded | Early conversation storage foundation. Its relevant functionality is superseded by the newer PR #10 persistence implementation. Do not merge independently. |
+| #9 | Open, draft, superseded | Early interactive chat/history integration based on PR #8. Superseded by PR #10; no separate merge is needed for V1. |
+| #10 | Open, draft, unmerged | Persistent conversations and interactive continuation, based on PR #6. Standalone workflow on `f0c0cb7e835ff36f118d6250434e713124359a4f`: [46968694297](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968694297), 9/9. |
+| #11 | Open, draft, unmerged | Skill-root symlink protection, based on PR #10. Standalone workflow on `b1931ddfcc2abefc2fa0b9fcac767aa689f4be0f`: [46968697539](https://github.com/TheNotXDev/NotX-Agent/actions/runs/46968697539), 9/9. |
+| #12 | Open, draft, unmerged | Guided setup, objective deadline, explicit final text condition, execution journal, Windows Job Object supervision and restore work. Head `c44e1c648c0e6f40ac857ffb0aac07a6b060a814`; [47132001748](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47132001748), 9/9. |
+| #13 | Open, draft, unmerged | Documentation cleanup and disabled messaging adapters. Its three documentation findings are corrected on PR #15; original review threads remain formally unresolved. Standalone workflow [47051808995](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47051808995), 9/9. |
+| #14 | Open, draft, stale integration branch | Head `d9a6803d3ff6cfc3160a02760ed171e40c534f99` diverged from current PR #13 and omitted newer PR #12 runtime work. Its workspace and restore hardening have been selectively ported to PR #15. |
+| #15 | Open, draft, integration candidate | Based on latest PR #12 head. Exact-head workflow [47148400157](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47148400157) passed 9/9 on SHA `eb14b284516968fa555a5730f417cdd61662d239`. Check latest PR checks after any new commit. |
 
-The integration branch has no CI result yet. Separate PR workflow passes do not prove the combined stack passes.
+PR #15 is the current integration candidate. PR #8 and #9 are superseded by PR #10; keep them open only until the Project Owner decides whether to close them. Do not merge any stacked PR independently.
 
 ## Remaining V1 gates
 
