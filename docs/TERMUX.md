@@ -24,6 +24,7 @@ GitHub CLI and GitHub sign-in are not required for this public HTTPS repository.
 cd ~
 git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
+git fetch origin refs/pull/12/head:refs/remotes/origin/pr/12
 git switch --detach 280b990cdb2fa77664183eb1eff9d100c615f869
 git rev-parse HEAD
 ```
