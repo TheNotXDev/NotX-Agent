@@ -60,7 +60,8 @@ These are not V1 features and have no implied V2/V3/V4 roadmap commitment:
 - Scheduler, recurring tasks and background automation services.
 - Browser automation, web-research automation and remote computer use.
 - Desktop/computer control and advanced Android app workflows, screenshots or accessibility automation.
-- Web/PWA dashboard and gradient dashboard branding.
+- Graphical desktop UI, Web/PWA dashboard and gradient dashboard branding.
+- Autonomous self-improvement and self-modifying code.
 
 Legacy source files may remain inert for compatibility or negative tests only. They must not be installed, activated, exposed in CLI help, described as available features, or treated as planned future work.
 
