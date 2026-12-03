@@ -20,7 +20,15 @@ git rev-parse HEAD
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-Stop if the printed SHA differs from the candidate being formally accepted. For a newer release candidate, update the expected SHA before running this checklist.
+Record the printed 40-character SHA as `EXPECTED_SHA` during the first platform run. For every later platform or repeat run, fetch the branch but check out the recorded SHA rather than its moving tip:
+
+```sh
+git fetch origin
+git checkout --detach EXPECTED_SHA
+git rev-parse HEAD
+```
+
+Replace `EXPECTED_SHA` with the exact recorded value and stop if the printed SHA differs. If the candidate changes, record a new SHA and restart acceptance on every platform.
 
 ## Environment and installation
 
@@ -109,7 +117,7 @@ In session B, issue STOP while the process is still running:
 notx stop
 ```
 
-The first session must report exit status `130`. Verify that the printed PID no longer exists (for example, `kill -0 PID` must fail on POSIX). An exit status of `0`, or a process that had already exited before STOP, is a failed test.
+The first session must report exit status `130`. Verify that the printed PID no longer exists (`kill -0 PID` must fail on POSIX; in Windows PowerShell, `Get-Process -Id PID -ErrorAction SilentlyContinue` must return no process). An exit status of `0`, or a process that had already exited before STOP, is a failed test.
 
 Resume only after the operator provides two separate confirmations when prompted:
 
