@@ -540,8 +540,16 @@ def main(argv=None):
         if args.command=="resume":
             token = stop_token()
             if token is None: print("NotX is not stopped."); return 0
-            if input("Are you sure you want to resume NotX? [y/N] ").strip().lower()!="y": print("Still stopped."); return 1
-            if input("Second confirmation: resume NotX now? [y/N] ").strip().lower()!="y": print("Still stopped."); return 1
+            try:
+                confirmed = (
+                    input("Are you sure you want to resume NotX? [y/N] ").strip().lower() == "y"
+                    and input("Second confirmation: resume NotX now? [y/N] ").strip().lower() == "y"
+                )
+            except EOFError:
+                confirmed = False
+            if not confirmed:
+                print("Still stopped.")
+                return 1
             if not resume(expected_token=token):
                 print("A newer emergency stop was issued. NotX remains stopped."); return 1
             print("NotX resumed."); return 0

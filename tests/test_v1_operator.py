@@ -116,3 +116,24 @@ def test_mobile_cli_denial_exits_unsuccessfully(arguments, monkeypatch, capsys):
     monkeypatch.setattr(mobile, "_run", lambda *a: pytest.fail("denied action executed"))
     assert cli.main(["mobile", arguments[0], "device-1", *arguments[1:]]) == 1
     assert "Cancelled." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("answers", ["", "y\n"])
+def test_resume_eof_keeps_original_stop_generation(tmp_path, answers):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    marker = tmp_path / "STOP"
+    marker.write_text("test-generation\n")
+    result = subprocess.run(
+        [sys.executable, "-m", "notx", "resume"], input=answers, text=True,
+        capture_output=True, timeout=10,
+        env={**os.environ, "NOTX_HOME": str(tmp_path),
+             "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")},
+    )
+    assert result.returncode == 1
+    assert "Still stopped." in result.stdout
+    assert "Traceback" not in result.stderr
+    assert marker.read_text() == "test-generation\n"
