@@ -259,7 +259,8 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
     server = server_class((bind_host, port), Handler)
     server.daemon_threads = True
     server.block_on_close = False
-    print(f"NotX API: http://{host}:{port}\nCtrl+C to stop.")
+    url_host = "[::1]" if host == "::1" else host
+    print(f"NotX API: http://{url_host}:{port}\nCtrl+C to stop.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

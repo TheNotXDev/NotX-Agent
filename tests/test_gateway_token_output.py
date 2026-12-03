@@ -71,3 +71,14 @@ def test_gateway_journal_fails_closed_before_provider_and_records_interruption(t
     monkeypatch.setattr(gateway, "run_objective", lambda *a: pytest.fail("provider called before durable record"))
     with pytest.raises(sqlite3.Error):
         gateway._journaled_objective("secret", [], ids.append)
+
+
+def test_ipv6_gateway_announces_usable_url(tmp_path, monkeypatch, capsys):
+    from urllib.parse import urlsplit
+
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(gateway, "IPv6ThreadingHTTPServer", MagicMock())
+    gateway.serve("::1", 8877)
+    url = urlsplit(capsys.readouterr().out.splitlines()[0].removeprefix("NotX API: "))
+    assert (url.scheme, url.hostname, url.port) == ("http", "::1", 8877)
