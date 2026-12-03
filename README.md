@@ -117,7 +117,7 @@ winget install --id Python.Python.3.11 -e
 winget install --id Git.Git -e
 ```
 
-Python must report version 3.11 or newer. If `py` is unavailable, try `python --version` and use `python` instead of `py` in the remaining commands.
+Python must report version 3.11 or newer. Use `py -0p` to list installed versions and select an installed supported version (for example, `py -3.11` or `py -3.12`). If the launcher is unavailable, verify `python --version` and use `python -m venv .venv` instead of the `py` command below.
 
 ### Step 2 — Clone the public repository
 
@@ -146,7 +146,7 @@ If you already have the repository cloned, use a clean checkout so existing work
 ### Step 3 — Create and activate a virtual environment
 
 ```powershell
-py -3.11 -m venv .venv
+py -3.11 -m venv .venv  # replace 3.11 with your selected installed supported version
 .\.venv\Scripts\Activate.ps1
 ```
 
@@ -357,7 +357,9 @@ source .venv/bin/activate
 
 
 
-<!-- /coderabbit-ai-generated:v1 -->### Step 5 — Install NotX
+<!-- /coderabbit-ai-generated:v1 -->
+
+### Step 4 — Install NotX
 
 ```sh
 python -m pip install --upgrade pip
@@ -366,7 +368,7 @@ python -m pip install -e ".[dev]"
 
 
 
-### Step 6 — Verify the installation
+### Step 5 — Verify the installation
 
 ```sh
 notx --help
@@ -376,7 +378,7 @@ python -m compileall -q src
 pytest -q
 ```
 
-### Step 7 — Configure and launch NotX
+### Step 6 — Configure and launch NotX
 
 ```sh
 notx setup
