@@ -41,13 +41,13 @@ Discord and Telegram adapters are not part of the NotX product scope and have no
 
 ## V1 work still requiring completion or stronger evidence
 
-- Run the full integrated test suite, wheel build and installed CLI checks on the new integration branch; PR #12's earlier green workflow is not evidence for the new combined branch.
+- Keep the full integrated test suite, wheel build and installed CLI checks green on the exact current PR #15 HEAD; any later commit requires a new exact-head workflow.
 - Revalidate the 16 unresolved PR #6 review threads and the three PR #13 documentation findings against the combined source.
 - Expand local-model compatibility and recovery tests across supported local servers and tool-call response formats.
 - Complete native operator acceptance on Windows, macOS, Linux and Android ARM64 Termux.
 - Run a live hosted-provider verification only with an Owner-approved account, model and spending limit.
 
-The 300-second objective deadline, explicit optional final text condition, CLI tool-step journal and gateway objective lifecycle journal are implemented on the preserved PR #12 base. The integration branch adds a provider timeout cap and ports workspace/restore hardening; its tests are still pending.
+The 300-second objective deadline, explicit optional final text condition, CLI tool-step journal and gateway objective lifecycle journal are implemented on the preserved PR #12 base. The integration branch adds a provider timeout cap and ports workspace/restore hardening; PR #15 workflow 47147640676 passed 9/9 on SHA `40cbc7914cc63833d485e82910a4328ef2f48554`.
 
 These are V1 verification and acceptance gates, not promises to add unrelated interfaces or automation systems.
 
