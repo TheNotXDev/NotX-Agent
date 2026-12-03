@@ -140,7 +140,7 @@ def test_objective_failure_is_recorded_without_request_content(monkeypatch):
 
     events = []
 
-    def fail_objective(text, history=None):
+    def fail_objective(text, history=None, *, expect_text=None):
         raise RuntimeError("private request text")
 
     monkeypatch.setattr(agent, "_run_objective", fail_objective)
