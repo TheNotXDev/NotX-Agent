@@ -20,16 +20,22 @@ NotX requires Python 3.11 or newer. Do not run it as root.
 
 GitHub CLI and GitHub sign-in are not required for this public HTTPS repository.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c7a03c499fb3ca03dfb6cc1a9bd1546d48489d0c55dde17b5ef8142a6ea9d300 -->
+
 ```sh
 cd ~
 git clone https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
-git fetch origin refs/pull/12/head:refs/remotes/origin/pr/12
-git switch --detach 280b990cdb2fa77664183eb1eff9d100c615f869
+git fetch origin refs/heads/integration/v1-final-candidate:refs/remotes/origin/integration/v1-final-candidate
+git switch --detach refs/remotes/origin/integration/v1-final-candidate
 git rev-parse HEAD
 ```
 
-The SHA above identifies the audited V1 candidate snapshot. If testing a later candidate, use and record its exact published SHA.
+<!-- /coderabbit-ai-generated:v1 -->
+
+Record the SHA printed by `git rev-parse HEAD` and compare it with the exact candidate revision assigned for the acceptance run. A hosted CI result does not replace the physical-device test.
 
 ## 3. Install in an isolated environment
 
@@ -76,9 +82,11 @@ Use a disposable workspace and non-secret marker files.
 - Ask NotX to read a known marker; verify the exact result and recorded tool outcome.
 - Exit with `/exit`; reopen using `notx run --project alpha --conversation CONVERSATION_ID`.
 - Confirm the conversation cannot be reopened under another project.
-- Test supported instruction skills with `notx skills install PATH`, `notx skills list`, and `notx skills inspect NAME`.
+- Test supported instruction skills with `notx skills install PATH`, then `notx skills list`; pass the installed skill directory path shown by that command to `notx skills inspect PATH_TO_INSTALLED_SKILL`.
 - Test attachment import, listing, export, conversation deletion, backup, and restore into a fresh empty state directory using the `notx-conversations` CLI.
-- Deny a file-write approval and confirm no file appears; approve a second disposable write and verify its bytes.
+- Run `notx acc custom`, then grant `write_text_file` and `terminal` with `notx acc --allow-tool TOOL` before testing those tools.
+- Deny one file-write approval and confirm no file appears; approve a second disposable write and verify its bytes.
+- Run a harmless nonzero terminal command and confirm NotX reports failure, not success.
 
 ## 7. Emergency STOP
 
