@@ -23,6 +23,7 @@ run termux-info
 run python --version
 run git clone https://github.com/TheNotXDev/NotX-Agent.git source
 cd source
+run git fetch origin refs/pull/12/head:refs/remotes/origin/pr/12
 read -rp 'Expected published candidate SHA: ' EXPECTED
 run git checkout --detach "$EXPECTED"
 run git rev-parse HEAD
