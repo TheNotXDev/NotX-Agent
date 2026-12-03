@@ -215,6 +215,9 @@ def list_attachments(conversation_id: str, *, db_path: Path = DB_PATH) -> list[d
 
 
 def read_attachment(conversation_id: str, attachment_id: int, *, db_path: Path = DB_PATH) -> bytes:
+    # SQLite can bind only signed 64-bit row IDs; Python integers are unbounded.
+    if type(attachment_id) is not int or not -(2**63) <= attachment_id < 2**63:
+        raise ValueError("Attachment not found in this conversation.")
     with _database(db_path) as db:
         row = db.execute("SELECT data FROM attachments WHERE conversation_id=? AND id=?",
                          (conversation_id, attachment_id)).fetchone()
