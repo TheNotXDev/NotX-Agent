@@ -484,7 +484,7 @@ def _check_constraints(create_sql: str | None) -> tuple[str, ...]:
     import re
 
     sql = create_sql or ""
-    marker = re.compile(r"\\bCHECK\\s*\\(", re.IGNORECASE)
+    marker = re.compile(r"\bCHECK\s*\(", re.IGNORECASE)
     expressions = []
     position = 0
     while match := marker.search(sql, position):
@@ -509,6 +509,6 @@ def _check_constraints(create_sql: str | None) -> tuple[str, ...]:
             index += 1
         if depth:
             raise ValueError("Backup contains a malformed CHECK constraint.")
-        expressions.append(re.sub(r"\\s+", "", sql[start:index - 1]).casefold())
+        expressions.append(re.sub(r"\s+", "", sql[start:index - 1]).casefold())
         position = index
     return tuple(expressions)
