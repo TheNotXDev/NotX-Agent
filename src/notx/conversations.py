@@ -22,6 +22,7 @@ from .storage import file_lock
 DB_PATH = CONFIG_DIR / "conversations.sqlite3"
 SCHEMA_VERSION = 3
 MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
+_VALID_ATTACHMENT_DATA = "typeof(data) = 'blob' AND length(data) <= ?"
 MAX_TITLE_CHARS = 300
 MAX_MESSAGE_CHARS = 50_000
 
@@ -219,10 +220,15 @@ def read_attachment(conversation_id: str, attachment_id: int, *, db_path: Path =
     if type(attachment_id) is not int or not -(2**63) <= attachment_id < 2**63:
         raise ValueError("Attachment not found in this conversation.")
     with _database(db_path) as db:
-        row = db.execute("SELECT data FROM attachments WHERE conversation_id=? AND id=?",
-                         (conversation_id, attachment_id)).fetchone()
+        row = db.execute(
+            f"SELECT CASE WHEN {_VALID_ATTACHMENT_DATA} THEN data END AS data "
+            "FROM attachments WHERE conversation_id=? AND id=?",
+            (MAX_ATTACHMENT_BYTES, conversation_id, attachment_id),
+        ).fetchone()
         if row is None:
             raise ValueError("Attachment not found in this conversation.")
+        if row["data"] is None:
+            raise ValueError("Invalid stored attachment data.")
         return row["data"]
 
 
@@ -483,6 +489,9 @@ def _validate_restored(db: sqlite3.Connection) -> None:
         }
         if actual_checks != expected_checks:
             raise ValueError("Backup CHECK constraints do not match the NotX conversation store.")
+    if db.execute(f"SELECT 1 FROM attachments WHERE NOT ({_VALID_ATTACHMENT_DATA}) LIMIT 1",
+                  (MAX_ATTACHMENT_BYTES,)).fetchone():
+        raise ValueError("Backup contains invalid attachment data.")
 
 
 def _unique_indexes(db: sqlite3.Connection, table: str) -> Counter:

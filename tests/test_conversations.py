@@ -281,3 +281,33 @@ def test_restore_rejects_extra_uniqueness_that_prevents_normal_messages(tmp_path
     with pytest.raises(ValueError, match="unique indexes"):
         restore_conversations(backup, db_path=destination)
     assert not destination.exists()
+
+
+def test_restore_rejects_attachment_that_cannot_be_exported(tmp_path):
+    from contextlib import closing
+    from notx import conversations
+
+    backup = tmp_path / "source"
+    cid = create_conversation(db_path=backup)
+    with closing(sqlite3.connect(backup)) as db:
+        db.execute("INSERT INTO attachments(conversation_id,name,data) VALUES(?,?,?)",
+                   (cid, "note.txt", "stored as SQL TEXT"))
+        db.commit()
+    destination = tmp_path / "restored"
+    with pytest.raises(ValueError, match="attachment"):
+        conversations.restore_conversations(backup, db_path=destination)
+    assert not destination.exists()
+
+
+def test_invalid_local_attachment_is_rejected_before_export(tmp_path):
+    from contextlib import closing
+    from notx import conversations
+
+    path = tmp_path / "history"
+    cid = create_conversation(db_path=path)
+    with closing(sqlite3.connect(path)) as db:
+        aid = db.execute("INSERT INTO attachments(conversation_id,name,data) VALUES(?,?,?)",
+                         (cid, "note.txt", "not bytes")).lastrowid
+        db.commit()
+    with pytest.raises(ValueError, match="attachment"):
+        conversations.read_attachment(cid, aid, db_path=path)
