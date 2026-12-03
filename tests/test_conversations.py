@@ -145,3 +145,32 @@ def test_search_treats_backslash_and_wildcards_as_literals(tmp_path, query):
     identifier = create_conversation(db_path=path)
     append_message(identifier, "user", f"Find {query} inside this message", db_path=path)
     assert [row["id"] for row in search_conversations(query, db_path=path)] == [identifier]
+
+
+@pytest.mark.parametrize("suffix", ["-wal", "-shm", "-journal"])
+def test_restore_preserves_incomplete_destination(tmp_path, suffix):
+    from notx.conversations import restore_conversations
+
+    backup = tmp_path / "source"
+    create_conversation("source", db_path=backup)
+    destination = tmp_path / "restored"
+    sidecar = tmp_path / ("restored" + suffix)
+    sidecar.write_bytes(b"interrupted database")
+    with pytest.raises(ValueError, match="empty"):
+        restore_conversations(backup, db_path=destination)
+    assert not destination.exists()
+    assert sidecar.read_bytes() == b"interrupted database"
+
+
+def test_restore_requires_attachment_deletion_contract(tmp_path):
+    from notx.conversations import restore_conversations
+
+    backup = tmp_path / "source"
+    create_conversation("source", db_path=backup)
+    with sqlite3.connect(backup) as db:
+        db.execute("DROP TABLE attachments")
+        db.execute("CREATE TABLE attachments(id INTEGER PRIMARY KEY, conversation_id TEXT, name TEXT, data BLOB)")
+    destination = tmp_path / "restored"
+    with pytest.raises(ValueError, match="schema"):
+        restore_conversations(backup, db_path=destination)
+    assert not destination.exists()
