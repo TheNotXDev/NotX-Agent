@@ -18,9 +18,9 @@ def _terminal_keys():
 
         def key():
             value = msvcrt.getwch()
-            if value in ("\\x00", "\\xe0"):
+            if value in ("\x00", "\xe0"):
                 return {"H": "up", "P": "down", "K": "back", "M": "enter"}.get(msvcrt.getwch())
-            return {"\\r": "enter", "\\x1b": "back", "\\x03": "interrupt"}.get(value)
+            return {"\r": "enter", "\x1b": "back", "\x03": "interrupt"}.get(value)
 
         yield key
         return
@@ -36,7 +36,7 @@ def _terminal_keys():
 
         def key():
             value = os.read(fd, 1)
-            if value == b"\\x1b":
+            if value == b"\x1b":
                 if select.select([fd], [], [], 0.12)[0]:
                     prefix = os.read(fd, 1)
                     if prefix in (b"[", b"O"):
@@ -48,8 +48,8 @@ def _terminal_keys():
                     return "back"
                 return "back"
             return {
-                b"": "back", b"\\r": "enter", b"\\n": "enter",
-                b"\\x03": "interrupt",
+                b"": "back", b"\r": "enter", b"\n": "enter",
+                b"\x03": "interrupt",
             }.get(value)
 
         yield key
@@ -66,12 +66,12 @@ def _render(prompt: str, options: tuple[str, ...], index: int, *, redraw=False):
     lines.append("")
     lines.append("  ↑/↓ Navigate   Enter Select   ←/Esc Back")
     if redraw:
-        sys.stdout.write(f"\\x1b[{len(lines)}A")
+        sys.stdout.write(f"\x1b[{len(lines)}A")
         for line in lines:
-            sys.stdout.write("\\r\\x1b[2K" + line + "\\n")
+            sys.stdout.write("\r\x1b[2K" + line + "\n")
         sys.stdout.flush()
     else:
-        print("\\n".join(lines), flush=True)
+        print("\n".join(lines), flush=True)
 
 
 def choose(prompt: str, options: tuple[str, ...], *, default: str | None = None, line: bool = False) -> str:
@@ -109,7 +109,7 @@ def choose(prompt: str, options: tuple[str, ...], *, default: str | None = None,
             pass  # Some IDE consoles expose a TTY without a usable terminal driver.
     print("  " + "  ".join(f"{n}. {value}" for n, value in enumerate(options, 1)))
     raw = input(prompt + " ").strip().lower()
-    if raw in ("back", "escape", "cancel", "\\x1b"):
+    if raw in ("back", "escape", "cancel", "\x1b"):
         raise CancelSetup
     if raw and raw.isascii() and raw.isdecimal() and len(raw) <= 4 and 1 <= int(raw) <= len(options):
         return options[int(raw) - 1]
