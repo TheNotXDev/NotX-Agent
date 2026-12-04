@@ -1,6 +1,6 @@
 """NotX command line interface."""
 from __future__ import annotations
-import argparse,getpass,json,shlex,sqlite3,sys
+import argparse,getpass,json,os,shlex,sqlite3,sys
 from . import __description__
 from .access import MODES,current_access_mode,tool_is_allowed
 from .config import CONFIG_FILE,load_config,update_config
@@ -112,7 +112,7 @@ def _setup(*, line=False):
         not line
         and sys.stdin.isatty()
         and sys.stdout.isatty()
-        and sys.environ.get("TERM") != "dumb"
+        and os.environ.get("TERM") != "dumb"
     )
     print("NotX — You Set the Goal. I'll Find My Path.")
     if interactive:
