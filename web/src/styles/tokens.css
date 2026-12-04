@@ -1,0 +1,241 @@
+/*
+ * NotX Web - Design Tokens
+ * Single source of truth. No component may hardcode a colour, size,
+ * radius, shadow or duration; every value lives here.
+ *
+ * Naming: --notx-<group>-<role>[-<step>]
+ * Primitive tokens (raw values) are listed first, semantic tokens
+ * (what the UI actually consumes) are derived from them below.
+ */
+
+:root,
+[data-theme='dark'] {
+  /* ---------------------------------------------------------------
+   * 1. PRIMITIVES - raw values, not used directly by components
+   * --------------------------------------------------------------- */
+
+  /* Neutral ramp: true black base climbing to charcoal surfaces */
+  --notx-neutral-0: #000000;
+  --notx-neutral-50: #0a0a0c;
+  --notx-neutral-100: #101014;
+  --notx-neutral-200: #16161c;
+  --notx-neutral-300: #1d1d24;
+  --notx-neutral-400: #26262f;
+  --notx-neutral-500: #32323d;
+  --notx-neutral-600: #4a4a57;
+  --notx-neutral-700: #6b6b7a;
+  --notx-neutral-800: #9a9aa6;
+  --notx-neutral-900: #c9c9d2;
+  --notx-neutral-950: #e8e8ed;
+  --notx-neutral-1000: #ffffff;
+
+  /* Signal red ramp: controlled, used sparingly */
+  --notx-red-100: #ffe1e5;
+  --notx-red-200: #ffb3bd;
+  --notx-red-300: #ff7d8d;
+  --notx-red-400: #ff4d63;
+  --notx-red-500: #f5203c;
+  --notx-red-600: #d90f2b;
+  --notx-red-700: #a50a20;
+  --notx-red-800: #6b0615;
+  --notx-red-900: #33030a;
+
+  /* Functional hues - kept muted so red stays the loudest colour */
+  --notx-green-400: #3ddc97;
+  --notx-green-700: #11past;
+  --notx-amber-400: #f5b544;
+  --notx-blue-400: #4d9fff;
+
+  /* ---------------------------------------------------------------
+   * 2. SEMANTIC - surfaces
+   * --------------------------------------------------------------- */
+  --notx-surface-base: var(--notx-neutral-50);
+  --notx-surface-raised: var(--notx-neutral-100);
+  --notx-surface-overlay: var(--notx-neutral-200);
+  --notx-surface-sunken: var(--notx-neutral-0);
+  --notx-surface-inset: var(--notx-neutral-200);
+  --notx-surface-hover: rgba(255, 255, 255, 0.04);
+  --notx-surface-active: rgba(255, 255, 255, 0.07);
+  --notx-surface-scrim: rgba(0, 0, 0, 0.72);
+
+  /* ---------------------------------------------------------------
+   * 3. SEMANTIC - text
+   * --------------------------------------------------------------- */
+  --notx-text-primary: var(--notx-neutral-950);
+  --notx-text-secondary: var(--notx-neutral-900);
+  --notx-text-muted: var(--notx-neutral-800);
+  --notx-text-faint: var(--notx-neutral-700);
+  --notx-text-inverse: var(--notx-neutral-50);
+  --notx-text-accent: var(--notx-red-300);
+  --notx-text-on-accent: var(--notx-neutral-1000);
+
+  /* ---------------------------------------------------------------
+   * 4. SEMANTIC - borders
+   * --------------------------------------------------------------- */
+  --notx-border-subtle: rgba(255, 255, 255, 0.06);
+  --notx-border-default: rgba(255, 255, 255, 0.1);
+  --notx-border-strong: rgba(255, 255, 255, 0.18);
+  --notx-border-accent: var(--notx-red-600);
+  --notx-border-width: 1px;
+
+  /* ---------------------------------------------------------------
+   * 5. SEMANTIC - accent & state
+   * --------------------------------------------------------------- */
+  --notx-accent: var(--notx-red-500);
+  --notx-accent-hover: var(--notx-red-400);
+  --notx-accent-active: var(--notx-red-600);
+  --notx-accent-soft: rgba(245, 32, 60, 0.12);
+  --notx-accent-soft-hover: rgba(245, 32, 60, 0.18);
+  --notx-accent-ring: rgba(245, 32, 60, 0.35);
+
+  --notx-success: var(--notx-green-400);
+  --notx-success-soft: rgba(61, 220, 151, 0.12);
+  --notx-warning: var(--notx-amber-400);
+  --notx-warning-soft: rgba(245, 181, 68, 0.12);
+  --notx-danger: var(--notx-red-400);
+  --notx-danger-soft: rgba(255, 77, 99, 0.12);
+  --notx-info: var(--notx-blue-400);
+  --notx-info-soft: rgba(77, 159, 255, 0.12);
+
+  --notx-focus: var(--notx-red-400);
+  --notx-focus-ring-width: 2px;
+  --notx-focus-ring-offset: 2px;
+
+  --notx-disabled-opacity: 0.45;
+
+  /* ---------------------------------------------------------------
+   * 6. TYPOGRAPHY
+   * --------------------------------------------------------------- */
+  --notx-font-display: 'Space Grotesk', 'Inter', system-ui, -apple-system,
+    'Segoe UI', sans-serif;
+  --notx-font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto,
+    sans-serif;
+  --notx-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo,
+    Consolas, monospace;
+
+  /* Type scale - 1.250 major third, 16px base, rem-based */
+  --notx-text-2xs: 0.6875rem; /* 11px */
+  --notx-text-xs: 0.75rem; /* 12px */
+  --notx-text-sm: 0.875rem; /* 14px */
+  --notx-text-md: 1rem; /* 16px */
+  --notx-text-lg: 1.125rem; /* 18px */
+  --notx-text-xl: 1.375rem; /* 22px */
+  --notx-text-2xl: 1.75rem; /* 28px */
+  --notx-text-3xl: 2.25rem; /* 36px */
+  --notx-text-4xl: 3rem; /* 48px */
+  --notx-text-5xl: 4rem; /* 64px */
+
+  --notx-weight-regular: 400;
+  --notx-weight-medium: 500;
+  --notx-weight-semibold: 600;
+  --notx-weight-bold: 700;
+
+  --notx-leading-tight: 1.1;
+  --notx-leading-snug: 1.25;
+  --notx-leading-normal: 1.5;
+  --notx-leading-relaxed: 1.65;
+
+  --notx-tracking-tighter: -0.03em;
+  --notx-tracking-tight: -0.015em;
+  --notx-tracking-normal: 0;
+  --notx-tracking-wide: 0.04em;
+  --notx-tracking-widest: 0.16em;
+
+  /* ---------------------------------------------------------------
+   * 7. SPACING - 4px base scale
+   * --------------------------------------------------------------- */
+  --notx-space-0: 0;
+  --notx-space-1: 0.25rem; /* 4 */
+  --notx-space-2: 0.5rem; /* 8 */
+  --notx-space-3: 0.75rem; /* 12 */
+  --notx-space-4: 1rem; /* 16 */
+  --notx-space-5: 1.25rem; /* 20 */
+  --notx-space-6: 1.5rem; /* 24 */
+  --notx-space-8: 2rem; /* 32 */
+  --notx-space-10: 2.5rem; /* 40 */
+  --notx-space-12: 3rem; /* 48 */
+  --notx-space-16: 4rem; /* 64 */
+  --notx-space-20: 5rem; /* 80 */
+  --notx-space-24: 6rem; /* 96 */
+  --notx-space-32: 8rem; /* 128 */
+
+  /* ---------------------------------------------------------------
+   * 8. RADIUS
+   * --------------------------------------------------------------- */
+  --notx-radius-xs: 4px;
+  --notx-radius-sm: 6px;
+  --notx-radius-md: 10px;
+  --notx-radius-lg: 14px;
+  --notx-radius-xl: 20px;
+  --notx-radius-2xl: 28px;
+  --notx-radius-full: 9999px;
+
+  /* ---------------------------------------------------------------
+   * 9. ELEVATION
+   * --------------------------------------------------------------- */
+  --notx-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --notx-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --notx-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --notx-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.6);
+  --notx-shadow-accent: 0 0 0 1px var(--notx-accent-ring),
+    0 8px 28px rgba(245, 32, 60, 0.22);
+  --notx-glow-accent: 0 0 28px rgba(245, 32, 60, 0.35);
+
+  /* ---------------------------------------------------------------
+   * 10. MOTION
+   * --------------------------------------------------------------- */
+  --notx-duration-instant: 80ms;
+  --notx-duration-fast: 140ms;
+  --notx-duration-normal: 220ms;
+  --notx-duration-slow: 380ms;
+  --notx-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --notx-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --notx-ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+
+  /* ---------------------------------------------------------------
+   * 11. SIZING - control heights keep every input aligned
+   * --------------------------------------------------------------- */
+  --notx-control-height-sm: 2.25rem; /* 36 */
+  --notx-control-height-md: 2.5rem; /* 40 */
+  --notx-control-height-lg: 3rem; /* 48 */
+  --notx-control-padding-x-sm: var(--notx-space-3);
+  --notx-control-padding-x-md: var(--notx-space-4);
+  --notx-control-padding-x-lg: var(--notx-space-5);
+
+  /* ---------------------------------------------------------------
+   * 12. LAYOUT
+   * --------------------------------------------------------------- */
+  --notx-container-sm: 40rem; /* 640 */
+  --notx-container-md: 48rem; /* 768 */
+  --notx-container-lg: 64rem; /* 1024 */
+  --notx-container-xl: 75rem; /* 1200 */
+  --notx-container-full: 100%;
+  --notx-gutter: var(--notx-space-5);
+  --notx-section-gap: var(--notx-space-16);
+
+  /* ---------------------------------------------------------------
+   * 13. Z-INDEX
+   * --------------------------------------------------------------- */
+  --notx-z-base: 0;
+  --notx-z-raised: 10;
+  --notx-z-sticky: 100;
+  --notx-z-dropdown: 200;
+  --notx-z-overlay: 300;
+  --notx-z-modal: 400;
+  --notx-z-toast: 500;
+}
+
+/* Wider gutters and looser sections once there is room for them. */
+@media (min-width: 768px) {
+  :root {
+    --notx-gutter: var(--notx-space-8);
+    --notx-section-gap: var(--notx-space-20);
+  }
+}
+
+@media (min-width: 1200px) {
+  :root {
+    --notx-gutter: var(--notx-space-10);
+    --notx-section-gap: var(--notx-space-24);
+  }
+}

@@ -1,0 +1,190 @@
+/*
+ * NotX Web - Base element styles and shared utilities.
+ * Everything here reads from tokens.css.
+ */
+
+html {
+  color-scheme: dark;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--notx-surface-base);
+  color: var(--notx-text-primary);
+  font-family: var(--notx-font-body);
+  font-size: var(--notx-text-md);
+  line-height: var(--notx-leading-normal);
+  letter-spacing: var(--notx-tracking-normal);
+}
+
+/*
+ * Ambient brand field: a single fixed, non-interactive layer.
+ * Two faint red radials over near-black, plus a fine grid.
+ * Costs nothing at runtime and keeps flat black from looking dead.
+ */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: var(--notx-z-base);
+  pointer-events: none;
+  background-image:
+    radial-gradient(
+      60rem 40rem at 78% -10%,
+      rgba(245, 32, 60, 0.1),
+      transparent 60%
+    ),
+    radial-gradient(
+      48rem 36rem at 8% 108%,
+      rgba(245, 32, 60, 0.06),
+      transparent 62%
+    ),
+    linear-gradient(var(--notx-border-subtle) 1px, transparent 1px),
+    linear-gradient(90deg, var(--notx-border-subtle) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 72px 72px, 72px 72px;
+  opacity: 0.55;
+  mask-image: radial-gradient(130% 100% at 50% 0%, #000 35%, transparent 100%);
+}
+
+#root {
+  position: relative;
+  z-index: var(--notx-z-raised);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--notx-font-display);
+  font-weight: var(--notx-weight-semibold);
+  line-height: var(--notx-leading-tight);
+  letter-spacing: var(--notx-tracking-tight);
+  color: var(--notx-text-primary);
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--notx-text-3xl);
+  letter-spacing: var(--notx-tracking-tighter);
+}
+
+h2 {
+  font-size: var(--notx-text-2xl);
+}
+
+h3 {
+  font-size: var(--notx-text-xl);
+}
+
+h4 {
+  font-size: var(--notx-text-lg);
+}
+
+@media (min-width: 768px) {
+  h1 {
+    font-size: var(--notx-text-4xl);
+  }
+}
+
+p {
+  text-wrap: pretty;
+}
+
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--notx-font-mono);
+  font-size: 0.9em;
+}
+
+code {
+  padding: 0.12em 0.4em;
+  border: var(--notx-border-width) solid var(--notx-border-subtle);
+  border-radius: var(--notx-radius-xs);
+  background-color: var(--notx-surface-inset);
+  color: var(--notx-text-secondary);
+}
+
+hr {
+  height: var(--notx-border-width);
+  border: 0;
+  background-color: var(--notx-border-default);
+}
+
+::selection {
+  background-color: var(--notx-accent);
+  color: var(--notx-text-on-accent);
+}
+
+/* One focus ring for the whole product. Never remove it. */
+:focus-visible {
+  outline: var(--notx-focus-ring-width) solid var(--notx-focus);
+  outline-offset: var(--notx-focus-ring-offset);
+  border-radius: var(--notx-radius-xs);
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Scrollbars, styled to match the surface ramp. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--notx-neutral-500) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--notx-neutral-500);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: var(--notx-radius-full);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--notx-neutral-600);
+}
+
+/* ---- small shared utilities (kept deliberately few) ---- */
+
+.notx-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.notx-eyebrow {
+  font-family: var(--notx-font-mono);
+  font-size: var(--notx-text-xs);
+  font-weight: var(--notx-weight-medium);
+  letter-spacing: var(--notx-tracking-widest);
+  text-transform: uppercase;
+  color: var(--notx-text-muted);
+}
+
+.notx-muted {
+  color: var(--notx-text-muted);
+}
+
+.notx-accent {
+  color: var(--notx-text-accent);
+}
