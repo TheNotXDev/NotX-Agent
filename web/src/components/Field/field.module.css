@@ -1,0 +1,210 @@
+/*
+ * Shared field chrome used by Input, Textarea and Select so every
+ * form control has identical height, border, focus and error treatment.
+ */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--notx-space-2);
+  width: 100%;
+}
+
+.label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--notx-space-3);
+  font-size: var(--notx-text-sm);
+  font-weight: var(--notx-weight-medium);
+  color: var(--notx-text-secondary);
+  letter-spacing: var(--notx-tracking-tight);
+}
+
+.required {
+  color: var(--notx-text-accent);
+  margin-left: 0.2em;
+}
+
+.optional {
+  font-size: var(--notx-text-xs);
+  font-weight: var(--notx-weight-regular);
+  color: var(--notx-text-faint);
+}
+
+.control {
+  --_h: var(--notx-control-height-md);
+  --_px: var(--notx-control-padding-x-md);
+  --_fs: var(--notx-text-sm);
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--_h);
+  border-radius: var(--notx-radius-md);
+  border: var(--notx-border-width) solid var(--notx-border-default);
+  background-color: var(--notx-surface-inset);
+  color: var(--notx-text-primary);
+  transition:
+    border-color var(--notx-duration-fast) var(--notx-ease-standard),
+    box-shadow var(--notx-duration-normal) var(--notx-ease-standard),
+    background-color var(--notx-duration-fast) var(--notx-ease-standard);
+}
+
+.control:hover:not([data-disabled='true']) {
+  border-color: var(--notx-border-strong);
+}
+
+.control:focus-within {
+  border-color: var(--notx-focus);
+  box-shadow: 0 0 0 3px var(--notx-accent-ring);
+}
+
+.control[data-invalid='true'] {
+  border-color: var(--notx-danger);
+}
+
+.control[data-invalid='true']:focus-within {
+  box-shadow: 0 0 0 3px var(--notx-danger-soft);
+}
+
+.control[data-disabled='true'] {
+  opacity: var(--notx-disabled-opacity);
+  cursor: not-allowed;
+}
+
+.control[data-size='sm'] {
+  --_h: var(--notx-control-height-sm);
+  --_px: var(--notx-control-padding-x-sm);
+  --_fs: var(--notx-text-xs);
+  border-radius: var(--notx-radius-sm);
+}
+
+.control[data-size='lg'] {
+  --_h: var(--notx-control-height-lg);
+  --_px: var(--notx-control-padding-x-lg);
+  --_fs: var(--notx-text-md);
+  border-radius: var(--notx-radius-lg);
+}
+
+/* The native element itself: zero chrome, full hit area, focus handled by parent. */
+.native {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: calc(var(--_h) - 2 * var(--notx-border-width));
+  padding-inline: var(--_px);
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: var(--_fs);
+  line-height: 1;
+  color: inherit;
+}
+
+.native::placeholder {
+  color: var(--notx-text-faint);
+}
+
+.native:disabled {
+  cursor: not-allowed;
+}
+
+.native:-webkit-autofill {
+  -webkit-text-fill-color: var(--notx-text-primary);
+  -webkit-box-shadow: 0 0 0 1000px var(--notx-surface-inset) inset;
+}
+
+/* Icon slots */
+.adornment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 100%;
+  color: var(--notx-text-faint);
+  pointer-events: none;
+}
+
+.adornment > svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.adornmentStart {
+  padding-left: var(--_px);
+}
+
+.adornmentEnd {
+  padding-right: var(--_px);
+}
+
+.adornmentStart + .native {
+  padding-left: var(--notx-space-2);
+}
+
+.hasEnd .native {
+  padding-right: var(--notx-space-2);
+}
+
+/* Hint / error line */
+.message {
+  font-size: var(--notx-text-xs);
+  line-height: var(--notx-leading-normal);
+  color: var(--notx-text-muted);
+}
+
+.message[data-tone='error'] {
+  color: var(--notx-danger);
+}
+
+/* Textarea specifics */
+.textarea {
+  align-items: stretch;
+  min-height: auto;
+}
+
+.textarea .native {
+  height: auto;
+  min-height: calc(var(--_h) * 2.4);
+  padding-block: var(--notx-space-3);
+  line-height: var(--notx-leading-normal);
+  resize: vertical;
+}
+
+/* Select specifics */
+.select .native {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: calc(var(--_px) + 1.5rem);
+  cursor: pointer;
+}
+
+.select .native:disabled {
+  cursor: not-allowed;
+}
+
+.select .native option {
+  background-color: var(--notx-surface-overlay);
+  color: var(--notx-text-primary);
+}
+
+.chevron {
+  position: absolute;
+  right: var(--_px);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--notx-text-muted);
+  pointer-events: none;
+  transition: color var(--notx-duration-fast) var(--notx-ease-standard);
+}
+
+.chevron > svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.select:focus-within .chevron {
+  color: var(--notx-text-primary);
+}
