@@ -1,0 +1,62 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--notx-space-1);
+  height: 1.5rem;
+  padding-inline: var(--notx-space-2);
+  border-radius: var(--notx-radius-full);
+  border: var(--notx-border-width) solid transparent;
+  font-family: var(--notx-font-mono);
+  font-size: var(--notx-text-2xs);
+  font-weight: var(--notx-weight-medium);
+  letter-spacing: var(--notx-tracking-wide);
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dot::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: var(--notx-radius-full);
+  background-color: currentColor;
+}
+
+.neutral {
+  background-color: var(--notx-surface-inset);
+  color: var(--notx-text-secondary);
+  border-color: var(--notx-border-default);
+}
+
+.accent {
+  background-color: var(--notx-accent-soft);
+  color: var(--notx-text-accent);
+  border-color: var(--notx-accent-ring);
+}
+
+.success {
+  background-color: var(--notx-success-soft);
+  color: var(--notx-success);
+}
+
+.warning {
+  background-color: var(--notx-warning-soft);
+  color: var(--notx-warning);
+}
+
+.danger {
+  background-color: var(--notx-danger-soft);
+  color: var(--notx-danger);
+}
+
+.info {
+  background-color: var(--notx-info-soft);
+  color: var(--notx-info);
+}
+
+.outline {
+  background-color: transparent;
+  color: var(--notx-text-muted);
+  border-color: var(--notx-border-strong);
+}

@@ -1,0 +1,191 @@
+.button {
+  --_h: var(--notx-control-height-md);
+  --_px: var(--notx-control-padding-x-md);
+  --_fs: var(--notx-text-sm);
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--notx-space-2);
+  height: var(--_h);
+  padding-inline: var(--_px);
+  border-radius: var(--notx-radius-md);
+  border: var(--notx-border-width) solid transparent;
+  font-family: var(--notx-font-body);
+  font-size: var(--_fs);
+  font-weight: var(--notx-weight-medium);
+  line-height: 1;
+  letter-spacing: var(--notx-tracking-tight);
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    background-color var(--notx-duration-fast) var(--notx-ease-standard),
+    border-color var(--notx-duration-fast) var(--notx-ease-standard),
+    color var(--notx-duration-fast) var(--notx-ease-standard),
+    box-shadow var(--notx-duration-normal) var(--notx-ease-standard),
+    transform var(--notx-duration-fast) var(--notx-ease-standard);
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.button:disabled,
+.button[aria-disabled='true'] {
+  opacity: var(--notx-disabled-opacity);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* ---- sizes ---- */
+.sm {
+  --_h: var(--notx-control-height-sm);
+  --_px: var(--notx-control-padding-x-sm);
+  --_fs: var(--notx-text-xs);
+  border-radius: var(--notx-radius-sm);
+}
+
+.lg {
+  --_h: var(--notx-control-height-lg);
+  --_px: var(--notx-control-padding-x-lg);
+  --_fs: var(--notx-text-md);
+  border-radius: var(--notx-radius-lg);
+}
+
+/* ---- variants ---- */
+
+/* Primary: the only solid red button. One per view. */
+.primary {
+  background-color: var(--notx-accent);
+  color: var(--notx-text-on-accent);
+  border-color: var(--notx-accent);
+}
+
+.primary:hover:not(:disabled) {
+  background-color: var(--notx-accent-hover);
+  border-color: var(--notx-accent-hover);
+  box-shadow: var(--notx-shadow-accent);
+}
+
+.primary:active:not(:disabled) {
+  background-color: var(--notx-accent-active);
+  border-color: var(--notx-accent-active);
+}
+
+/* Secondary: white on dark. The default action button. */
+.secondary {
+  background-color: var(--notx-neutral-1000);
+  color: var(--notx-text-inverse);
+  border-color: var(--notx-neutral-1000);
+}
+
+.secondary:hover:not(:disabled) {
+  background-color: var(--notx-neutral-950);
+  border-color: var(--notx-neutral-950);
+}
+
+/* Outline: bordered, transparent. */
+.outline {
+  background-color: transparent;
+  color: var(--notx-text-primary);
+  border-color: var(--notx-border-strong);
+}
+
+.outline:hover:not(:disabled) {
+  background-color: var(--notx-surface-hover);
+  border-color: var(--notx-neutral-700);
+}
+
+/* Ghost: no chrome until hovered. */
+.ghost {
+  background-color: transparent;
+  color: var(--notx-text-secondary);
+}
+
+.ghost:hover:not(:disabled) {
+  background-color: var(--notx-surface-hover);
+  color: var(--notx-text-primary);
+}
+
+/* Danger: destructive, outlined so it never competes with primary. */
+.danger {
+  background-color: transparent;
+  color: var(--notx-danger);
+  border-color: var(--notx-accent-ring);
+}
+
+.danger:hover:not(:disabled) {
+  background-color: var(--notx-danger-soft);
+  border-color: var(--notx-danger);
+}
+
+/* ---- modifiers ---- */
+.block {
+  display: flex;
+  width: 100%;
+}
+
+.iconOnly {
+  padding-inline: 0;
+  width: var(--_h);
+}
+
+.icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.icon > svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* ---- loading ---- */
+.loading {
+  color: transparent !important;
+  pointer-events: none;
+}
+
+.spinner {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.spinner::after {
+  content: '';
+  width: 1em;
+  height: 1em;
+  border-radius: var(--notx-radius-full);
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.7s linear infinite;
+}
+
+.primary .spinner,
+.secondary .spinner {
+  color: var(--notx-text-on-accent);
+}
+
+.secondary .spinner {
+  color: var(--notx-text-inverse);
+}
+
+.outline .spinner,
+.ghost .spinner {
+  color: var(--notx-text-primary);
+}
+
+.danger .spinner {
+  color: var(--notx-danger);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
