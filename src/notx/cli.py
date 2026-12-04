@@ -101,9 +101,29 @@ def _parser():
 
 
 def _setup(*, line=False):
+    """Run the interactive, section-based setup wizard.
+
+    Arrow-key navigation is enabled on real terminals (including Termux). The
+    numbered linear flow remains available for scripts and non-interactive use.
+    """
     from .environment import detect_environment
 
+    interactive = (
+        not line
+        and sys.stdin.isatty()
+        and sys.stdout.isatty()
+        and sys.environ.get("TERM") != "dumb"
+    )
     print("NotX — You Set the Goal. I'll Find My Path.")
+    if interactive:
+        return _interactive_setup()
+    return _setup_linear(line=line)
+
+
+def _setup_linear(*, line=False):
+    """Backward-compatible numbered setup for redirected/non-TTY sessions."""
+    from .environment import detect_environment
+
     env = detect_environment()
     print(f"Python {env['python_version']} | {env['system']} {env['machine']} | "
           f"Package manager: {env['package_manager'] or 'not detected'}")
@@ -115,68 +135,194 @@ def _setup(*, line=False):
     if mode not in MODES:
         print("Invalid access profile.", file=sys.stderr)
         return 2
-    if mode == "full":
-        print("WARNING: Full System enables the terminal command interface. High-risk actions still require explicit approval.")
-        if input("Enable Full System mode? [y/N] ").strip().lower() != "y":
-            mode = "standard"
+    custom_tools = _collect_access_tools(mode)
+    if custom_tools is None:
+        return 2
+    if mode == "full" and not _confirm_full_access():
+        mode = "standard"
+    provider_update = _collect_provider_settings(line=line) if input("Configure an AI provider now? [y/N] ").strip().lower() == "y" else None
+    if provider_update is False:
+        return 2
+    _save_setup_sections(mode=mode, custom_tools=custom_tools, provider_update=provider_update)
+    _print_setup_complete()
+    return 0
 
-    custom_tools = []
-    if mode == "custom":
-        supported_tools = (
-            "terminal", "mobile", "list_directory", "read_text_file",
-            "write_text_file", "inspect_environment", "install_dependency",
-            "list_installed_skills", "read_installed_skill", "install_github_skill",
-        )
-        print("Custom tools:", ", ".join(supported_tools))
-        requested = input("Allow tools (comma-separated; blank means no extra grants): ").strip()
-        custom_tools = sorted({item.strip() for item in requested.split(",") if item.strip()})
-        unknown = sorted(set(custom_tools) - set(supported_tools))
-        if unknown:
-            print("Unknown custom tool(s): " + ", ".join(unknown), file=sys.stderr)
-            return 2
 
-    # Collect and validate every requested setting before changing saved state.
-    provider_update = None
-    if input("Configure an AI provider now? [y/N] ").strip().lower() == "y":
-        print("Providers:", ", ".join(BUILTIN_PROVIDERS))
-        name = choose("Provider:", tuple(BUILTIN_PROVIDERS), line=line)
-        model = input("Model identifier: ").strip()
-        base = input("API base URL (required for custom; optional otherwise): ").strip()
-        try:
-            settings = validate_provider(name, model, base)
-        except ValueError as exc:
-            print(f"Setup cancelled; existing settings were not changed: {exc}", file=sys.stderr)
-            return 2
-        try:
-            key = "" if settings.name == "local" else _hidden_secret("API key (hidden input): ")
-        except (EOFError, KeyboardInterrupt):
-            print("\nSetup cancelled; existing settings were not changed.", file=sys.stderr)
-            return 1
-        if settings.name != "local" and not key.strip():
-            print("Setup cancelled; hosted provider API key cannot be empty. Existing settings were not changed.", file=sys.stderr)
-            return 2
-        provider_update = {
-            "name": settings.name,
-            "model": settings.model,
-            "base_url": settings.base_url,
-            "api_key": key,
-        }
+def _collect_access_tools(mode):
+    if mode not in MODES:
+        return None
+    if mode != "custom":
+        return []
+    supported_tools = (
+        "terminal", "mobile", "list_directory", "read_text_file",
+        "write_text_file", "inspect_environment", "install_dependency",
+        "list_installed_skills", "read_installed_skill", "install_github_skill",
+    )
+    print("Custom tools:", ", ".join(supported_tools))
+    requested = input("Allow tools (comma-separated; blank means no extra grants): ").strip()
+    custom_tools = sorted({item.strip() for item in requested.split(",") if item.strip()})
+    unknown = sorted(set(custom_tools) - set(supported_tools))
+    if unknown:
+        print("Unknown custom tool(s): " + ", ".join(unknown), file=sys.stderr)
+        return None
+    return custom_tools
 
+
+def _confirm_full_access():
+    print("WARNING: Full System enables the terminal command interface. High-risk actions still require explicit approval.")
+    return input("Enable Full System mode? [y/N] ").strip().lower() == "y"
+
+
+def _collect_provider_settings(*, line=False):
+    print("Providers:", ", ".join(BUILTIN_PROVIDERS))
+    name = choose("Provider:", tuple(BUILTIN_PROVIDERS), line=line)
+    model = input("Model identifier: ").strip()
+    base = input("API base URL (required for custom; optional otherwise): ").strip()
+    try:
+        settings = validate_provider(name, model, base)
+    except ValueError as exc:
+        print(f"Provider settings were not changed: {exc}", file=sys.stderr)
+        return False
+    try:
+        key = "" if settings.name == "local" else _hidden_secret("API key (hidden input): ")
+    except (EOFError, KeyboardInterrupt, ValueError) as exc:
+        print(f"\nProvider setup cancelled: {exc}", file=sys.stderr)
+        return False
+    if settings.name != "local" and not key.strip():
+        print("Provider setup cancelled; hosted provider API key cannot be empty.", file=sys.stderr)
+        return False
+    return {
+        "name": settings.name,
+        "model": settings.model,
+        "base_url": settings.base_url,
+        "api_key": key,
+    }
+
+
+def _save_setup_sections(*, mode=None, custom_tools=None, provider_update=None):
     def save_setup(current):
-        access = current.setdefault("access", {})
-        if not isinstance(access, dict):
-            raise ValueError("Access configuration must be a JSON object.")
-        access["mode"] = mode
-        access["allowed_tools"] = custom_tools if mode == "custom" else []
+        if mode is not None:
+            access = current.setdefault("access", {})
+            if not isinstance(access, dict):
+                raise ValueError("Access configuration must be a JSON object.")
+            access["mode"] = mode
+            access["allowed_tools"] = custom_tools if mode == "custom" else []
         if provider_update is not None:
             current["provider"] = provider_update
-
     update_config(save_setup)
-    print(f"Configuration saved: {CONFIG_FILE}")
-    print("Verify the saved model with: notx model --verify")
-    print("Manage instruction skills with: notx skills")
-    print("Start an objective with: notx run")
-    return 0
+
+
+def _interactive_setup():
+    """Hermes-inspired section menu implemented with NotX-native configuration APIs."""
+    from .environment import detect_environment
+
+    env = detect_environment()
+    while True:
+        current = load_config()
+        provider = configured_provider(current)
+        mode = current.get("access", {}).get("mode", "standard")
+        print()
+        print("┌──────────────────────────────────────────────────────────────┐")
+        print("│                    NOTX SETUP                                 │")
+        print("├──────────────────────────────────────────────────────────────┤")
+        print(f"│ Platform: {env['system']} {env['machine']}  | Python {env['python_version']}")
+        print(f"│ Access: {mode:<12} | Provider: {provider.name or 'none'}")
+        print(f"│ Model: {(provider.model or 'not configured')[:45]:<45} │")
+        print("└──────────────────────────────────────────────────────────────┘")
+        print("Configure one section at a time. Existing settings are shown as defaults.")
+        sections = (
+            "Quick start",
+            "AI provider & model",
+            "Access profile & permissions",
+            "Environment & diagnostics",
+            "Finish setup",
+        )
+        try:
+            selected = choose("Select a setup section:", sections, default="Quick start")
+        except CancelSetup:
+            print("Setup closed. Existing saved configuration was preserved.")
+            return 1
+
+        if selected == "Finish setup":
+            _print_setup_complete()
+            return 0
+        if selected == "AI provider & model":
+            result = _collect_provider_settings()
+            if result is not False:
+                _save_setup_sections(provider_update=result)
+                print("Provider and model settings saved.")
+            continue
+        if selected == "Access profile & permissions":
+            mode = choose(
+                "Choose an access profile:",
+                tuple(MODES),
+                default=current.get("access", {}).get("mode", "standard"),
+            )
+            if mode == "full" and not _confirm_full_access():
+                print("Full System was not enabled.")
+                continue
+            tools = _collect_access_tools(mode)
+            if tools is None:
+                continue
+            _save_setup_sections(mode=mode, custom_tools=tools)
+            print(f"Access profile saved: {mode}.")
+            continue
+        if selected == "Environment & diagnostics":
+            _show_setup_diagnostics(env)
+            continue
+        if selected == "Quick start":
+            current = load_config()
+            current_mode = current.get("access", {}).get("mode", "standard")
+            mode = choose("Access profile:", tuple(MODES), default=current_mode)
+            if mode == "full" and not _confirm_full_access():
+                mode = "standard"
+            tools = _collect_access_tools(mode)
+            if tools is None:
+                continue
+            provider_update = None
+            if input("Configure or change the AI provider now? [y/N] ").strip().lower() in ("y", "yes"):
+                provider_update = _collect_provider_settings()
+                if provider_update is False:
+                    continue
+            _save_setup_sections(mode=mode, custom_tools=tools, provider_update=provider_update)
+            print("Quick start settings saved.")
+            continue
+
+
+def _show_setup_diagnostics(env=None):
+    from .environment import detect_environment
+    env = env or detect_environment()
+    print()
+    print("ENVIRONMENT")
+    print(f"  Python: {env['python_version']} ({'supported' if env['python_supported'] else 'unsupported'})")
+    print(f"  Platform: {env['system']} {env['machine']} "
+          f"({'supported' if env['architecture_supported'] else 'check compatibility'})")
+    print(f"  Package manager: {env['package_manager'] or 'not detected'}")
+    for name, present in env["available"].items():
+        print(f"  {'✓' if present else '·'} {name}: {'available' if present else 'not found'}")
+    print()
+    print("NOTX HEALTH CHECKS")
+    from .doctor import run_diagnostics
+    for name, ok, detail in run_diagnostics():
+        print(f"  {'✓' if ok else '!'} {name}: {detail}")
+    input("\nPress Enter to return to setup...")
+
+
+def _print_setup_complete():
+    current = load_config()
+    provider = configured_provider(current)
+    print()
+    print("NotX setup summary")
+    print(f"  Configuration: {CONFIG_FILE}")
+    print(f"  Access profile: {current.get('access', {}).get('mode', 'standard')}")
+    print(f"  Provider: {provider.name}")
+    print(f"  Model: {provider.model or 'not configured'}")
+    print()
+    print("Next steps:")
+    print("  notx doctor")
+    print("  notx model --verify")
+    print("  notx skills")
+    print("  notx run")
 
 @supervised
 def _chat_turn(store, conversation_id, text, history, expect_text):
