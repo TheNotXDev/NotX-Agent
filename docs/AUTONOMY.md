@@ -25,7 +25,7 @@ High- and critical-risk actions always require an explicit `Approve` response. T
 
 <!-- coderabbit-ai-generated-section:v1:26d0e903276aed9e0bfc4f3d1abecf9afa7b25d5b686f2c1882796b2290fb66f -->
 
-A skill is a directory containing a `SKILL.md` instruction document. The manager can discover valid local skills, inspect a manifest, install from a local directory or a supplied public GitHub repository URL, and remove an installed skill after approval. Remote installs clone without submodules and copy only `SKILL.md`; repository code is not executed. CLI installs support an explicit commit pin. See [local operations](V1_LOCAL_OPERATIONS.md) for metadata and constraints. Remote catalogs, signatures, updates and executable plugins are deferred.
+A skill is a directory containing a `SKILL.md` instruction document. The manager can discover valid local skills, inspect a manifest, install from a local directory or a supplied public GitHub repository URL, and remove an installed skill after approval. Remote installs clone without submodules and copy only `SKILL.md`; repository code is not executed. CLI installs support an explicit commit pin. See [local operations](V1_LOCAL_OPERATIONS.md) for metadata and constraints. Remote skill catalogs, publisher-signature systems, automatic skill updates and executable third-party plugins are outside the NotX product scope; no later-version commitment is implied.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
@@ -35,26 +35,21 @@ The CLI objective runner gives the model explicit instructions to plan safe step
 
 The terminal agent now supports a bounded tool loop for listing workspace directories, reading UTF-8 text files, creating new files without overwriting, and running argv-based terminal commands when terminal permission is granted. Model-requested terminal commands are always high-risk and require the exact `Approve` response. Workspace file tools are confined to the configured workspace; the default workspace is the directory from which NotX is launched.
 
-## Messaging and mobile foundations
+## Messaging and mobile boundaries
 
-Discord and Telegram adapters are deferred and have no V1 CLI routes. ADB support can list authorized devices, read basic device properties, and perform approved taps, restricted text entry, and allowlisted key events. These adapters do not provide remote terminal execution or remote approval prompts.
+Discord and Telegram adapters are not part of the NotX product scope and have no active CLI routes. ADB support can list authorized devices, read basic device properties, and perform approved taps, restricted text entry, and allowlisted key events. NotX does not provide remote terminal execution or remote approval prompts.
 
-## Not yet implemented
+## V1 work still requiring completion or stronger evidence
 
-- Broader autonomous model tool set and additional provider-specific tool-call compatibility.
-<!-- coderabbit-ai-generated:v1 -->
+- Keep the full integrated test suite, wheel build and installed CLI checks green on the exact current PR #15 HEAD; any later commit requires a new exact-head workflow.
+- Revalidate the 16 unresolved PR #6 review threads and the three PR #13 documentation findings against the combined source.
+- Expand local-model compatibility and recovery tests across supported local servers and tool-call response formats.
+- Complete native operator acceptance on Windows, macOS, Linux and Android ARM64 Termux.
+- Run a live hosted-provider verification only with an Owner-approved account, model and spending limit.
 
-<!-- coderabbit-ai-generated-section:v1:75f19af0478c49951c5e23d53b064d79aba0560dc2aa30e51fa6fe9ff1809167 -->
+The 300-second objective deadline, explicit optional final text condition, CLI tool-step journal and gateway objective lifecycle journal are implemented on the preserved PR #12 base. The integration branch adds a provider timeout cap and ports workspace/restore hardening; PR #15 workflow 47151501962 passed 9/9 on SHA `a0f39e0df22610c16ef79e077c2740a10428541d`.
 
-- Remote skill catalog search and publisher signature verification.
-
-<!-- /coderabbit-ai-generated:v1 -->
-- Broader environment-aware dependency installation, setup orchestration, and automatic repair.
-- Remote asynchronous approval notifications and approvals across Discord/Telegram interfaces (current reminders are synchronous terminal prompts).
-- Browser automation, ADB app workflows/screenshots/accessibility inspection, Telegram/Discord workflow automation, and broader external integrations.
-- Managed background service and cross-interface task orchestration.
-
-Do not describe these roadmap items as working features until implementation and platform tests confirm them.
+These are V1 verification and acceptance gates, not promises to add unrelated interfaces or automation systems.
 
 
 ## Environment and dependency installer

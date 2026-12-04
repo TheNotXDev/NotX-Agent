@@ -6,6 +6,7 @@ the operator explicitly deletes them.
 """
 from __future__ import annotations
 
+from collections import Counter
 import json
 import os
 import sqlite3
@@ -21,6 +22,7 @@ from .storage import file_lock
 DB_PATH = CONFIG_DIR / "conversations.sqlite3"
 SCHEMA_VERSION = 3
 MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
+_VALID_ATTACHMENT_DATA = "typeof(data) = 'blob' AND length(data) <= ?"
 MAX_TITLE_CHARS = 300
 MAX_MESSAGE_CHARS = 50_000
 
@@ -214,11 +216,19 @@ def list_attachments(conversation_id: str, *, db_path: Path = DB_PATH) -> list[d
 
 
 def read_attachment(conversation_id: str, attachment_id: int, *, db_path: Path = DB_PATH) -> bytes:
+    # SQLite can bind only signed 64-bit row IDs; Python integers are unbounded.
+    if type(attachment_id) is not int or not -(2**63) <= attachment_id < 2**63:
+        raise ValueError("Attachment not found in this conversation.")
     with _database(db_path) as db:
-        row = db.execute("SELECT data FROM attachments WHERE conversation_id=? AND id=?",
-                         (conversation_id, attachment_id)).fetchone()
+        row = db.execute(
+            f"SELECT CASE WHEN {_VALID_ATTACHMENT_DATA} THEN data END AS data "
+            "FROM attachments WHERE conversation_id=? AND id=?",
+            (MAX_ATTACHMENT_BYTES, conversation_id, attachment_id),
+        ).fetchone()
         if row is None:
             raise ValueError("Attachment not found in this conversation.")
+        if row["data"] is None:
+            raise ValueError("Invalid stored attachment data.")
         return row["data"]
 
 
@@ -227,29 +237,30 @@ def create_conversation(title: str = "New conversation", project_id: str = "", *
         raise ValueError("Conversation title must be non-empty and within the supported length.")
     if not isinstance(project_id, str):
         raise ValueError("Project ID must be text.")
-    with _database(db_path) as db:
-        return _insert_conversation(db, title.strip(), project_id, _now())
-
-
-def _insert_conversation(db, title, project_id, now):
     conversation_id = str(uuid.uuid4())
-    db.execute(
-        "INSERT INTO conversations(id,title,project_id,created_at,updated_at) VALUES(?,?,?,?,?)",
-        (conversation_id, title, project_id, now, now),
-    )
+    now = _now()
+    with _database(db_path) as db:
+        db.execute(
+            "INSERT INTO conversations(id,title,project_id,created_at,updated_at) VALUES(?,?,?,?,?)",
+            (conversation_id, title.strip(), project_id, now, now),
+        )
     return conversation_id
 
 
 def start_gateway_objective() -> tuple[str, int]:
-    """Reserve a journal and its objective marker together, without request text."""
+    """Reserve a private journal record for a gateway objective without request text."""
+    conversation_id = str(uuid.uuid4())
+    now = _now()
     with _database() as db:
-        now = _now()
-        cid = _insert_conversation(db, "Gateway objective", "", now)
+        db.execute(
+            "INSERT INTO conversations(id,title,project_id,created_at,updated_at) VALUES(?,?,?,?,?)",
+            (conversation_id, "Gateway objective", "", now, now),
+        )
         row = db.execute(
             "INSERT INTO messages(conversation_id,role,content,created_at) VALUES(?,?,?,?)",
-            (cid, "user", "Gateway objective accepted", now),
+            (conversation_id, "user", "Gateway objective accepted", now),
         )
-        return cid, row.lastrowid
+        return conversation_id, int(row.lastrowid)
 
 
 def append_message(conversation_id: str, role: str, content: str, *, db_path: Path = DB_PATH) -> dict[str, str | int]:
@@ -368,15 +379,23 @@ def cleanup_candidates(*, db_path: Path = DB_PATH) -> list[dict]:
 
 def storage_status(*, db_path: Path = DB_PATH) -> dict:
     if not db_path.exists():
-        return {"path": str(db_path), "exists": False, "size_bytes": 0, "integrity": "not_created"}
+        return {"path": str(db_path), "exists": False, "size_bytes": 0, "free_bytes": None,
+                "integrity": "not_created"}
+    import shutil
+    try:
+        free_bytes = shutil.disk_usage(db_path.parent).free
+    except OSError:
+        free_bytes = None
     with _database(db_path) as db:
         integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
         counts = {
             "conversations": db.execute("SELECT COUNT(*) FROM conversations").fetchone()[0],
             "messages": db.execute("SELECT COUNT(*) FROM messages").fetchone()[0],
+            "attachments": db.execute("SELECT COUNT(*) FROM attachments").fetchone()[0],
+            "tool_steps": db.execute("SELECT COUNT(*) FROM tool_steps").fetchone()[0],
         }
     return {"path": str(db_path), "exists": True, "size_bytes": db_path.stat().st_size,
-            "integrity": integrity, **counts}
+            "free_bytes": free_bytes, "integrity": integrity, **counts}
 
 
 def backup_conversations(destination: Path, *, db_path: Path = DB_PATH) -> Path:
@@ -409,7 +428,7 @@ def restore_conversations(source: Path, *, db_path: Path = DB_PATH) -> Path:
         raise ValueError("Choose a regular conversation backup file.")
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with file_lock(db_path):
-        if db_path.exists() or db_path.is_symlink():
+        if any(os.path.lexists(str(db_path) + suffix) for suffix in ("", "-wal", "-shm", "-journal")):
             raise ValueError("Restore requires an empty NotX state directory; existing data was not changed.")
         with TemporaryDirectory(prefix=".restore-", dir=db_path.parent) as scratch:
             staged = Path(scratch) / "history.sqlite3"
@@ -445,7 +464,76 @@ def _validate_restored(db: sqlite3.Connection) -> None:
     if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or db.execute("PRAGMA foreign_key_check").fetchone():
         raise ValueError("Backup did not pass its SQLite integrity checks.")
     _migrate(db)
-    for name, columns in (("messages", "id, conversation_id, role, content"),
-                          ("attachments", "id, conversation_id, name, data"),
-                          ("tool_steps", "id, conversation_id, message_id, tool, status")):
-        db.execute(f"SELECT {columns} FROM {name} LIMIT 0")
+    # integrity_check tests the schema contained in the backup. It cannot
+    # detect an absent constraint. Compare the actual columns and relationships
+    # to the current migration output before publishing the staged database.
+    from contextlib import closing
+    with closing(sqlite3.connect(":memory:")) as reference:
+        reference.row_factory = sqlite3.Row
+        _migrate(reference)
+        for table, in reference.execute("SELECT name FROM sqlite_schema WHERE type='table'"):
+            for pragma in ("table_xinfo", "foreign_key_list"):
+                query = f"PRAGMA {pragma}({table})"  # table originates in our own schema
+                if db.execute(query).fetchall() != reference.execute(query).fetchall():
+                    raise ValueError("Backup schema does not match the NotX conversation store.")
+            if _unique_indexes(db, table) != _unique_indexes(reference, table):
+                raise ValueError("Backup unique indexes do not match the NotX conversation store.")
+        expected_checks = {
+            row["name"]: _check_constraints(row["sql"])
+            for row in reference.execute("SELECT name, sql FROM sqlite_schema WHERE type='table'")
+        }
+        actual_checks = {
+            row["name"]: _check_constraints(row["sql"])
+            for row in db.execute("SELECT name, sql FROM sqlite_schema WHERE type='table'")
+            if row["name"] in expected_checks
+        }
+        if actual_checks != expected_checks:
+            raise ValueError("Backup CHECK constraints do not match the NotX conversation store.")
+    if db.execute(f"SELECT 1 FROM attachments WHERE NOT ({_VALID_ATTACHMENT_DATA}) LIMIT 1",
+                  (MAX_ATTACHMENT_BYTES,)).fetchone():
+        raise ValueError("Backup contains invalid attachment data.")
+
+
+def _unique_indexes(db: sqlite3.Connection, table: str) -> Counter:
+    """Compare enforced uniqueness without depending on generated index names."""
+    indexes = db.execute(
+        'SELECT name, origin, partial FROM pragma_index_list(?) WHERE "unique" = 1', (table,)
+    ).fetchall()
+    return Counter(
+        (origin, partial, tuple(map(tuple, db.execute(
+            'SELECT cid, "desc", coll FROM pragma_index_xinfo(?) WHERE "key" = 1 ORDER BY seqno',
+            (name,),
+        ))))
+        for name, origin, partial in indexes
+    )
+
+
+def _check_constraints(create_sql: str | None) -> tuple[tuple[str, ...], ...]:
+    """Compare canonical CHECK tokens; quoted values are data, not keywords."""
+    import re
+
+    tokens = []
+    for match in re.finditer(
+        r"""\s+|--[^\n]*|/\*.*?\*/|'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|[\w$]+|.""",
+        create_sql or "", flags=re.DOTALL,
+    ):
+        token = match[0]
+        if token.isspace() or token.startswith(("--", "/*")):
+            continue
+        tokens.append(token.lower() if token.isascii() and token.isidentifier() else token)
+
+    expressions = []
+    i = 0
+    while i < len(tokens) - 1:
+        if tokens[i:i + 2] != ["check", "("]:
+            i += 1
+            continue
+        i += 2
+        start, depth = i, 1
+        while i < len(tokens) and depth:
+            depth += (tokens[i] == "(") - (tokens[i] == ")")
+            i += 1
+        if depth:
+            raise ValueError("Backup contains a malformed CHECK constraint.")
+        expressions.append(tuple(tokens[start:i - 1]))
+    return tuple(expressions)

@@ -93,3 +93,68 @@ def test_anthropic_invalid_text_is_not_a_verified_response(monkeypatch, text):
         providers.verify_provider(cfg)
     with pytest.raises(RuntimeError, match="text"):
         providers.chat_completion_turn(cfg,[{"role":"user","content":"hello"}],[{}])
+
+
+def test_setup_rejects_malformed_access_without_modifying_state(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "config.json"
+    path.write_text('{"access":null,"memory":{"enabled":false}}')
+    monkeypatch.setattr(config, "CONFIG_FILE", path)
+    choices = iter(["standard", "n"])
+    monkeypatch.setattr("builtins.input", lambda _: next(choices))
+    assert cli.main(["setup", "--line"]) == 2
+    assert "Access configuration" in capsys.readouterr().err
+    assert json.loads(path.read_text()) == {"access": None, "memory": {"enabled": False}}
+
+
+@pytest.mark.parametrize("arguments", [["tap", "1", "2"], ["text", "hello"], ["key", "HOME"]])
+def test_mobile_cli_denial_exits_unsuccessfully(arguments, monkeypatch, capsys):
+    from notx import mobile
+
+    monkeypatch.setattr(mobile, "load_config", lambda: {"access": {"mode": "full"}})
+    monkeypatch.setattr(mobile, "_device", lambda serial: serial)
+    monkeypatch.setattr(mobile, "request_approval", lambda *a, **kw: False)
+    monkeypatch.setattr(mobile, "_run", lambda *a: pytest.fail("denied action executed"))
+    assert cli.main(["mobile", arguments[0], "device-1", *arguments[1:]]) == 1
+    assert "Cancelled." in capsys.readouterr().out
+
+
+def _operator_cli(state, args, stdin=""):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    return subprocess.run(
+        [sys.executable, "-m", "notx", *args], input=stdin, text=True,
+        capture_output=True, timeout=10,
+        env={**os.environ, "NOTX_HOME": str(state),
+             "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")},
+    )
+
+
+@pytest.mark.parametrize("answers", ["", "y\n"])
+def test_resume_eof_keeps_original_stop_generation(tmp_path, answers):
+    marker = tmp_path / "STOP"
+    marker.write_text("test-generation\n")
+    result = _operator_cli(tmp_path, ["resume"], answers)
+    assert result.returncode == 1
+    assert "Still stopped." in result.stdout
+    assert "Traceback" not in result.stderr
+    assert marker.read_text() == "test-generation\n"
+
+
+@pytest.mark.parametrize(("command", "answers"), [
+    (["memory", "delete", "1"], ""), (["memory", "clear"], ""),
+    (["approval", "always-approval"], ""), (["soul", "edit"], "new identity\n.\n"),
+])
+def test_eof_cancels_pending_edit_without_changing_operator_data(tmp_path, command, answers):
+    assert _operator_cli(tmp_path, ["memory", "add", "keep"]).returncode == 0
+    assert _operator_cli(tmp_path, ["approval", "always-ask"]).returncode == 0
+    (tmp_path / "SOUL.md").write_text("original")
+    def snapshot():
+        return {p.name: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()}
+    before = snapshot()
+    result = _operator_cli(tmp_path, command, answers)
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    assert snapshot() == before

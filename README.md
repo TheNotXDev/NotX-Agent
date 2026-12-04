@@ -63,7 +63,7 @@ The current build provides:
 - [Configuration and data locations](#configuration-and-data-locations)
 - [Security model and current limitations](#security-model-and-current-limitations)
 - [Development and tests](#development-and-tests)
-- [Roadmap](#roadmap)
+- [V1 status and scope](#v1-status-and-scope)
 - [Troubleshooting](#troubleshooting)
 - [License](#license)
 
@@ -81,20 +81,24 @@ The current build provides:
 <!-- /coderabbit-ai-generated:v1 -->
 - An API key from a supported hosted provider, or a running local OpenAI-compatible inference server.
 
-Optional:
-- GitHub CLI (`gh`) makes private-repository authentication and cloning easier.
 
 > **Important:** A ChatGPT subscription does not include API credits for OpenAI or other hosted providers. Provider API usage and billing are separate.
 
 ---
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:b17fe71910573f7fffac85574cc050a60ef6dda6b2880c174212638602ef919c -->
+
 # Installation
+
+The repository is public. These instructions use the public HTTPS clone URL and the `integration/v1-final-candidate` branch, which currently contains the V1 candidate. This is a pre-release candidate, not a released or Owner-accepted build. The same clone command is used on Windows, Android/Termux, and Linux. For formal acceptance testing, record the exact SHA printed by `git rev-parse HEAD` and use that same revision across platforms.
 
 Choose the instructions for your operating system. Follow the commands in order. Commands below assume a fresh installation unless stated otherwise.
 
 ## 1. Windows
 
-These instructions use **PowerShell**.
+These instructions use **PowerShell**. The same steps work on a Windows PC or Windows Server VPS with winget.
 
 ### Step 1 — Install Python and Git
 
@@ -106,63 +110,47 @@ Install Python 3.11 or newer and Git for Windows. Without winget, use the Window
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-If Windows Package Manager (`winget`) is available, open PowerShell and run:
+Open PowerShell and install both prerequisites with winget:
 
 ```powershell
-winget install --id Python.Python.3.12 -e
-winget install --id Git.Git -e
+winget install --id Python.Python.3.11 -e --accept-package-agreements --accept-source-agreements
+winget install --id Git.Git -e --accept-package-agreements --accept-source-agreements
 ```
 
-Install GitHub CLI as well (recommended for private repository access):
+Close and reopen PowerShell so PATH changes are loaded. Confirm the tools:
 
 ```powershell
-winget install --id GitHub.cli -e
-```
-
-Close and reopen PowerShell after installation. Check that the commands are available:
-
-```powershell
-py --version
+py -3.11 --version
 git --version
-gh --version
 ```
 
-Python must report version 3.11 or newer. If `py` is unavailable, try `python --version` and use `python` instead of `py` in the remaining commands.
+Python 3.11 or newer is required. If `py -3.11` is unavailable, run `py -0p` and select an installed Python 3.11+ version in the virtual-environment command below.
 
-### Step 2 — Sign in to GitHub
-
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:8c9c42525f433fcbea3aa5d26c07419dc5b76c04fe74b424c791b9d6b418b313 -->
-
-GitHub sign-in is optional for cloning. To authenticate for development:
-
-<!-- /coderabbit-ai-generated:v1 -->
-
-```powershell
-gh auth login
-```
-
-Follow the prompts and complete browser authentication. Verify the account:
-
-```powershell
-gh auth status
-```
-
-### Step 3 — Clone the repository
+### Step 2 — Clone the public repository
 
 ```powershell
 cd $HOME
-gh repo clone TheNotXDev/NotX-Agent
+git clone --branch integration/v1-final-candidate --single-branch https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
+git rev-parse HEAD
 ```
 
-If you already have the repository cloned, go into its folder instead of cloning it again.
+**Re-testing the same candidate on another machine or later:** use the recorded SHA, never the moving branch tip:
 
-### Step 4 — Create and activate a virtual environment
+```sh
+git fetch origin
+git checkout --detach CANDIDATE_SHA
+git rev-parse HEAD
+```
+
+Replace `CANDIDATE_SHA` with the exact 40-character SHA recorded during the first checkout and verify the printed value matches it. Every Windows, Linux and Termux acceptance run must use that same SHA. If the candidate changes, record a new SHA and restart acceptance for all platforms.
+
+If you already have the repository cloned, use a clean checkout so existing work stays untouched, then run `git fetch origin` and `git checkout --detach CANDIDATE_SHA` using the SHA recorded on the first platform.
+
+### Step 3 — Create and activate a virtual environment
 
 ```powershell
-py -3.12 -m venv .venv
+py -3.11 -m venv .venv  # replace 3.11 with your selected installed Python 3.11+ version
 .\.venv\Scripts\Activate.ps1
 ```
 
@@ -175,16 +163,16 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 
 This change applies only to the current PowerShell process. It does not permanently change the system execution policy.
 
-### Step 5 — Install NotX
+### Step 4 — Install NotX
 
 ```powershell
-python -m pip install --upgrade pip
+python -m pip install --upgrade pip setuptools wheel
 python -m pip install -e ".[dev]"
 ```
 
 
 
-### Step 6 — Verify the installation
+### Step 5 — Verify the installation
 
 ```powershell
 notx --help
@@ -200,7 +188,7 @@ If PowerShell says that `notx` is not recognized, confirm that the virtual envir
 .\.venv\Scripts\Activate.ps1
 ```
 
-### Step 7 — Configure and launch NotX
+### Step 6 — Configure and launch NotX
 
 ```powershell
 notx setup
@@ -216,7 +204,7 @@ To leave the interactive session, enter `/exit`.
 
 ## 2. Android with Termux
 
-Use the current Termux app from a trusted source such as F-Droid or the official Termux GitHub releases. Avoid mixing Termux and plugin apps installed from different sources because Android signature mismatches can prevent them from working together.
+Use the current Termux app from a trusted source such as F-Droid or the official Termux GitHub releases. Avoid mixing Termux and add-on apps installed from different sources because Android signature mismatches can prevent them from working together.
 
 ### Step 1 — Install Termux
 
@@ -231,7 +219,7 @@ pkg update && pkg upgrade -y
 ### Step 3 — Install prerequisites
 
 ```sh
-pkg install -y python git gh
+pkg install -y python git
 ```
 
 Check the installed versions:
@@ -239,46 +227,39 @@ Check the installed versions:
 ```sh
 python --version
 git --version
-gh --version
 ```
 
 Python must be version 3.11 or newer.
 
-### Step 4 — Authenticate with GitHub
-
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:c83374dae727d998622447684789ba88428564e6f67dc17049dfdfbd3caed800 -->
-
-Sign-in is optional for public HTTPS clones. To use an authenticated GitHub CLI session:
-
-<!-- /coderabbit-ai-generated:v1 -->
-
-```sh
-gh auth login
-```
-
-Follow the prompts. Check the authentication status:
-
-```sh
-gh auth status
-```
-
-### Step 5 — Clone the repository
+### Step 4 — Clone the public repository
 
 ```sh
 cd ~
-gh repo clone TheNotXDev/NotX-Agent
+git clone --branch integration/v1-final-candidate --single-branch https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
+git rev-parse HEAD
 ```
 
-If you already cloned the repository, simply move into its directory:
+**Re-testing the same candidate on another machine or later:** use the recorded SHA, never the moving branch tip:
+
+```sh
+git fetch origin
+git checkout --detach CANDIDATE_SHA
+git rev-parse HEAD
+```
+
+Replace `CANDIDATE_SHA` with the exact 40-character SHA recorded during the first checkout and verify the printed value matches it. Every Windows, Linux and Termux acceptance run must use that same SHA. If the candidate changes, record a new SHA and restart acceptance for all platforms.
+
+If you already cloned the repository, move into its directory and check out the exact SHA recorded on the first platform:
 
 ```sh
 cd ~/NotX-Agent
+git fetch origin
+git checkout --detach CANDIDATE_SHA
+git rev-parse HEAD
 ```
 
-### Step 6 — Create and activate a virtual environment
+### Step 5 — Create and activate a virtual environment
 
 ```sh
 python -m venv .venv
@@ -287,16 +268,16 @@ source .venv/bin/activate
 
 When the environment is active, your shell prompt will usually show `.venv`.
 
-### Step 7 — Install NotX
+### Step 6 — Install NotX
 
 ```sh
-python -m pip install --upgrade pip
+python -m pip install --upgrade pip setuptools wheel
 python -m pip install -e ".[dev]"
 ```
 
 
 
-### Step 8 — Verify the installation
+### Step 7 — Verify the installation
 
 ```sh
 notx --help
@@ -306,7 +287,7 @@ python -m compileall -q src
 pytest -q
 ```
 
-### Step 9 — Configure and launch NotX
+### Step 8 — Configure and launch NotX
 
 ```sh
 notx setup
@@ -323,14 +304,14 @@ To exit the interactive chat, type `/exit`.
 - Keep Termux open while using the foreground NotX session.
 - Android may stop background processes because of battery optimization or memory pressure. A foreground terminal session is not a 24/7 service manager.
 - Do not run NotX as root. The Full System profile does not bypass Android's app sandbox or grant device-control permissions.
-- Limited ADB foundations are available for authorized-device discovery, basic device information, and explicitly approved taps, restricted text entry, and allowlisted key events when ADB is configured. Full app workflows, screenshots, accessibility inspection, and unrestricted phone automation are not implemented.
+- Limited ADB foundations are available for authorized-device discovery, basic device information, and explicitly approved taps, restricted text entry, and allowlisted key events when ADB is configured. Full app workflows, screenshots, accessibility inspection, and unrestricted phone automation are outside the NotX product plan.
 - Test platform-specific behavior on the actual Android device; passing Linux CI tests does not prove Termux compatibility.
 
 ---
 
 ## 3. Linux
 
-The following commands use **Ubuntu or Debian**. On another distribution, install the equivalent Python 3.11+, Python venv/pip, Git, and GitHub CLI packages with that distribution's package manager.
+The following commands use **Ubuntu 24.04+ or Debian 13+**, including a typical Ubuntu/Debian VPS. These releases provide Python 3.11 or newer from their standard repositories. On an older release or another distribution, first install Python 3.11+, its venv/pip support, and Git using that distribution's official package manager.
 
 ### Step 1 — Install system prerequisites
 
@@ -348,57 +329,46 @@ git --version
 
 Python must be version 3.11 or newer. If your distribution provides an older Python version, install a supported version before continuing.
 
-Install GitHub CLI if you want to use it for private repository authentication. Follow the official installation instructions for your Linux distribution: https://github.com/cli/cli/blob/trunk/docs/install_linux.md
-
-### Step 2 — Authenticate with GitHub
-
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:b03e9098b4a1de61985daf89d6f6767ec88b4b72e0b2fdcf4e61f1ade8af8dcc -->
-
-Public HTTPS clones do not require authentication. To sign in with the optional GitHub CLI:
-
-<!-- /coderabbit-ai-generated:v1 -->
-
-```sh
-gh auth login
-gh auth status
-```
-
-Complete the login flow with an account that has access to the repository.
-
-### Step 3 — Clone the repository
+### Step 2 — Clone the public repository
 
 ```sh
 cd ~
-gh repo clone TheNotXDev/NotX-Agent
+git clone --branch integration/v1-final-candidate --single-branch https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
+git rev-parse HEAD
 ```
 
-If you use Git over HTTPS or SSH without GitHub CLI, authenticate Git first, then clone:
+**Re-testing the same candidate on another machine or later:** use the recorded SHA, never the moving branch tip:
 
 ```sh
-git clone https://github.com/TheNotXDev/NotX-Agent.git
-cd NotX-Agent
+git fetch origin
+git checkout --detach CANDIDATE_SHA
+git rev-parse HEAD
 ```
 
-### Step 4 — Create and activate a virtual environment
+Replace `CANDIDATE_SHA` with the exact 40-character SHA recorded during the first checkout and verify the printed value matches it. Every Windows, Linux and Termux acceptance run must use that same SHA. If the candidate changes, record a new SHA and restart acceptance for all platforms.
+
+### Step 3 — Create and activate a virtual environment
 
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-### Step 5 — Install NotX
+
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+### Step 4 — Install NotX
 
 ```sh
-python -m pip install --upgrade pip
+python -m pip install --upgrade pip setuptools wheel
 python -m pip install -e ".[dev]"
 ```
 
 
 
-### Step 6 — Verify the installation
+### Step 5 — Verify the installation
 
 ```sh
 notx --help
@@ -408,7 +378,7 @@ python -m compileall -q src
 pytest -q
 ```
 
-### Step 7 — Configure and launch NotX
+### Step 6 — Configure and launch NotX
 
 ```sh
 notx setup
@@ -578,7 +548,8 @@ This is a foreground session. See [provider profiles](docs/PROVIDERS.md) for loc
 | `notx status` | Show safe local status, including approval mode, without printing API keys |
 | `notx doctor` | Check the local environment and configuration |
 | `notx env` | Detect OS, package manager, and common tools |
-| `notx install TOOL` | Install an allowlisted dependency after approval |
+| `notx env --verify` | Probe installed runtime versions |
+| `notx install git/python/adb/curl/ffmpeg` | Install one allowlisted host dependency after approval |
 | `notx acc` | Show the current access profile |
 | `notx acc standard` | Select Standard access |
 | `notx acc custom` | Select Custom access |
@@ -588,6 +559,15 @@ This is a foreground session. See [provider profiles](docs/PROVIDERS.md) for loc
 | `notx acc --revoke-tool terminal` | Revoke terminal permission in Custom mode |
 | `notx model` | Show provider settings |
 | `notx model --provider NAME --name MODEL` | Configure a provider |
+| `notx model --verify` | Verify the configured provider with one small request |
+| `notx profile list` | List saved provider profiles |
+| `notx profile save/use/remove NAME` | Manage a saved provider profile |
+| `notx model-file import PATH.gguf --sha256 DIGEST --license REF` | Import a verified local GGUF copy; does not download or run it |
+| `notx model-file remove DIGEST` | Remove a managed GGUF copy after approval |
+| `notx project-install PATH.whl --sha256 DIGEST` | Install a reviewed offline wheel into the workspace environment |
+| `notx policy suggest` | Suggest actions without dispatching objective tools |
+| `notx policy ask` | Require approval for objective tool actions |
+| `notx policy trusted --root PATH` | Allow only already-permitted workspace reads/listing without a prompt |
 | `notx run` | Start the persistent terminal chat |
 | `notx mobile devices` | List connected/authorized Android devices |
 | `notx mobile info SERIAL` | Read basic Android device information |
@@ -600,20 +580,35 @@ This is a foreground session. See [provider profiles](docs/PROVIDERS.md) for loc
 | `notx memory delete NUMBER` | Delete one note after confirmation |
 | `notx memory clear` | Delete all notes after confirmation |
 | `notx tools` | List registered tools |
+| `notx approval` | Show the routine-action approval mode |
+| `notx approval always-ask` | Require approval for routine actions |
+| `notx approval always-approval` | Enable routine low/medium-risk auto-approval after confirmation |
 | `notx soul` | Show active SOUL.md instructions |
 | `notx soul path` | Show the active SOUL.md file path |
-| `notx approval` | Show current approval mode |
-| `notx approval always-ask` | Require approval for routine actions |
-| `notx approval always-approval` | Enable automatic approval for routine low/medium-risk actions after confirmation |
+| `notx soul edit` | Edit the operator-owned SOUL.md override |
 | `notx skills list` | List installed local skills |
 | `notx skills inspect PATH` | Inspect a local SKILL.md file |
 | `notx skills install PATH` | Install a local skill manifest after confirmation |
+| `notx skills install URL --revision SHA --subdir PATH` | Install a pinned instruction skill from a public GitHub repository |
 | `notx skills remove NAME` | Remove an installed skill after confirmation |
 | `notx terminal -- COMMAND` | Run one explicitly confirmed local command |
 | `notx gateway` | Start the authenticated localhost API |
 | `notx stop` | Enable the persistent emergency stop |
 | `notx resume` | Resume after two separate confirmations |
 | `notx update` | Show source update instructions |
+| `notx-conversations new --project PROJECT` | Create a conversation |
+| `notx-conversations list --project PROJECT` | List conversations in a project |
+| `notx-conversations show ID` | Display a conversation |
+| `notx-conversations search QUERY --project PROJECT` | Search conversation messages |
+| `notx-conversations add ID --role user/assistant/system CONTENT` | Append a message |
+| `notx-conversations delete ID` | Delete a conversation after confirmation |
+| `notx-conversations steps ID` | Show recorded tool-step outcomes |
+| `notx-conversations attach ID FILE` | Attach a local file to a conversation |
+| `notx-conversations attachments ID` | List conversation attachments |
+| `notx-conversations export-attachment ID ATTACHMENT_ID PATH` | Export an attachment without overwriting an existing path |
+| `notx-conversations backup PATH` / `restore PATH` | Back up or restore conversation state |
+| `notx-conversations cleanup-candidates` | Suggest inactive conversations without deleting them |
+| `notx-conversations status` | Show storage size and database integrity |
 
 ## Access profiles and terminal permissions
 
@@ -675,7 +670,7 @@ To clear all notes, run:
 notx memory clear
 ```
 
-Deletion and clearing require confirmation. Notes are stored locally and can be added to the agent's context. This is not yet an autonomous, self-organizing long-term memory system.
+Deletion and clearing require confirmation. Notes are stored locally and can be added to the agent's context. NotX V1 provides operator-managed local notes; autonomous self-organizing memory is outside the NotX product plan.
 
 ## SOUL.md identity
 
@@ -702,7 +697,7 @@ The CLI asks you to confirm enabling this mode. To restore the default:
 notx approval always-ask
 ```
 
-High- and critical-risk actions always require an explicit `Approve` response, even in Always Approval mode. In the terminal interface, unanswered approval prompts are repeated after five minutes, up to three reminders (four total attempts), then automatically cancelled. This is not yet a remote asynchronous notification service. No response is never treated as consent.
+High- and critical-risk actions always require an explicit `Approve` response, even in Always Approval mode. In the terminal interface, unanswered approval prompts are repeated after five minutes, up to three reminders (four total attempts), then automatically cancelled. Remote asynchronous notification and approval services are outside the NotX product plan. No response is never treated as consent.
 
 ## Local skills
 
@@ -720,13 +715,13 @@ notx skills remove my-skill
 
 <!-- coderabbit-ai-generated-section:v1:83194aeef1e23eb947d8b56913094fbeb0c1529463251c4b10c2b152eaf901b3 -->
 
-Installation and removal ask for confirmation. Only the validated `SKILL.md` file is copied; skill code is not executed. Remote installation from a supplied public GitHub repository URL is supported; NotX clones without submodules and copies only the selected `SKILL.md`, without executing repository code. Use a full Git commit with `--revision` to pin a CLI installation. Remote catalog search, signature verification, automatic updates and executable skills are deferred. See [local operations](docs/V1_LOCAL_OPERATIONS.md).
+Installation and removal ask for confirmation. Only the validated `SKILL.md` file is copied; skill code is not executed. Remote installation from a supplied public GitHub repository URL is supported; NotX clones without submodules and copies only the selected `SKILL.md`, without executing repository code. Use a full Git commit with `--revision` to pin a CLI installation. Remote skill catalogs, publisher signatures and automatic skill updates are outside the NotX product scope. See [local operations](docs/V1_LOCAL_OPERATIONS.md).
 
 <!-- /coderabbit-ai-generated:v1 -->
 
-## Deferred integrations
+## Features outside the NotX product scope
 
-Voice, Discord and Telegram are outside V1. The messaging adapters and existing settings are retained, but the core CLI does not offer bot startup or setup.
+Voice and speech interfaces, graphical desktop/Web/PWA UI, Discord/Telegram bots or automations, executable third-party plugins, schedulers, browser automation, desktop/computer control, remote approvals, autonomous self-improvement or self-modifying code, and advanced phone/app automation are excluded from V1. These exclusions are not roadmap promises. They have no V1 implementation and no V2/V3/V4 roadmap commitment. Legacy adapter source may remain inert for compatibility or historical tests; it is not an available product feature.
 
 ## Android mobile control (ADB)
 
@@ -760,7 +755,7 @@ notx mobile text DEVICE_SERIAL hello
 notx mobile key DEVICE_SERIAL HOME
 ```
 
-Screen taps, text input, and key events always require high-risk `Approve` confirmation, even in Always Approval mode. Text input and key events use strict allowlists. This is not yet full phone automation: app-specific workflows, screenshots, accessibility-tree inspection, remote wireless pairing, and background device management remain future work.
+Screen taps, text input, and key events always require high-risk `Approve` confirmation, even in Always Approval mode. Text input and key events use strict allowlists. This is limited ADB interaction only. App-specific workflows, screenshots, accessibility-tree inspection, wireless pairing management, and background device management are not part of the NotX product scope.
 
 ## Local API gateway
 
@@ -772,9 +767,9 @@ notx gateway
 
 <!-- coderabbit-ai-generated:v1 -->
 
-<!-- coderabbit-ai-generated-section:v1:c8b0d72c73ad79467fa795bf99a7b582641ed631a22681197ad5b4bc3316c653 -->
+<!-- coderabbit-ai-generated-section:v1:c65948a16db8fd4ba0402e9dde38deb2abbce3adcf68a1212c40caaf23b64d6a -->
 
-The gateway listens on `127.0.0.1:8765`. Previously, startup printed the saved bearer token; this exposed a reusable credential in redirected output and service logs. Startup now keeps the token in private configuration. To select or rotate a token known to your client, run `notx gateway --configure-token` in a private terminal and enter a random token from your password manager (at least 32 printable, non-space ASCII characters). Existing clients can keep using their saved token.
+The gateway listens on `127.0.0.1:8765` by default. It generates a token on first start if needed, saves it in the local configuration, and never prints it. To set a token you can also use in your client, run `notx gateway --configure-token` and enter at least 32 printable, non-space ASCII characters at the hidden prompt.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
@@ -789,7 +784,7 @@ The chat endpoint expects a JSON request body with a `messages` array containing
 
 Stop the gateway with `Ctrl+C`.
 
-**Do not expose this gateway directly to the public internet.** Remote authentication, TLS termination, production rate limiting, and deployment hardening are not implemented.
+**Do not expose this gateway directly to the public internet.** The gateway is loopback-only; public deployment, TLS termination, remote authentication, production rate limiting and deployment hardening are outside the NotX product plan.
 
 ## Emergency stop and resume
 
@@ -843,11 +838,17 @@ NotX is designed to operate within permissions granted by its operator. AI infer
 ### Important limitations
 
 - **Limited autonomous tools:** the terminal agent can list/read workspace files, create new files, and request argv-based terminal commands. Terminal commands always require high-risk approval; this is not unrestricted computer control.
-- **No browser automation:** browser control and web-research automation are not implemented.
-- **Limited Android controls:** ADB can inspect authorized devices and perform approved taps, restricted text entry, and allowlisted key events. App workflows, screenshots, accessibility inspection, and full device automation are not implemented.
+- **Browser/computer automation:** browser control and web-research automation are outside the NotX product plan.
+- **Limited Android controls:** ADB can inspect authorized devices and perform approved taps, restricted text entry, and allowlisted key events. App workflows, screenshots, accessibility inspection, and full device automation are outside the NotX product scope.
 - **Full System is not root:** it does not bypass OS, Android sandbox, or account permissions.
 - **Local API only:** the gateway is not hardened for public internet deployment.
-- **Platform validation:** a Windows/Linux CI matrix is configured, but the latest GitHub Actions jobs have not completed yet. Termux still requires testing on a real Android installation.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:321b8e39e165b4ce11b01b92b66887182cb648f036169d6270bc48f2ba673835 -->
+
+- **Platform validation:** [PR #13 run 47042839770](https://github.com/TheNotXDev/NotX-Agent/actions/runs/47042839770) tested the pinned installation snapshot. Hosted results do not establish native operator or physical Android acceptance.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Review the [Security model](docs/SECURITY.md) before enabling local capabilities. See [Architecture](docs/ARCHITECTURE.md) for the runtime flow and module responsibilities.
 
@@ -872,24 +873,21 @@ python -m compileall -q src
 pytest -q
 ```
 
-The [GitHub Actions workflow](.github/workflows/tests.yml) builds the wheel and runs tests on Ubuntu with Python 3.11–3.14, and on Windows and Intel macOS with Python 3.11 and 3.14. Termux is not covered by that matrix and must be tested on a real Android installation.
-
-## Roadmap
-
-The following are future areas of work and are **not available as completed features in the current build**:
-
-- Broader permission-enforced tool catalog, browser automation, and full desktop/computer control.
 <!-- coderabbit-ai-generated:v1 -->
 
-<!-- coderabbit-ai-generated-section:v1:259403ce5cef69c52a679106072e6a5802c2f55c9bdc0ee67592d7c4e7a5488a -->
+<!-- coderabbit-ai-generated-section:v1:88333d5fcb00e31adebb98134827149fe0d858f43f61774b817cce92aa9abb85 -->
 
-- Remote skill catalog search, publisher signature verification and automatic updates.
+The tests workflow builds a wheel and runs Ubuntu, Windows and Intel macOS jobs. Check the run attached to the exact revision under test. Physical Android is outside this matrix.
 
 <!-- /coderabbit-ai-generated:v1 -->
-- Browser automation and research workflows.
-- More advanced memory and persistent task management.
-- Broader Windows, Termux, and device-specific validation.
-- More capable local environment diagnostics, automatic dependency installation, and guided repair.
+
+## V1 status and scope
+
+V1 is an objective-driven local terminal agent. The current candidate includes guided setup, provider configuration, persistent conversations and attachments, operator notes, SOUL customization, Standard/Custom/Full access profiles, approvals, Emergency STOP, a bounded objective tool loop, workspace tools, supervised terminal execution, instruction-only skills, local model support, a restricted localhost gateway, limited ADB actions, backup/restore, and installation/diagnostics.
+
+The V1 implementation is not yet fully accepted. Remaining gates are tracked in [the V1 acceptance matrix](docs/V1_ACCEPTANCE_MATRIX.md) and [the workstream register](docs/WORKSTREAM_B_PROGRESS.md). Remaining gates are broader local-model compatibility evidence, native operator acceptance on Windows, macOS, Linux and Android/Termux, live hosted-provider verification with Owner-approved credentials and budget, and explicit Project Owner acceptance. Check the latest PR #15 workflow for CI status on the current exact head.
+
+Features listed under [Features outside the NotX product scope](#features-outside-the-notx-product-scope) are exclusions, not future roadmap promises.
 
 ## Troubleshooting
 
@@ -923,20 +921,6 @@ python --version
 
 Install Python 3.11 or newer, create the virtual environment again with that interpreter, and reinstall NotX.
 
-### Private repository clone is denied
-
-Confirm that you are signed in to the correct GitHub account and that the account has access:
-
-```sh
-gh auth status
-```
-
-If needed, authenticate again:
-
-```sh
-gh auth login
-```
-
 ### Provider configuration fails
 
 Check the provider name, exact model identifier, API endpoint, network connection, and provider account billing. Reconfigure with:
@@ -947,12 +931,6 @@ notx model --provider PROVIDER_NAME --name MODEL_NAME
 
 For custom endpoints, also provide `--base-url`. Never share your API key when asking for help.
 
-
-- Confirm that the optional dependency is installed.
-- Confirm Message Content Intent is enabled in the Developer Portal.
-- Check that the bot is online and can read/send messages in the channel.
-- Check the configured trusted user IDs and optional channel IDs.
-- Use the `!notx ` message prefix.
 
 ## Contributing
 

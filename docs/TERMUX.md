@@ -20,23 +20,35 @@ NotX requires Python 3.11 or newer. Do not run it as root.
 
 GitHub CLI and GitHub sign-in are not required for this public HTTPS repository.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c7a03c499fb3ca03dfb6cc1a9bd1546d48489d0c55dde17b5ef8142a6ea9d300 -->
+
 ```sh
 cd ~
-git clone https://github.com/TheNotXDev/NotX-Agent.git
+git clone --branch integration/v1-final-candidate --single-branch https://github.com/TheNotXDev/NotX-Agent.git
 cd NotX-Agent
-git fetch origin refs/pull/12/head:refs/remotes/origin/pr/12
-git switch --detach 280b990cdb2fa77664183eb1eff9d100c615f869
 git rev-parse HEAD
 ```
 
-The SHA above identifies the audited V1 candidate snapshot. If testing a later candidate, use and record its exact published SHA.
+<!-- /coderabbit-ai-generated:v1 -->
+
+Record the 40-character SHA printed by `git rev-parse HEAD` as `EXPECTED_SHA` during the first platform run. For every repeat run or other platform, use the same recorded commit rather than a moving branch tip:
+
+```sh
+git fetch origin
+git checkout --detach EXPECTED_SHA
+git rev-parse HEAD
+```
+
+Replace `EXPECTED_SHA` with the exact recorded value and stop if the printed SHA differs. If the candidate changes, record a new SHA and restart acceptance on every platform. A hosted CI result does not replace the physical-device test.
 
 ## 3. Install in an isolated environment
 
 ```sh
 python -m venv .venv
 . .venv/bin/activate
-python -m pip install --upgrade pip
+python -m pip install --upgrade pip setuptools wheel
 python -m pip install -e ".[dev]"
 mkdir -p "$HOME/.notx-termux-test"
 chmod 700 "$HOME/.notx-termux-test"
@@ -76,9 +88,11 @@ Use a disposable workspace and non-secret marker files.
 - Ask NotX to read a known marker; verify the exact result and recorded tool outcome.
 - Exit with `/exit`; reopen using `notx run --project alpha --conversation CONVERSATION_ID`.
 - Confirm the conversation cannot be reopened under another project.
-- Test supported instruction skills with `notx skills install PATH`, `notx skills list`, and `notx skills inspect NAME`.
+- Test supported instruction skills with `notx skills install PATH`, then `notx skills list`; pass the installed skill directory path shown by that command to `notx skills inspect PATH_TO_INSTALLED_SKILL`.
 - Test attachment import, listing, export, conversation deletion, backup, and restore into a fresh empty state directory using the `notx-conversations` CLI.
-- Deny a file-write approval and confirm no file appears; approve a second disposable write and verify its bytes.
+- Run `notx acc custom`, then grant `write_text_file` and `terminal` with `notx acc --allow-tool TOOL` before testing those tools.
+- Deny one file-write approval and confirm no file appears; approve a second disposable write and verify its bytes.
+- Run a harmless nonzero terminal command and confirm NotX reports failure, not success.
 
 ## 7. Emergency STOP
 

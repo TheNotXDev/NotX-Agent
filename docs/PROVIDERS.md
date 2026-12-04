@@ -46,7 +46,7 @@ notx model --provider local --name MODEL_NAME --base-url http://127.0.0.1:PORT/v
 
 For hosted providers, enter the credential at the hidden prompt in a private terminal. Do not put it in argv, history or a transcript. Configuration saves the selected settings before optional verification; a failed verification does not restore the previous settings.
 
-Use `notx model --provider PROVIDER --name MODEL --verify` (add `--base-url` for a custom endpoint). The command sends a small text request with a 20-second deadline. `notx model --verify` repeats it using saved settings. A success confirms a response to the requested identifier; it cannot establish which physical model a proxy used. Objectives use a 90-second default per provider turn. STOP closes the local pending request; remote processing may continue. See [acceptance checks](ACCEPTANCE.md) for live tool and interruption checks.
+Use `notx model --provider PROVIDER --name MODEL --verify` (add `--base-url` for a custom endpoint). The command sends a small text request with a 20-second deadline. `notx model --verify` repeats it using saved settings. A success confirms a response to the requested identifier; it cannot establish which physical model a proxy used. Objectives use a 90-second default per provider turn, capped by the remaining 300-second objective budget. STOP closes the local pending request; remote processing may continue. See [acceptance checks](ACCEPTANCE.md) for live tool and interruption checks.
 
 <!-- /coderabbit-ai-generated:v1 -->
 

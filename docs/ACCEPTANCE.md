@@ -6,7 +6,11 @@ Record the revision under test, date, operator, environment and exit status. Pre
 
 ## Clean checkout on Android
 
-Use a supported Termux installation on a real device. In Bash use a fresh private directory and a clean operator account. Authenticate Git separately if needed. Replace EXPECTED with the **published candidate SHA** supplied by the owner; a mismatch stops the run. Keep the phone awake during process tests.
+Use a supported Termux installation on a real Android device. The repository is public; GitHub CLI and GitHub sign-in are not required for cloning. Use a fresh private working directory and a clean operator account. Replace EXPECTED with the exact **published candidate SHA** supplied by the owner; a mismatch stops the run. Keep the phone awake during process tests.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ebec622425cb35a610bd971b9524d1b7ee16448d8c8b7a9d4170f9e8ecd11c19 -->
 
 ```bash
 pkg install -y git python
@@ -21,10 +25,12 @@ run getprop ro.build.version.sdk
 run getprop ro.product.model
 run termux-info
 run python --version
-run git clone --single-branch --branch fix/pr5-ci-regressions https://github.com/TheNotXDev/NotX-Agent.git source
+run git clone https://github.com/TheNotXDev/NotX-Agent.git source
 cd source
-run git rev-parse HEAD
+run git fetch origin refs/heads/integration/v1-final-candidate:refs/remotes/origin/integration/v1-final-candidate
 read -rp 'Expected published candidate SHA: ' EXPECTED
+run git checkout --detach "$EXPECTED"
+run git rev-parse HEAD
 test "$(git rev-parse HEAD)" = "$EXPECTED" || exit 1
 run python -m venv .venv
 source .venv/bin/activate
@@ -50,13 +56,20 @@ run notx acc custom
 run notx acc --allow-tool terminal
 ```
 
-For a real foreground STOP check run the next command with `Approve`. From a second Termux session use the **same** absolute venv and NOTX_HOME printed by the first shell (`echo "$VIRTUAL_ENV" "$NOTX_HOME"`). Wait for READY, then run `notx stop`. The first command must return 130. Re-run the named process tests to check the resistant grandchild separately.
+<!-- /coderabbit-ai-generated:v1 -->
+
+For a real foreground STOP check, run the next command with `Approve`. It prints its PID and `READY`; confirm it is still running before issuing STOP from a second Termux session using the same absolute venv and `NOTX_HOME` (`echo "$VIRTUAL_ENV" "$NOTX_HOME"`).
 
 ```bash
-run notx terminal -- python -c 'import time; print("READY",flush=True); time.sleep(120)'
+run notx terminal -- python -c 'import os,time; print(os.getpid(), "READY", flush=True); time.sleep(120)'
+```
+
+From session B, run `notx stop` while the process is still running. The first command must return exit status `130`; record the printed PID and verify that it no longer exists (`kill -0 PID` must fail). A normal exit status `0` or a command that exited before STOP is a failed test. Resume only after two separate confirmations:
+
+```bash
 run notx status
-run notx run                              # stopped: nonzero
-run notx resume                           # y, then y
+run notx run                              # stopped objective: nonzero
+run notx resume                           # confirm both prompts separately
 run python -m pytest -q -rs -k 'descendant or controlling_tty or stop_cli_interrupts'
 run notx acc standard
 ```
@@ -82,4 +95,4 @@ run notx run
 
 In the chat enter `Read acceptance.txt using the read_text_file tool and quote its contents.` Capture the real answer and matching tool-completed event in the private event log. Enter `/exit`. For a local/custom server use the corresponding provider name and add `--base-url "$BASE_URL"` at configuration. A model that does not emit a call is not a tool-call pass.
 
-Run a second objective; once the operator-side provider dashboard or endpoint confirms the request is pending, run `notx stop` from another shell using the same configuration. Expect failure and no accepted final response; confirm the log has objective.failed, and resume with two confirmations. A response that wins the race does not test interruption. For a controlled error, use a temporary sibling NOTX_HOME, configure the same provider with an operator-reserved nonexistent model and run the verification command; expect nonzero and no key/response body disclosure. For a real timeout, use an operator-controlled delayed OpenAI-compatible endpoint that withholds a verification response for over 20 seconds, configure it via the local/custom flow and time `notx model --verify`. Record elapsed time and nonzero status. Do not claim that delayed live case if your provider cannot supply it. Restore the scratch profile or discard it securely afterwards.
+Run a second objective; once the operator-side provider dashboard or endpoint confirms the request is still pending, run `notx stop` from another shell using the same configuration. Verify that the objective fails, the log records `objective.failed`, and no final assistant response is accepted after STOP. Resume only after two separate confirmations. A response that completes before STOP is not an interruption pass. For a controlled error, use a temporary sibling NOTX_HOME, configure the same provider with an operator-reserved nonexistent model and run the verification command; expect nonzero and no key/response body disclosure. For a real timeout, use an operator-controlled delayed OpenAI-compatible endpoint that withholds a verification response for over 20 seconds, configure it via the local/custom flow and time `notx model --verify`. Record elapsed time and nonzero status. Do not claim that delayed live case if your provider cannot supply it. Restore the scratch profile or discard it securely afterwards.

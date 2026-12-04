@@ -62,3 +62,17 @@ def test_attachment_migration_index_recovery_backup_and_cascade(tmp_path):
         store.add_attachment(two, "../escape", data, db_path=db)
     with pytest.raises(ValueError):
         store.add_attachment(two, "huge", b"x" * (store.MAX_ATTACHMENT_BYTES+1), db_path=db)
+
+
+@pytest.mark.parametrize("attachment_id", [2**63, -(2**63)-1])
+def test_export_out_of_range_attachment_id_leaves_destination_absent(tmp_path, monkeypatch, capsys, attachment_id):
+    from notx import conversation_cli
+
+    database = tmp_path / "history"
+    cid = store.create_conversation(db_path=database)
+    read = store.read_attachment
+    monkeypatch.setattr(store, "read_attachment", lambda c, i: read(c, i, db_path=database))
+    target = tmp_path / "export"
+    assert conversation_cli.main(["export-attachment", cid, str(attachment_id), str(target)]) == 2
+    assert "Attachment not found" in capsys.readouterr().err
+    assert not target.exists()

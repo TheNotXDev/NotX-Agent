@@ -111,6 +111,17 @@ def _check_deadline() -> None:
         raise ObjectiveDeadline("Objective time limit reached; completion was not verified.")
 
 
+def remaining_objective_seconds() -> float | None:
+    """Return the active objective budget for bounding an in-flight provider request."""
+    end = _deadline.get()
+    if end is None:
+        return None
+    remaining = end - _clock()
+    if remaining <= 0:
+        raise ObjectiveDeadline("Objective time limit reached; completion was not verified.")
+    return remaining
+
+
 def require_running() -> None:
     if is_stopped():
         raise EmergencyStop("NotX is stopped. Run 'notx resume' and confirm twice.")

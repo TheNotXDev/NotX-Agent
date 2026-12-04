@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from venv import EnvBuilder
@@ -18,7 +19,7 @@ def main():
         work = Path(temp)
         source = work / "source"
         source.mkdir()
-        for name in ("pyproject.toml", "README.md"):
+        for name in ("pyproject.toml", "README.md", "setup.py"):
             shutil.copy2(root / name, source / name)
         shutil.copytree(
             root / "src", source / "src",
@@ -31,6 +32,11 @@ def main():
             cwd=work, env=env, check=True,
         )
         wheel, = wheelhouse.glob("notx_agent-*.whl")
+        with zipfile.ZipFile(wheel) as archive:
+            packaged = set(archive.namelist())
+            forbidden = {"notx/discord_bot.py", "notx/telegram_bot.py"} & packaged
+            if forbidden:
+                raise RuntimeError(f"Deferred messaging adapters leaked into the wheel: {sorted(forbidden)}")
         installed = work / "installed"
         builder = EnvBuilder(with_pip=True)
         builder.create(installed)
