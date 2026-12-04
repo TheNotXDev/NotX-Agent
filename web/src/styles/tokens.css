@@ -35,6 +35,7 @@
   --notx-red-300: #ff7d8d;
   --notx-red-400: #ff4d63;
   --notx-red-500: #f5203c;
+  --notx-red-550: #e81734;
   --notx-red-600: #d90f2b;
   --notx-red-700: #a50a20;
   --notx-red-800: #6b0615;
@@ -79,10 +80,12 @@
 
   /* ---------------------------------------------------------------
    * 5. SEMANTIC - accent & state
+   * Primary control reds are deliberately darker than the graphic signal
+   * so white labels remain WCAG AA at every interaction state.
    * --------------------------------------------------------------- */
-  --notx-accent: var(--notx-red-500);
-  --notx-accent-hover: var(--notx-red-400);
-  --notx-accent-active: var(--notx-red-600);
+  --notx-accent: var(--notx-red-600);
+  --notx-accent-hover: var(--notx-red-550);
+  --notx-accent-active: var(--notx-red-700);
   --notx-accent-soft: rgba(245, 32, 60, 0.12);
   --notx-accent-soft-hover: rgba(245, 32, 60, 0.18);
   --notx-accent-ring: rgba(245, 32, 60, 0.35);
