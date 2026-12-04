@@ -1,30 +1,23 @@
-import { type CSSProperties, type HTMLAttributes, forwardRef } from 'react';
+import { type HTMLAttributes, type Ref, forwardRef } from 'react';
 
 import styles from './layout.module.css';
 
 export type ContainerWidth = 'sm' | 'md' | 'lg' | 'xl' | 'full';
 
-export interface ContainerProps extends HTMLAttributes<HTMLDivElement> {
+export interface ContainerProps extends HTMLAttributes<HTMLElement> {
   width?: ContainerWidth;
   as?: 'div' | 'section' | 'article' | 'main' | 'header' | 'footer';
 }
 
-export const Container = forwardRef<HTMLDivElement, ContainerProps>(
-  function Container(
-    { width = 'xl', as: Tag = 'div', className, style, children, ...rest },
-    ref,
-  ) {
-    const cls = [styles.container, className].filter(Boolean).join(' ');
-    return (
-      <Tag
-        ref={ref as React.Ref<HTMLDivElement>}
-        className={cls}
-        style={style as CSSProperties}
-        data-width={width}
-        {...rest}
-      >
-        {children}
-      </Tag>
-    );
-  },
-);
+/** Max-width page container with responsive gutters. */
+export const Container = forwardRef<HTMLElement, ContainerProps>(function Container(
+  { width = 'xl', as: Tag = 'div', className, children, ...rest },
+  ref,
+) {
+  const cls = [styles.container, className].filter(Boolean).join(' ');
+  return (
+    <Tag ref={ref as Ref<HTMLDivElement>} className={cls} data-width={width} {...rest}>
+      {children}
+    </Tag>
+  );
+});

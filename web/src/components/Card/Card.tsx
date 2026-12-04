@@ -1,11 +1,11 @@
-import { type HTMLAttributes, type ReactNode, forwardRef } from 'react';
+import { type HTMLAttributes, type ReactNode, type Ref, forwardRef } from 'react';
 
 import styles from './Card.module.css';
 
 export type CardVariant = 'default' | 'elevated' | 'outlined' | 'accent';
 export type CardPadding = 'none' | 'sm' | 'md' | 'lg';
 
-export interface CardProps extends HTMLAttributes<HTMLDivElement> {
+export interface CardProps extends HTMLAttributes<HTMLElement> {
   variant?: CardVariant;
   padding?: CardPadding;
   /** Hover lift + pointer cursor. Pair with onClick or wrap in a link. */
@@ -22,7 +22,7 @@ const PAD: Record<CardPadding, string> = {
   lg: styles.padLg,
 };
 
-export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
+export const Card = forwardRef<HTMLElement, CardProps>(function Card(
   {
     variant = 'default',
     padding = 'md',
@@ -47,7 +47,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
     .join(' ');
 
   return (
-    <Tag ref={ref as React.Ref<HTMLDivElement>} className={cls} {...rest}>
+    <Tag ref={ref as Ref<HTMLDivElement>} className={cls} {...rest}>
       {children}
     </Tag>
   );
@@ -62,7 +62,14 @@ export interface CardHeaderProps extends HTMLAttributes<HTMLDivElement> {
   action?: ReactNode;
 }
 
-export function CardHeader({ title, description, action, className, children, ...rest }: CardHeaderProps) {
+export function CardHeader({
+  title,
+  description,
+  action,
+  className,
+  children,
+  ...rest
+}: CardHeaderProps) {
   const cls = [styles.header, className].filter(Boolean).join(' ');
   return (
     <div className={cls} {...rest}>

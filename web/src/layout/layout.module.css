@@ -1,4 +1,4 @@
-/* Layout primitives */
+/* Layout primitives - every value is a token */
 
 .container {
   width: 100%;
@@ -18,24 +18,19 @@
   flex-direction: column;
 }
 
-.stack[data-direction='row'] {
-  flex-direction: row;
-}
+.stack[data-direction='row'] { flex-direction: row; }
+.stack[data-wrap='wrap'] { flex-wrap: wrap; }
 
-.stack[data-wrap='wrap'] {
-  flex-wrap: wrap;
-}
-
-.stack[data-align='start']  { align-items: flex-start; }
+.stack[data-align='start'] { align-items: flex-start; }
 .stack[data-align='center'] { align-items: center; }
-.stack[data-align='end']    { align-items: flex-end; }
-.stack[data-align='stretch']{ align-items: stretch; }
-.stack[data-align='baseline']{ align-items: baseline; }
+.stack[data-align='end'] { align-items: flex-end; }
+.stack[data-align='stretch'] { align-items: stretch; }
+.stack[data-align='baseline'] { align-items: baseline; }
 
-.stack[data-justify='start']  { justify-content: flex-start; }
+.stack[data-justify='start'] { justify-content: flex-start; }
 .stack[data-justify='center'] { justify-content: center; }
-.stack[data-justify='end']    { justify-content: flex-end; }
-.stack[data-justify='between']{ justify-content: space-between; }
+.stack[data-justify='end'] { justify-content: flex-end; }
+.stack[data-justify='between'] { justify-content: space-between; }
 .stack[data-justify='around'] { justify-content: space-around; }
 
 /* Grid */
@@ -44,11 +39,11 @@
 }
 
 .grid[data-auto='fill'] {
-  grid-template-columns: repeat(auto-fill, minmax(var(--notx-grid-min, 220px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--notx-grid-min, 220px), 100%), 1fr));
 }
 
 .grid[data-auto='fit'] {
-  grid-template-columns: repeat(auto-fit, minmax(var(--notx-grid-min, 220px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--notx-grid-min, 220px), 100%), 1fr));
 }
 
 /* Section */
@@ -56,14 +51,14 @@
   padding-block: var(--notx-section-gap);
 }
 
-.section__label {
-  margin-bottom: var(--notx-space-2);
+.sectionLabel {
+  margin-bottom: var(--notx-space-3);
 }
 
-.section__heading {
-  margin-bottom: var(--notx-space-4);
+.sectionHeading {
+  max-width: 24ch;
 }
 
-.section__content {
+.sectionContent {
   margin-top: var(--notx-space-10);
 }
