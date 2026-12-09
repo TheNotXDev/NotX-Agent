@@ -55,12 +55,12 @@ class ApprovalBroker:
                 "created_at": conversations._now(), "event": threading.Event(), "decision": None,
             }
             self._pending[approval_id] = request
-        conversations.update_objective_run(run_id, "awaiting_approval")
-        conversations.append_run_event(run_id, "approval.requested", {
-            "risk": risk, "approval_id": approval_id, "status": "requested",
-        })
         deadline = time.monotonic() + min(max(1, timeout_seconds), APPROVAL_WAIT_SECONDS)
         try:
+            conversations.update_objective_run(run_id, "awaiting_approval")
+            conversations.append_run_event(run_id, "approval.requested", {
+                "risk": risk, "approval_id": approval_id, "status": "requested",
+            })
             while not request["event"].wait(0.1):
                 safety.require_running()
                 if time.monotonic() >= deadline:
