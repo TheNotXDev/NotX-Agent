@@ -145,6 +145,21 @@ def test_broker_redacts_common_secret_patterns_from_approval_details():
     assert "[REDACTED]" in safe
 
 
+def test_gateway_startup_marks_all_unfinished_runs_interrupted(state):
+    queued = conversations.create_objective_run("Queued before restart")
+    running = conversations.create_objective_run("Running before restart")
+    conversations.update_objective_run(running["id"], "running")
+
+    recovered = web_api.initialize_gateway()
+
+    assert recovered == 2
+    assert conversations.get_objective_run(queued["id"])["status"] == "interrupted"
+    assert conversations.get_objective_run(running["id"])["status"] == "interrupted"
+    for run in (queued, running):
+        events = conversations.get_run_events(run["id"])
+        assert events[-1]["event_type"] == "run.interrupted"
+
+
 def test_gateway_stop_route_remains_available_when_stop_is_already_latched(state, monkeypatch):
     token = "test-gateway-token-that-is-long-enough"
     monkeypatch.setattr(gateway, "load_config", lambda: {"gateway": {"api_token": token}})
