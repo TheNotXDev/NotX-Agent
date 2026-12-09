@@ -152,7 +152,7 @@ class ObscuraSession:
             raise BrowserToolError("Obscura MCP session is not running.")
         self._next_id += 1
         request_id = self._next_id
-        waiter: queue.Queue = queue.Queue(maxsize=1)
+        waiter: queue.Queue = queue.Queue()
         with self._pending_lock:
             self._pending[request_id] = waiter
         payload = json.dumps({
