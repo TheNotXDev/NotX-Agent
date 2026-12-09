@@ -16,6 +16,22 @@ def test_gateway_token_not_printed_or_rotated_on_restart(tmp_path, monkeypatch, 
     assert token not in output.out + output.err
 
 
+def test_gateway_token_is_shown_only_after_explicit_operator_request(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr(gateway, "BoundedThreadingHTTPServer", MagicMock())
+
+    assert cli.main(["gateway"]) == 0
+    token = config.load_config()["gateway"]["api_token"]
+    output = capsys.readouterr()
+    assert token not in output.out + output.err
+
+    assert cli.main(["gateway", "--show-token"]) == 0
+    output = capsys.readouterr()
+    assert token in output.out
+    assert "only because --show-token was requested" in output.out
+
+
 def test_gateway_token_rotation_validates_before_save_without_starting_server(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "config.json")
