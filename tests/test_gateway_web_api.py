@@ -163,6 +163,37 @@ def test_conversation_api_rejects_malformed_json(api):
     assert raised.value.code == 400
     assert json.loads(raised.value.read()) == {"error": "invalid_json"}
 
+def test_browser_readiness_endpoint_is_authenticated_and_reports_profile(api, monkeypatch):
+    from pathlib import Path
+    from notx import browser, config
+
+    monkeypatch.setattr(browser, "resolve_obscura_binary", lambda _config: Path("obscura"))
+    monkeypatch.setattr(config, "load_config", lambda: {
+        "access": {"mode": "custom", "allowed_tools": ["web"]},
+    })
+    status, unauthorized = call(api, "/v1/browser/status", token=None)
+    assert status == 401
+    assert unauthorized == {"error": "unauthorized"}
+
+    status, ready = call(api, "/v1/browser/status")
+    assert status == 200
+    assert ready["engine"] == "Obscura"
+    assert ready["version"] == "0.2.8"
+    assert ready["binary_verified"] is True
+    assert ready["tools_enabled"] is True
+    assert ready["ready"] is True
+    assert ready["access_mode"] == "custom"
+
+    monkeypatch.setattr(config, "load_config", lambda: {
+        "access": {"mode": "standard", "allowed_tools": []},
+    })
+    status, disabled = call(api, "/v1/browser/status")
+    assert status == 200
+    assert disabled["binary_verified"] is True
+    assert disabled["tools_enabled"] is False
+    assert disabled["ready"] is False
+
+
 def test_run_lifecycle_routes_are_authenticated_and_expose_ordered_events(api, monkeypatch):
     from notx import web_api
 
