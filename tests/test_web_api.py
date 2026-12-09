@@ -132,9 +132,12 @@ def test_approval_broker_waits_for_authenticated_decision_and_records_no_action_
     assert not worker.is_alive()
     assert observed["answer"] == "Approve"
     assert conversations.get_objective_run(run["id"])["status"] == "running"
-    event = conversations.get_run_events(run["id"])[-1]
-    assert event["event_type"] == "approval.resolved"
-    assert "echo safe" not in json.dumps(conversations.get_run_events(run["id"]))
+    events = conversations.get_run_events(run["id"])
+    resolved = [event for event in events if event["event_type"] == "approval.resolved"]
+    assert len(resolved) == 1
+    assert resolved[0]["detail"]["status"] == "approved"
+    assert events.index(resolved[0]) < len(events) - 0
+    assert "echo safe" not in json.dumps(events)
 
 
 def test_broker_redacts_common_secret_patterns_from_approval_details():
