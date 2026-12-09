@@ -254,7 +254,7 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlsplit(self.path)
         path = parsed.path
         allowed = (
-            path in {"/v1/chat/completions", "/v1/conversations", "/v1/objectives",
+            path in {"/v1/chat/completions", "/v1/conversations", "/v1/objectives", "/v1/runs",
                      "/v1/emergency-stop"}
             or re.fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}/cancel", path)
             or re.fullmatch(r"/v1/approvals/[0-9a-f]{32}", path)
@@ -296,7 +296,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self.send_json(201, {"data": conversations.get_conversation(conversation_id)})
                 return
-            if path in {"/v1/chat/completions", "/v1/objectives"}:
+            if path in {"/v1/chat/completions", "/v1/objectives", "/v1/runs"}:
                 require_running()
             raw_size = self.headers.get("Content-Length")
             if len(self.headers.get_all("Content-Length", [])) != 1 or self.headers.get("Transfer-Encoding") is not None or not raw_size.isascii() or not raw_size.isdecimal():
@@ -322,7 +322,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "request body must be a JSON object"})
                 return
-            if (path in {"/v1/objectives", "/v1/emergency-stop"}
+            if (path in {"/v1/objectives", "/v1/runs", "/v1/emergency-stop"}
                     or re.fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}/cancel", path)
                     or re.fullmatch(r"/v1/approvals/[0-9a-f]{32}", path)):
                 from .web_api import route_post
