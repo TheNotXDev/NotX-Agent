@@ -426,6 +426,10 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
         gateway["api_token"] = gateway.get("api_token") or secrets.token_urlsafe(32)
 
     update_config(ensure_token)
+    from .web_api import initialize_gateway
+    recovered = initialize_gateway()
+    if recovered:
+        print(f"NotX API: marked {recovered} unfinished Web objective run(s) interrupted after gateway restart.")
     server_class = IPv6ThreadingHTTPServer if host == "::1" else BoundedThreadingHTTPServer
     bind_host = "::1" if host == "::1" else ("127.0.0.1" if host == "localhost" else host)
     server = server_class((bind_host, port), Handler)
