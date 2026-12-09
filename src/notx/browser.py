@@ -250,9 +250,7 @@ def _session(config: dict) -> ObscuraSession:
         current = _SESSIONS.get(key)
         if current is not None and current.process.poll() is None:
             return current
-        browser = config.get("browser", {})
-        stealth = browser.get("stealth") is True if isinstance(browser, dict) else False
-        current = ObscuraSession(resolve_obscura_binary(config), stealth=stealth)
+        current = ObscuraSession(resolve_obscura_binary(config))
         _SESSIONS[key] = current
         return current
 
