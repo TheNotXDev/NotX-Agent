@@ -260,7 +260,7 @@ def route_get(handler, path: str, query: str) -> bool:
 
 
 def route_post(handler, path: str, data: dict) -> bool:
-    if path == "/v1/objectives":
+    if path in {"/v1/runs", "/v1/objectives"}:
         try:
             result = submit_objective(data)
         except OverflowError:
