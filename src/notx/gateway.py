@@ -259,7 +259,11 @@ class Handler(BaseHTTPRequestHandler):
                 if len(raw_body) != size:
                     self.send_json(400, {"error": "incomplete_body"})
                     return
-                data = json.loads(raw_body.decode("utf-8"))
+                try:
+                    data = json.loads(raw_body.decode("utf-8"))
+                except (ValueError, RecursionError):
+                    self.send_json(400, {"error": "invalid_json"})
+                    return
                 if not isinstance(data, dict) or set(data) - {"title", "project_id"}:
                     self.send_json(400, {"error": "invalid_conversation"})
                     return
