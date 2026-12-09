@@ -228,3 +228,19 @@ def test_approval_api_lists_and_resolves_only_pending_operator_requests(api, mon
     assert not worker.is_alive()
     assert observed["decision"] == "Approve"
     assert conversations.get_run_events(run["id"])[-1]["event_type"] == "approval.resolved"
+
+
+def test_conversation_delete_conflicts_while_an_objective_run_is_active(api):
+    status, created = call(api, "/v1/conversations", method="POST",
+                           payload={"title": "Active run", "project_id": "project-a"})
+    assert status == 201
+    conversation_id = created["data"]["id"]
+    run = conversations.create_objective_run("active", project_id="project-a",
+                                              conversation_id=conversation_id)
+    status, error = call(api, "/v1/conversations/" + conversation_id, method="DELETE")
+    assert status == 409
+    assert error == {"error": "conversation_has_active_runs"}
+    conversations.finish_objective_run(run["id"], "cancelled", code="test_cleanup")
+    status, deleted = call(api, "/v1/conversations/" + conversation_id, method="DELETE")
+    assert status == 200
+    assert deleted["deleted"] is True
