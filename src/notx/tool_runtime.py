@@ -267,8 +267,7 @@ def available_tools(config: dict | None = None) -> list[dict]:
             if (("terminal" if schema["function"]["name"] == "run_terminal_command" else "mobile" if schema["function"]["name"] in ("list_android_devices", "android_device_info", "android_tap") else "web" if schema["function"]["name"].startswith("browser_") else schema["function"]["name"]) in names)
         ]
     # Standard is intentionally read-only; inspection never changes the host.
-    read_only = {"list_directory", "read_text_file", "inspect_environment", "list_installed_skills",
-                 "browser_navigate", "browser_snapshot", "browser_wait_for", "browser_close"}
+    read_only = {"list_directory", "read_text_file", "inspect_environment", "list_installed_skills"}
     return [schema for schema in schemas if schema["function"]["name"] in read_only]
 
 
