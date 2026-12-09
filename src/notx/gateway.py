@@ -427,7 +427,8 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
             raise RuntimeError("Gateway configuration must be a JSON object.")
         gateway["api_token"] = gateway.get("api_token") or secrets.token_urlsafe(32)
 
-    update_config(ensure_token)
+    updated = update_config(ensure_token)
+    token = updated["gateway"]["api_token"]
     from .web_api import initialize_gateway
     recovered = initialize_gateway()
     if recovered:
@@ -438,7 +439,7 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
     server.daemon_threads = True
     server.block_on_close = False
     url_host = "[::1]" if host == "::1" else host
-    print(f"NotX API: http://{url_host}:{port}\nCtrl+C to stop.")
+    print(f"NotX API: http://{url_host}:{port}\nBearer token (keep private): {token}\nCtrl+C to stop.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
