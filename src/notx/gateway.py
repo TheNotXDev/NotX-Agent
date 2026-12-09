@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import socket
 import sqlite3
@@ -117,7 +118,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, {"status": "ok", "agent": "NotX"})
             return
         if not (path == "/v1/runs" or path == "/v1/approvals" or path == "/v1/emergency-stop"
-                or __import__("re").fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}(?:/events)?", path)):
+                or re.fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}(?:/events)?", path)):
             self.send_json(404, {"error": "not_found"})
             return
         if not self.authorize():
@@ -155,7 +156,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not self.authorize():
                 return
-            require_running()
+            if path == "/v1/chat/completions":
+                require_running()
             raw_size = self.headers.get("Content-Length")
             if len(self.headers.get_all("Content-Length", [])) != 1 or self.headers.get("Transfer-Encoding") is not None or not raw_size.isascii() or not raw_size.isdecimal():
                 self.send_json(400, {"error": "invalid_content_length"})
@@ -185,6 +187,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not route_post(self, path, data):
                     self.send_json(404, {"error": "not_found"})
                 return
+            require_running()
             messages = data.get("messages")
             if not isinstance(messages, list) or not messages or len(messages) > MAX_MESSAGES:
                 self.send_json(400, {"error": "messages must be a non-empty array of at most 40 items"})
