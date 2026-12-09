@@ -138,7 +138,7 @@ TOOL_SCHEMAS = [
         "function": {
             "name": "browser_click",
             "description": "Click one element in the current Obscura page by snapshot reference or CSS selector. Always requires explicit high-risk approval.",
-            "parameters": {"type": "object", "properties": {"selector": {"type": "string"}, "ref": {"type": "string"}}, "oneOf": [{"required": ["selector"]}, {"required": ["ref"]}], "additionalProperties": False},
+            "parameters": {"type": "object", "properties": {"selector": {"type": "string"}, "ref": {"type": "string"}}, "additionalProperties": False},
         },
     },
     {
