@@ -171,6 +171,10 @@ def _execute_run(run: dict) -> None:
                 ):
                     result = run_objective(run["objective"], run["history"])
                     safety.require_running()
+        latest = conversations.get_objective_run(run_id)
+        if latest["status"] == "cancellation_requested":
+            raise ObjectiveCancelled("Objective cancellation requested.")
+        safety.require_running()
         status, code = "completed", None
     except ObjectiveCancelled:
         status, code = "cancelled", "request_cancelled"
