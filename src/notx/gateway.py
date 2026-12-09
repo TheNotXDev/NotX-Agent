@@ -255,7 +255,7 @@ class Handler(BaseHTTPRequestHandler):
         path = parsed.path
         allowed = (
             path in {"/v1/chat/completions", "/v1/conversations", "/v1/objectives",
-                     "/v1/runs", "/v1/emergency-stop"}
+                     "/v1/emergency-stop"}
             or re.fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}/cancel", path)
             or re.fullmatch(r"/v1/approvals/[0-9a-f]{32}", path)
         )
@@ -322,26 +322,12 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "request body must be a JSON object"})
                 return
-            if (path == "/v1/runs" or path == "/v1/emergency-stop"
+            if (path in {"/v1/objectives", "/v1/emergency-stop"}
                     or re.fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}/cancel", path)
                     or re.fullmatch(r"/v1/approvals/[0-9a-f]{32}", path)):
                 from .web_api import route_post
                 if not route_post(self, path, data):
                     self.send_json(404, {"error": "not_found"})
-                return
-            if path == "/v1/objectives":
-                if not isinstance(data, dict) or set(data) - {"objective", "project_id", "conversation_id"}:
-                    self.send_json(400, {"error": "invalid_objective"})
-                    return
-                if "objective" not in data:
-                    self.send_json(400, {"error": "invalid_objective"})
-                    return
-                result = _persistent_objective(
-                    data.get("objective"), data.get("project_id", ""),
-                    data.get("conversation_id"),
-                    lambda cid: setattr(self, "_run_id", cid),
-                )
-                self.send_json(200, result)
                 return
             messages = data.get("messages")
             if not isinstance(messages, list) or not messages or len(messages) > MAX_MESSAGES:
