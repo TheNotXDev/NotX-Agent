@@ -557,6 +557,14 @@ def search_conversations(query: str, project_id: str | None = None, *, limit: in
 
 def delete_conversation(conversation_id: str, *, db_path: Path = DB_PATH) -> bool:
     with _database(db_path) as db:
+        active = db.execute(
+            """SELECT 1 FROM objective_runs
+               WHERE conversation_id=? AND status NOT IN ('completed','failed','cancelled','interrupted')
+               LIMIT 1""",
+            (conversation_id,),
+        ).fetchone()
+        if active:
+            raise ValueError("Conversation has an active objective run; cancel or finish it before deletion.")
         cur = db.execute("DELETE FROM conversations WHERE id=?", (conversation_id,))
         return cur.rowcount == 1
 
