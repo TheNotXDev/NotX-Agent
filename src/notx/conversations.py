@@ -314,6 +314,8 @@ def finish_objective_run(run_id: str, status: str, *, result_text: str | None = 
             raise ValueError("Run not found.")
         if row["status"] in _TERMINAL_RUN_STATUSES:
             return _objective_run_from_db(db,run_id)
+        if row["status"] == "cancellation_requested" and status == "completed":
+            status, result_text, code = "cancelled", None, "request_cancelled"
         now=_now()
         result_id=None
         if status=="completed":
