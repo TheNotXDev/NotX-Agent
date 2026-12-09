@@ -68,6 +68,53 @@ def _journaled_objective(text, history, accepted):
     return answer
 
 
+@supervised
+def _persistent_objective(text, project_id, conversation_id, accepted):
+    """Run an objective and persist its user/assistant messages in local history."""
+    require_running()
+    if not isinstance(text, str) or not text.strip() or len(text) > MAX_MESSAGE_CHARS:
+        raise ValueError("invalid_objective")
+    if not isinstance(project_id, str) or len(project_id) > 300:
+        raise ValueError("invalid_project_id")
+    if conversation_id is not None:
+        if not isinstance(conversation_id, str) or not conversation_id or len(conversation_id) > 80:
+            raise ValueError("invalid_conversation_id")
+        record = conversations.get_conversation(conversation_id)
+        if record["project_id"] != project_id:
+            raise ValueError("conversation_project_mismatch")
+        cid = conversation_id
+        history = [
+            {"role": item["role"], "content": item["content"]}
+            for item in record["messages"] if item["role"] in ("user", "assistant")
+        ]
+    else:
+        cid = conversations.create_conversation(text[:80].strip() or "New objective", project_id)
+        history = []
+    user_message = conversations.append_message(cid, "user", text)
+    accepted(cid)
+    status = "failed"
+    try:
+        with record_execution(cid, user_message["id"]) as journal:
+            require_running()
+            answer = run_objective(text, history)
+            journal.verify()
+            require_running()
+            if not isinstance(answer, str) or not answer.strip():
+                raise RuntimeError("objective_unavailable")
+            conversations.append_message(cid, "assistant", answer)
+            status = "completed"
+            return {"conversation_id": cid, "answer": answer, "status": status}
+    except (EmergencyStop, ObjectiveDeadline, KeyboardInterrupt):
+        status = "interrupted"
+        raise
+    except ToolDenied:
+        status = "blocked"
+        raise
+    finally:
+        if status != "completed":
+            conversations.append_message(cid, "system", status)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "NotXGateway"
     sys_version = ""
@@ -186,7 +233,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(503, {"error": "local_storage_unavailable"})
 
     def do_POST(self) -> None:
-        if self.path not in ("/v1/chat/completions", "/v1/conversations"):
+        if self.path not in ("/v1/chat/completions", "/v1/conversations", "/v1/objectives"):
             self.send_json(404, {"error": "not_found"})
             return
         try:
@@ -243,6 +290,20 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "request body must be a JSON object"})
+                return
+            if self.path == "/v1/objectives":
+                if not isinstance(data, dict) or set(data) - {"objective", "project_id", "conversation_id"}:
+                    self.send_json(400, {"error": "invalid_objective"})
+                    return
+                if "objective" not in data:
+                    self.send_json(400, {"error": "invalid_objective"})
+                    return
+                result = _persistent_objective(
+                    data.get("objective"), data.get("project_id", ""),
+                    data.get("conversation_id"),
+                    lambda cid: setattr(self, "_run_id", cid),
+                )
+                self.send_json(200, result)
                 return
             messages = data.get("messages")
             if not isinstance(messages, list) or not messages or len(messages) > MAX_MESSAGES:
