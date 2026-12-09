@@ -162,3 +162,35 @@ def test_conversation_api_rejects_malformed_json(api):
         urlopen(request, timeout=3)
     assert raised.value.code == 400
     assert json.loads(raised.value.read()) == {"error": "invalid_json"}
+
+def test_run_lifecycle_routes_are_authenticated_and_expose_ordered_events(api, monkeypatch):
+    from notx import web_api
+
+    monkeypatch.setattr(web_api, "run_objective", lambda text, history: "verified run result")
+    status, submitted = call(api, "/v1/objectives", method="POST",
+                             payload={"objective": "run this", "project_id": "project-a"})
+    assert status == 202
+    run_id = submitted["run"]["id"]
+    run = _wait_for_run(api, run_id)
+    assert run["status"] == "completed"
+    status, events = call(api, "/v1/runs/" + run_id + "/events")
+    assert status == 200
+    assert [event["event_type"] for event in events["events"]] == [
+        "run.queued", "run.started", "run.completed",
+    ]
+    status, unauthorized = call(api, "/v1/runs", token=None)
+    assert status == 401
+    assert unauthorized == {"error": "unauthorized"}
+
+
+def test_emergency_stop_http_route_remains_available_after_stop(api, tmp_path, monkeypatch):
+    from notx import safety
+
+    monkeypatch.setattr(safety, "STOP_FILE", tmp_path / "STOP")
+    safety.emergency_stop()
+    status, stopped = call(api, "/v1/emergency-stop", method="POST", payload={})
+    assert status == 200
+    assert stopped["latched"] is True
+    status, current = call(api, "/v1/emergency-stop")
+    assert status == 200
+    assert current == {"stopped": True}
