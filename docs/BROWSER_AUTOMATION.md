@@ -13,6 +13,12 @@ To use another verified installation, set `browser.executable` in NotX configura
 
 The Agent starts `obscura mcp` as a child process using stdio. It does not expose an unauthenticated MCP HTTP port.
 
+## Web readiness status
+
+The local authenticated gateway exposes `GET /v1/browser/status` for NotX Web. It reports whether Obscura v0.2.8 can be verified and whether the current access profile exposes browser tools. The endpoint does not start Obscura or hold a long-lived browser session. The Agent starts an isolated stdio MCP session only when an objective invokes a browser tool, then closes it when that objective ends.
+
+A verified executable is not by itself permission to browse: Standard access returns browser tools disabled. Custom access must explicitly include `web`, or the operator may select Full access. Browser mutations still require per-action high-risk approval.
+
 ## Available tools
 
 - `browser_navigate` — navigate to a public HTTP(S) URL.
