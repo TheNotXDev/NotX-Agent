@@ -56,3 +56,32 @@ def test_provider_request_uses_remaining_objective_budget(monkeypatch):
             {"role": "user", "content": "hello"}
         ]) == "bounded"
     assert 0 < captured["timeout"] <= 4
+
+def test_objective_cancellation_terminates_managed_child(tmp_path, monkeypatch):
+    import threading
+    import time
+
+    monkeypatch.setattr(safety, "STOP_FILE", tmp_path / "STOP")
+    started = tmp_path / "child-started"
+    command = [sys.executable, "-c",
+               "import pathlib,time,sys; pathlib.Path(sys.argv[1]).touch(); time.sleep(10)",
+               str(started)]
+    outcome = []
+
+    def worker():
+        try:
+            with safety.objective_scope("run-cancel-test"):
+                safety.run_managed_process(command, timeout=20)
+        except BaseException as exc:
+            outcome.append(exc)
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    deadline = time.monotonic() + 3
+    while not started.exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert started.exists(), "managed child did not start"
+    safety.request_objective_cancel("run-cancel-test")
+    thread.join(3)
+    assert not thread.is_alive(), "cancelled child process was not terminated"
+    assert len(outcome) == 1 and isinstance(outcome[0], safety.ObjectiveCancelled)
