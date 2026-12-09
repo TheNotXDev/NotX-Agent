@@ -97,6 +97,11 @@ class ObjectiveCancelled(RuntimeError):
     """The operator requested cancellation of this objective."""
 
 
+def clear_objective_cancel(run_id: str) -> None:
+    with _cancel_lock:
+        _cancelled_objectives.discard(run_id)
+
+
 @contextmanager
 def objective_scope(run_id: str):
     if not isinstance(run_id, str) or not run_id or len(run_id) > 64:
@@ -105,8 +110,7 @@ def objective_scope(run_id: str):
     try:
         yield
     finally:
-        with _cancel_lock:
-            _cancelled_objectives.discard(run_id)
+        clear_objective_cancel(run_id)
         _active_objective_id.reset(token)
 
 
