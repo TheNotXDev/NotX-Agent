@@ -194,3 +194,37 @@ def test_emergency_stop_http_route_remains_available_after_stop(api, tmp_path, m
     status, current = call(api, "/v1/emergency-stop")
     assert status == 200
     assert current == {"stopped": True}
+
+
+def test_approval_api_lists_and_resolves_only_pending_operator_requests(api, monkeypatch):
+    from threading import Event, Thread
+    from notx import conversations, web_api
+
+    run = conversations.create_objective_run("approval route test", project_id="project-a")
+    conversations.update_objective_run(run["id"], "running")
+    broker = web_api.ApprovalBroker()
+    monkeypatch.setattr(web_api, "_APPROVALS", broker)
+    observed = {}
+    def ask():
+        observed["decision"] = broker.ask(run["id"], "run protected action", "high",
+                                          "Approve protected action?", 5)
+    worker = Thread(target=ask)
+    worker.start()
+    pending = []
+    for _ in range(200):
+        status, payload = call(api, "/v1/approvals?run_id=" + run["id"])
+        assert status == 200
+        pending = payload["approvals"]
+        if pending:
+            break
+        import time
+        time.sleep(0.01)
+    assert len(pending) == 1
+    status, resolved = call(api, "/v1/approvals/" + pending[0]["id"], method="POST",
+                            payload={"decision": "approve"})
+    assert status == 200
+    assert resolved["status"] == "approved"
+    worker.join(2)
+    assert not worker.is_alive()
+    assert observed["decision"] == "Approve"
+    assert conversations.get_run_events(run["id"])[-1]["event_type"] == "approval.resolved"
