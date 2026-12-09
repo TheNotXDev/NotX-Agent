@@ -18,6 +18,34 @@ jobs:
           python-version: "3.11"
       - run: python .github/scripts/check_wheel.py
 
+  obscura-mcp:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[dev]"
+      - name: Download and verify pinned Obscura v0.2.8
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/obscura"
+          archive="$RUNNER_TEMP/obscura-v0.2.8.tar.gz"
+          curl --fail --location --retry 3 --retry-all-errors \
+            https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.8/obscura-x86_64-linux.tar.gz \
+            --output "$archive"
+          echo "f651a7f478affbc386d2b1a64b8583893b7d81760fb00de7b1ce75a7f8c244ec  $archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP/obscura"
+          chmod +x "$RUNNER_TEMP/obscura/obscura" "$RUNNER_TEMP/obscura/obscura-worker"
+          "$RUNNER_TEMP/obscura/obscura" --version
+      - name: Exercise the real Obscura MCP browser session
+        env:
+          NOTX_OBSCURA_PATH: \${{ runner.temp }}/obscura/obscura
+        run: python -m pytest -q tests/test_browser_live_obscura.py
+
   test:
     needs: package
     runs-on: ${{ matrix.os }}
