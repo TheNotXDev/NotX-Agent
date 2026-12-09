@@ -283,8 +283,9 @@ def update_objective_run(run_id: str, status: str, *, code: str | None = None) -
         terminal=status in _TERMINAL_RUN_STATUSES
         db.execute("UPDATE objective_runs SET status=?,updated_at=?,finished_at=? WHERE id=?",
                    (status,now,now if terminal else None,run_id))
-        event={"queued":"run.queued","running":"run.started","cancellation_requested":"run.cancellation_requested",
-               "completed":"run.completed","failed":"run.failed","cancelled":"run.cancelled","interrupted":"run.interrupted"}.get(status)
+        event={"queued":"run.queued","running":"run.started" if current=="queued" else None,
+               "cancellation_requested":"run.cancellation_requested","completed":"run.completed",
+               "failed":"run.failed","cancelled":"run.cancelled","interrupted":"run.interrupted"}.get(status)
         if event and status!=current:
             detail=_safe_run_details({"code":code} if code else {})
             _run_event_insert(db,run_id,event,detail)
