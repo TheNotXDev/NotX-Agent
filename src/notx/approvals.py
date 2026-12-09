@@ -7,6 +7,8 @@ import sys
 import time
 import threading
 import unicodedata
+from contextvars import ContextVar
+from contextlib import contextmanager
 from typing import Callable
 
 from .safety import require_running
@@ -17,6 +19,17 @@ DEFAULT_TIMEOUT_SECONDS = 300
 DEFAULT_RETRIES = 3
 _PROMPT_LOCK = threading.Lock()
 _MAX_REPLY = 256
+_gateway_approval_ask = ContextVar("notx_gateway_approval_ask", default=None)
+
+
+@contextmanager
+def gateway_approval_ask(handler):
+    """Route approval prompts for one gateway objective to its authenticated UI."""
+    token = _gateway_approval_ask.set(handler)
+    try:
+        yield
+    finally:
+        _gateway_approval_ask.reset(token)
 
 
 def approval_mode(config: dict) -> str:
@@ -164,6 +177,10 @@ def request_approval(
         return False
     if not requires_approval(config, risk):
         return True
+    if ask is None and _gateway_approval_ask.get() is not None:
+        handler = _gateway_approval_ask.get()
+        ask = lambda prompt: handler(action, risk, prompt, timeout_seconds)
+        notify = lambda _message: None
     high_risk = risk in ("high", "critical")
     safe_action = _safe_action_text(action)
     prompt = (
