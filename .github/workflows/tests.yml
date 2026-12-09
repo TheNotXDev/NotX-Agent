@@ -43,7 +43,7 @@ jobs:
           "$RUNNER_TEMP/obscura/obscura" --version
       - name: Exercise the real Obscura MCP browser session
         env:
-          NOTX_OBSCURA_PATH: \${{ runner.temp }}/obscura/obscura
+          NOTX_OBSCURA_PATH: ${{ runner.temp }}/obscura/obscura
         run: python -m pytest -q tests/test_browser_live_obscura.py
 
   test:
