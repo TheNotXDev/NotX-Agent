@@ -149,6 +149,39 @@ def test_broker_redacts_common_secret_patterns_from_approval_details():
     assert "[REDACTED]" in safe
 
 
+def test_browser_status_reports_engine_and_profile_separately(state, monkeypatch):
+    from notx import browser
+    from pathlib import Path
+
+    monkeypatch.setattr(browser, "resolve_obscura_binary", lambda _config: Path("obscura"))
+
+    standard = web_api.browser_status({"access": {"mode": "standard", "allowed_tools": []}})
+    assert standard["binary_verified"] is True
+    assert standard["tools_enabled"] is False
+    assert standard["ready"] is False
+    assert standard["access_mode"] == "standard"
+
+    custom = web_api.browser_status({
+        "access": {"mode": "custom", "allowed_tools": ["web"]},
+    })
+    assert custom["binary_verified"] is True
+    assert custom["tools_enabled"] is True
+    assert custom["ready"] is True
+    assert custom["approval_required_for"] == [
+        "browser_click", "browser_fill", "browser_type", "browser_press_key",
+    ]
+
+    def missing(_config):
+        raise browser.BrowserToolError("Not installed.")
+    monkeypatch.setattr(browser, "resolve_obscura_binary", missing)
+    unavailable = web_api.browser_status({
+        "access": {"mode": "custom", "allowed_tools": ["web"]},
+    })
+    assert unavailable["binary_verified"] is False
+    assert unavailable["tools_enabled"] is True
+    assert unavailable["ready"] is False
+
+
 def test_gateway_startup_marks_all_unfinished_runs_interrupted(state):
     queued = conversations.create_objective_run("Queued before restart")
     running = conversations.create_objective_run("Running before restart")
