@@ -10,7 +10,7 @@ All routes below except `GET /health` require:
 Authorization: Bearer <gateway token>
 ```
 
-The token is generated and stored by NotX Agent. Keep it in memory in the Web page and forward it only over the loopback bridge. Never store it in browser storage or log it.
+The token is generated and stored by NotX Agent. Gateway startup never prints it. To intentionally retrieve it for a trusted local Web UI, run `notx gateway --show-token`; this is an explicit secret-disclosure command. Keep it in memory in the Web page and forward it only over the loopback bridge. Never store it in browser storage or log it.
 
 ## Health
 
