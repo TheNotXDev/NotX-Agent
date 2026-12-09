@@ -112,3 +112,17 @@ def test_missing_obscura_never_falls_back_to_chromium(monkeypatch, tmp_path):
     monkeypatch.setattr(browser.Path, "home", lambda: tmp_path)
     with pytest.raises(browser.BrowserToolError, match="Chromium is not used as a fallback"):
         browser.resolve_obscura_binary({})
+
+
+def test_browser_tool_access_profiles_keep_mutations_approval_gated():
+    from notx.tool_runtime import available_tools
+
+    standard = {item["function"]["name"] for item in available_tools({"access": {"mode": "standard"}})}
+    assert {"browser_navigate", "browser_snapshot", "browser_wait_for", "browser_close"} <= standard
+    assert not ({"browser_click", "browser_fill", "browser_type", "browser_press_key"} & standard)
+
+    custom = {item["function"]["name"] for item in available_tools({
+        "access": {"mode": "custom", "allowed_tools": ["web"]},
+    })}
+    assert {name for name in standard if name.startswith("browser_")} <= custom
+    assert {"browser_click", "browser_fill", "browser_type", "browser_press_key"} <= custom
