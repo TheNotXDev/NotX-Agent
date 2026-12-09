@@ -146,7 +146,7 @@ TOOL_SCHEMAS = [
         "function": {
             "name": "browser_fill",
             "description": "Set a form input value in the current Obscura page. Always requires explicit high-risk approval.",
-            "parameters": {"type": "object", "properties": {"selector": {"type": "string"}, "ref": {"type": "string"}, "value": {"type": "string"}}, "required": ["value"], "oneOf": [{"required": ["selector"]}, {"required": ["ref"]}], "additionalProperties": False},
+            "parameters": {"type": "object", "properties": {"selector": {"type": "string"}, "ref": {"type": "string"}, "value": {"type": "string"}}, "required": ["value"], "additionalProperties": False},
         },
     },
     {
@@ -154,7 +154,7 @@ TOOL_SCHEMAS = [
         "function": {
             "name": "browser_type",
             "description": "Type text into one input in the current Obscura page. Always requires explicit high-risk approval.",
-            "parameters": {"type": "object", "properties": {"selector": {"type": "string"}, "ref": {"type": "string"}, "text": {"type": "string"}}, "required": ["text"], "oneOf": [{"required": ["selector"]}, {"required": ["ref"]}], "additionalProperties": False},
+            "parameters": {"type": "object", "properties": {"selector": {"type": "string"}, "ref": {"type": "string"}, "text": {"type": "string"}}, "required": ["text"], "additionalProperties": False},
         },
     },
     {
