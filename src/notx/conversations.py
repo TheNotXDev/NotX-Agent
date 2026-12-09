@@ -20,7 +20,7 @@ from .config import CONFIG_DIR
 from .storage import file_lock
 
 DB_PATH = CONFIG_DIR / "conversations.sqlite3"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024
 _VALID_ATTACHMENT_DATA = "typeof(data) = 'blob' AND length(data) <= ?"
 MAX_TITLE_CHARS = 300
@@ -144,6 +144,235 @@ def _migrate(db: sqlite3.Connection) -> None:
             UPDATE schema_meta SET version = 3;
             COMMIT;
         """)
+
+    if version < 4:
+        db.executescript("""
+            BEGIN IMMEDIATE;
+            CREATE TABLE objective_runs (
+                id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+                message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+                project_id TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('queued','running','awaiting_approval','cancellation_requested','completed','failed','cancelled','interrupted')),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                finished_at TEXT,
+                result_message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL,
+                error_code TEXT
+            );
+            CREATE INDEX objective_runs_project_updated ON objective_runs(project_id,updated_at DESC);
+            CREATE INDEX objective_runs_conversation ON objective_runs(conversation_id,created_at);
+            CREATE TABLE run_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_id TEXT NOT NULL REFERENCES objective_runs(id) ON DELETE CASCADE,
+                event_type TEXT NOT NULL CHECK(event_type IN ('run.queued','run.started','run.cancellation_requested','run.completed','run.failed','run.cancelled','run.interrupted','tool.started','tool.completed','tool.failed','approval.requested','approval.resolved','emergency_stop.activated')),
+                occurred_at TEXT NOT NULL,
+                detail_json TEXT NOT NULL
+            );
+            CREATE INDEX run_events_run_order ON run_events(run_id,id);
+            UPDATE schema_meta SET version = 4;
+            COMMIT;
+        """)
+
+
+_RUN_STATUSES = {"queued","running","awaiting_approval","cancellation_requested","completed","failed","cancelled","interrupted"}
+_TERMINAL_RUN_STATUSES = {"completed","failed","cancelled","interrupted"}
+_RUN_EVENTS = {"run.queued","run.started","run.cancellation_requested","run.completed","run.failed","run.cancelled","run.interrupted","tool.started","tool.completed","tool.failed","approval.requested","approval.resolved","emergency_stop.activated"}
+
+
+def _safe_run_details(details: dict | None) -> str:
+    if details is None:
+        details = {}
+    if not isinstance(details, dict):
+        raise ValueError("Run event details must be an object.")
+    clean = {}
+    for key, value in details.items():
+        if key not in {"tool","status","risk","approval_id","code"} or not isinstance(value, (str,int)) or isinstance(value,bool):
+            continue
+        if key == "tool" and (not value.isidentifier() or len(value) > 80):
+            continue
+        if key == "status" and value not in {"queued","running","completed","failed","cancelled","interrupted","requested","approved","denied","pending"}:
+            continue
+        if key == "risk" and value not in {"low","medium","high","critical"}:
+            continue
+        if key == "approval_id" and (not isinstance(value,str) or len(value)>64):
+            continue
+        if key == "code" and value not in {"permission_denied","objective_unavailable","request_cancelled","emergency_stop","deadline_exceeded","internal_error"}:
+            continue
+        clean[key] = value
+    encoded=json.dumps(clean,separators=(",",":"),ensure_ascii=True)
+    if len(encoded)>2048:
+        raise ValueError("Run event details exceed the size limit.")
+    return encoded
+
+
+def _run_event_insert(db, run_id: str, event_type: str, detail_json: str = "{}") -> None:
+    db.execute("INSERT INTO run_events(run_id,event_type,occurred_at,detail_json) VALUES(?,?,?,?)",
+               (run_id,event_type,_now(),detail_json))
+
+
+def create_objective_run(objective: str, *, project_id: str | None = None, conversation_id: str | None = None) -> dict:
+    """Atomically persist the user message, run and queued event."""
+    if not isinstance(objective,str) or not objective.strip() or len(objective)>MAX_MESSAGE_CHARS:
+        raise ValueError("Objective must be non-empty and within the supported length.")
+    if project_id is not None and (not isinstance(project_id,str) or len(project_id)>128):
+        raise ValueError("Project ID is invalid.")
+    if conversation_id is not None and (not isinstance(conversation_id,str) or len(conversation_id)>64):
+        raise ValueError("Conversation ID is invalid.")
+    now=_now()
+    run_id=str(uuid.uuid4())
+    with _database() as db:
+        if conversation_id:
+            row=db.execute("SELECT id,project_id FROM conversations WHERE id=?",(conversation_id,)).fetchone()
+            if row is None:
+                raise ValueError("Conversation not found.")
+            actual_project=row["project_id"]
+            if project_id is not None and project_id!=actual_project:
+                raise ValueError("Conversation belongs to a different project.")
+            project_id=actual_project
+        else:
+            project_id=project_id or ""
+            conversation_id=str(uuid.uuid4())
+            title=objective.strip().replace("\\n"," ")[:80] or "New objective"
+            db.execute("INSERT INTO conversations(id,title,project_id,created_at,updated_at) VALUES(?,?,?,?,?)",
+                       (conversation_id,title,project_id,now,now))
+        rows=db.execute("SELECT role,content FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT 12",
+                        (conversation_id,)).fetchall()
+        history=[{"role":r["role"],"content":r["content"]} for r in reversed(rows) if r["role"] in ("user","assistant")]
+        cur=db.execute("INSERT INTO messages(conversation_id,role,content,created_at) VALUES(?,?,?,?)",
+                       (conversation_id,"user",objective.strip(),now))
+        message_id=int(cur.lastrowid)
+        db.execute("UPDATE conversations SET updated_at=? WHERE id=?",(now,conversation_id))
+        db.execute("INSERT INTO objective_runs(id,conversation_id,message_id,project_id,status,created_at,updated_at) VALUES(?,?,?,?, 'queued',?,?)",
+                   (run_id,conversation_id,message_id,project_id,now,now))
+        _run_event_insert(db,run_id,"run.queued")
+        return {"id":run_id,"conversation_id":conversation_id,"message_id":message_id,"project_id":project_id,
+                "objective":objective.strip(),"history":history,"status":"queued","created_at":now,"updated_at":now}
+
+
+def _objective_run_from_db(db: sqlite3.Connection, run_id: str) -> dict:
+    row=db.execute("""SELECT r.*,c.title,m.content AS objective,result.content AS result
+                      FROM objective_runs r JOIN conversations c ON c.id=r.conversation_id
+                      JOIN messages m ON m.id=r.message_id AND m.conversation_id=r.conversation_id
+                      LEFT JOIN messages result ON result.id=r.result_message_id WHERE r.id=?""",
+                    (run_id,)).fetchone()
+    if row is None:
+        raise ValueError("Run not found.")
+    return dict(row)
+
+
+def update_objective_run(run_id: str, status: str, *, code: str | None = None) -> dict:
+    if status not in _RUN_STATUSES:
+        raise ValueError("Invalid objective run status.")
+    with _database() as db:
+        row=db.execute("SELECT status FROM objective_runs WHERE id=?",(run_id,)).fetchone()
+        if row is None:
+            raise ValueError("Run not found.")
+        current=row["status"]
+        if current in _TERMINAL_RUN_STATUSES:
+            return _objective_run_from_db(db,run_id)
+        allowed={
+            "queued":{"running","cancellation_requested","cancelled","interrupted","failed"},
+            "running":{"awaiting_approval","cancellation_requested","completed","failed","cancelled","interrupted"},
+            "awaiting_approval":{"running","cancellation_requested","failed","cancelled","interrupted"},
+            "cancellation_requested":{"cancelled","interrupted","failed"},
+        }
+        if status!=current and status not in allowed.get(current,set()):
+            raise ValueError("Invalid objective run state transition.")
+        now=_now()
+        terminal=status in _TERMINAL_RUN_STATUSES
+        db.execute("UPDATE objective_runs SET status=?,updated_at=?,finished_at=? WHERE id=?",
+                   (status,now,now if terminal else None,run_id))
+        event={"queued":"run.queued","running":"run.started","cancellation_requested":"run.cancellation_requested",
+               "completed":"run.completed","failed":"run.failed","cancelled":"run.cancelled","interrupted":"run.interrupted"}.get(status)
+        if event and status!=current:
+            detail=_safe_run_details({"code":code} if code else {})
+            _run_event_insert(db,run_id,event,detail)
+    return get_objective_run(run_id)
+
+
+def append_run_event(run_id: str, event_type: str, details: dict | None = None) -> dict:
+    if event_type not in _RUN_EVENTS:
+        raise ValueError("Unsupported run event.")
+    encoded=_safe_run_details(details)
+    with _database() as db:
+        if not db.execute("SELECT 1 FROM objective_runs WHERE id=?",(run_id,)).fetchone():
+            raise ValueError("Run not found.")
+        cur=db.execute("INSERT INTO run_events(run_id,event_type,occurred_at,detail_json) VALUES(?,?,?,?)",
+                       (run_id,event_type,_now(),encoded))
+        return {"id":int(cur.lastrowid),"run_id":run_id,"event_type":event_type,"detail":json.loads(encoded)}
+
+
+def finish_objective_run(run_id: str, status: str, *, result_text: str | None = None, code: str | None = None) -> dict:
+    if status not in _TERMINAL_RUN_STATUSES:
+        raise ValueError("A terminal objective run status is required.")
+    if status=="completed" and (not isinstance(result_text,str) or not result_text.strip() or len(result_text)>MAX_MESSAGE_CHARS):
+        raise ValueError("A completed run requires a valid result.")
+    with _database() as db:
+        row=db.execute("SELECT conversation_id,status FROM objective_runs WHERE id=?",(run_id,)).fetchone()
+        if row is None:
+            raise ValueError("Run not found.")
+        if row["status"] in _TERMINAL_RUN_STATUSES:
+            return _objective_run_from_db(db,run_id)
+        if row["status"] == "cancellation_requested" and status == "completed":
+            status, result_text, code = "cancelled", None, "request_cancelled"
+        now=_now()
+        result_id=None
+        if status=="completed":
+            result_id=db.execute("INSERT INTO messages(conversation_id,role,content,created_at) VALUES(?,?,?,?)",
+                                 (row["conversation_id"],"assistant",result_text.strip(),now)).lastrowid
+            db.execute("UPDATE conversations SET updated_at=? WHERE id=?",(now,row["conversation_id"]))
+        db.execute("UPDATE objective_runs SET status=?,updated_at=?,finished_at=?,result_message_id=?,error_code=? WHERE id=?",
+                   (status,now,now,result_id,code,run_id))
+        event={"completed":"run.completed","failed":"run.failed","cancelled":"run.cancelled","interrupted":"run.interrupted"}[status]
+        _run_event_insert(db,run_id,event,_safe_run_details({"code":code} if code else {}))
+    return get_objective_run(run_id)
+
+
+def get_objective_run(run_id: str) -> dict:
+    with _database() as db:
+        return _objective_run_from_db(db,run_id)
+
+
+def list_objective_runs(*, project_id: str | None = None, limit: int = 100) -> list[dict]:
+    if not isinstance(limit,int) or isinstance(limit,bool) or not 1<=limit<=200:
+        raise ValueError("Run limit must be between 1 and 200.")
+    with _database() as db:
+        sql="""SELECT r.id,r.conversation_id,r.message_id,r.project_id,r.status,r.created_at,r.updated_at,
+                      r.finished_at,r.error_code,c.title,m.content AS objective
+               FROM objective_runs r JOIN conversations c ON c.id=r.conversation_id
+               JOIN messages m ON m.id=r.message_id AND m.conversation_id=r.conversation_id"""
+        args=[]
+        if project_id is not None:
+            sql+=" WHERE r.project_id=?"
+            args.append(project_id)
+        sql+=" ORDER BY r.created_at DESC LIMIT ?"
+        args.append(limit)
+        return [dict(r) for r in db.execute(sql,args)]
+
+
+def get_run_events(run_id: str, *, after_id: int = 0, limit: int = 200) -> list[dict]:
+    if type(after_id) is not int or after_id<0 or type(limit) is not int or not 1<=limit<=500:
+        raise ValueError("Invalid run event pagination.")
+    with _database() as db:
+        if not db.execute("SELECT 1 FROM objective_runs WHERE id=?",(run_id,)).fetchone():
+            raise ValueError("Run not found.")
+        rows=db.execute("SELECT id,event_type,occurred_at,detail_json FROM run_events WHERE run_id=? AND id>? ORDER BY id LIMIT ?",
+                        (run_id,after_id,limit)).fetchall()
+        return [{"id":r["id"],"event_type":r["event_type"],"occurred_at":r["occurred_at"],
+                 "detail":json.loads(r["detail_json"])} for r in rows]
+
+
+def recover_orphaned_runs() -> int:
+    """Mark work interrupted by a gateway restart; never pretend it resumed."""
+    with _database() as db:
+        rows=db.execute("SELECT id FROM objective_runs WHERE status IN ('queued','running','awaiting_approval','cancellation_requested')").fetchall()
+        now=_now()
+        for row in rows:
+            db.execute("UPDATE objective_runs SET status='interrupted',updated_at=?,finished_at=?,error_code='internal_error' WHERE id=?",
+                       (now,now,row["id"]))
+            _run_event_insert(db,row["id"],"run.interrupted",'{"code":"internal_error"}')
+        return len(rows)
 
 
 def start_tool_step(conversation_id: str, message_id: int, tool: str) -> int:
