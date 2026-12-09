@@ -16,6 +16,13 @@ class FakeStdout:
         item = self.lines.get(timeout=3)
         return "" if item is None else item
 
+    def __iter__(self):
+        while True:
+            line = self.readline()
+            if not line:
+                return
+            yield line
+
 
 class FakeStdin:
     def __init__(self, process):
