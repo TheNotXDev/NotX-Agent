@@ -160,7 +160,10 @@ class Handler(BaseHTTPRequestHandler):
     def _authorized(self) -> bool:
         try:
             cfg = load_config()
-            token = cfg.get("gateway", {}).get("api_token", "")
+            gateway_config = cfg.get("gateway") if isinstance(cfg, dict) else None
+            if not isinstance(gateway_config, dict):
+                raise ValueError("invalid_gateway_config")
+            token = gateway_config.get("api_token", "")
         except (OSError, ValueError, TypeError):
             self.send_json(503, {"error": "local_storage_unavailable"})
             return False
