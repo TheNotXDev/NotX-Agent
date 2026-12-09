@@ -247,7 +247,7 @@ def create_objective_run(objective: str, *, project_id: str | None = None, conve
                    (run_id,conversation_id,message_id,project_id,now,now))
         _run_event_insert(db,run_id,"run.queued")
         return {"id":run_id,"conversation_id":conversation_id,"message_id":message_id,"project_id":project_id,
-                "history":history,"status":"queued","created_at":now,"updated_at":now}
+                "objective":objective.strip(),"history":history,"status":"queued","created_at":now,"updated_at":now}
 
 
 def _objective_run_from_db(db: sqlite3.Connection, run_id: str) -> dict:
