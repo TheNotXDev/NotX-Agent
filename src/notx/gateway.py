@@ -272,7 +272,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 significant = raw_size.lstrip("0")
                 size = int(significant or "0") if len(significant) <= len(str(MAX_BODY_BYTES)) else MAX_BODY_BYTES + 1
-                if size < 2:
+                if size < 1:
                     self.send_json(400, {"error": "invalid_body_size"})
                     return
                 if size > MAX_BODY_BYTES:
