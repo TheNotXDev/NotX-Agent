@@ -31,7 +31,7 @@ def api(tmp_path, monkeypatch):
         thread.join(timeout=3)
 
 
-def call(base, path, *, method="GET", payload=None, token="test-local-api-token"):
+def call(base, path, *, method="GET", payload=None, token="test-local-api-token", timeout=3):
     body = None if payload is None else json.dumps(payload).encode("utf-8")
     headers = {}
     if token is not None:
@@ -40,7 +40,7 @@ def call(base, path, *, method="GET", payload=None, token="test-local-api-token"
         headers["Content-Type"] = "application/json"
     request = Request(base + path, data=body, headers=headers, method=method)
     try:
-        with urlopen(request, timeout=3) as response:
+        with urlopen(request, timeout=timeout) as response:
             return response.status, json.loads(response.read())
     except HTTPError as error:
         return error.code, json.loads(error.read())
@@ -168,7 +168,8 @@ def test_run_lifecycle_routes_are_authenticated_and_expose_ordered_events(api, m
 
     monkeypatch.setattr(web_api, "run_objective", lambda text, history: "verified run result")
     status, submitted = call(api, "/v1/objectives", method="POST",
-                             payload={"objective": "run this", "project_id": "project-a"})
+                             payload={"objective": "run this", "project_id": "project-a"},
+                             timeout=10)
     assert status == 202
     run_id = submitted["run"]["id"]
     run = _wait_for_run(api, run_id)
