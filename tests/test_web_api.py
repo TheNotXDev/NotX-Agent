@@ -77,6 +77,7 @@ def test_run_reuses_only_matching_project_conversation_and_history(state, monkey
 def test_run_and_events_cascade_when_conversation_is_deleted(state):
     run = conversations.create_objective_run("Delete me", project_id="private")
     conversations.append_run_event(run["id"], "tool.started", {"tool": "read_text_file", "status": "running"})
+    conversations.finish_objective_run(run["id"], "cancelled", code="test_cleanup")
     assert conversations.delete_conversation(run["conversation_id"])
     with pytest.raises(ValueError, match="Run not found"):
         conversations.get_objective_run(run["id"])
