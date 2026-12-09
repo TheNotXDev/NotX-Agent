@@ -17,7 +17,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "memory": {"enabled": True},
     "safety": {"require_confirmation_for_shell": True},
     "gateway": {"api_token": ""},
-    "browser": {"executable": "", "stealth": False},
+    "browser": {"executable": ""},
     "discord": {"token": "", "allowed_user_ids": [], "allowed_channel_ids": []},
     "telegram": {"token": "", "allowed_user_ids": [], "allowed_chat_ids": []},
     "approval": {"mode": "always_ask"},
@@ -49,8 +49,8 @@ def load_config() -> dict[str, Any]:
             raise RuntimeError("NotX config section '" + section + "' must be a JSON object.")
     if not isinstance(merged["memory"].get("enabled"), bool):
         raise RuntimeError("NotX memory.enabled must be a boolean.")
-    if not isinstance(merged["browser"].get("executable", ""), str) or not isinstance(merged["browser"].get("stealth", False), bool):
-        raise RuntimeError("NotX browser.executable must be text and browser.stealth must be a boolean.")
+    if not isinstance(merged["browser"].get("executable", ""), str):
+        raise RuntimeError("NotX browser.executable must be text.")
     approval_mode = merged["approval"].get("mode", "always_ask")
     if approval_mode not in ("always_ask", "always_approval"):
         raise RuntimeError("NotX approval.mode must be always_ask or always_approval.")
