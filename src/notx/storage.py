@@ -33,10 +33,9 @@ def file_lock(path: Path) -> Iterator[None]:
         try:
             if os.name == "nt":
                 import msvcrt
-                handle.seek(0, os.SEEK_END)
-                if handle.tell() == 0:
-                    handle.write(b"0")
-                    handle.flush()
+                # Windows byte-range locks can cover a byte beyond EOF. Do not
+                # initialize the lock file here: concurrent openers can race while
+                # writing/flushing a sentinel before any process owns the lock.
                 deadline = time.monotonic() + 30.0
                 while True:
                     handle.seek(0)
