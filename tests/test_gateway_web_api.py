@@ -89,25 +89,39 @@ def test_conversation_api_rejects_invalid_create_payload(api, payload):
     status, _ = call(api, "/v1/conversations", method="POST", payload=payload)
     assert status == 400
 
+def _wait_for_run(api, run_id):
+    import time
+    for _ in range(300):
+        status, payload = call(api, "/v1/runs/" + run_id)
+        if status == 200 and payload["run"]["status"] in {"completed", "failed", "cancelled", "interrupted"}:
+            return payload["run"]
+        time.sleep(0.01)
+    pytest.fail("HTTP objective run did not finish.")
+
+
 def test_objective_api_persists_and_continues_project_scoped_history(api, monkeypatch):
+    from notx import web_api
+
     calls = []
 
     def objective(text, history):
         calls.append((text, history))
         return "reply: " + text
 
-    monkeypatch.setattr(gateway, "run_objective", objective)
+    monkeypatch.setattr(web_api, "run_objective", objective)
     status, first = call(api, "/v1/objectives", method="POST",
                          payload={"objective": "first goal", "project_id": "project-a"})
-    assert status == 200
-    conversation_id = first["conversation_id"]
-    assert first["answer"] == "reply: first goal"
-    assert first["status"] == "completed"
+    assert status == 202
+    conversation_id = first["run"]["conversation_id"]
+    first_run = _wait_for_run(api, first["run"]["id"])
+    assert first_run["result"] == "reply: first goal"
 
     status, second = call(api, "/v1/objectives", method="POST",
                           payload={"objective": "continue", "project_id": "project-a",
                                    "conversation_id": conversation_id})
-    assert status == 200
+    assert status == 202
+    second_run = _wait_for_run(api, second["run"]["id"])
+    assert second_run["result"] == "reply: continue"
     assert calls == [
         ("first goal", []),
         ("continue", [{"role": "user", "content": "first goal"},
@@ -122,7 +136,8 @@ def test_objective_api_persists_and_continues_project_scoped_history(api, monkey
 
 
 def test_objective_api_rejects_cross_project_resume_before_execution(api, monkeypatch):
-    monkeypatch.setattr(gateway, "run_objective",
+    from notx import web_api
+    monkeypatch.setattr(web_api, "run_objective",
                         lambda *_: pytest.fail("cross-project execution must be blocked"))
     status, created = call(api, "/v1/conversations", method="POST",
                            payload={"title": "Private", "project_id": "project-a"})
