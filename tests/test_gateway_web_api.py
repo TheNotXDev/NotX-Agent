@@ -138,3 +138,12 @@ def test_conversation_api_fails_closed_on_malformed_gateway_config(api, monkeypa
     status, result = call(api, "/v1/conversations")
     assert status == 503
     assert result == {"error": "local_storage_unavailable"}
+
+def test_conversation_api_rejects_malformed_json(api):
+    request = Request(api + "/v1/conversations", data=b"{",
+                      headers={"Authorization": "Bearer test-local-api-token",
+                               "Content-Type": "application/json"}, method="POST")
+    with pytest.raises(HTTPError) as raised:
+        urlopen(request, timeout=3)
+    assert raised.value.code == 400
+    assert json.loads(raised.value.read()) == {"error": "invalid_json"}
