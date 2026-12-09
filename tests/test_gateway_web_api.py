@@ -1,0 +1,90 @@
+import json
+import threading
+from http.server import ThreadingHTTPServer
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+import pytest
+
+from notx import conversations, gateway
+
+
+@pytest.fixture
+def api(tmp_path, monkeypatch):
+    database = tmp_path / "web-api.sqlite3"
+    original_database = conversations._database
+
+    def isolated_database(path=conversations.DB_PATH):
+        return original_database(database)
+
+    monkeypatch.setattr(conversations, "_database", isolated_database)
+    monkeypatch.setattr(gateway, "load_config", lambda: {"gateway": {"api_token": "test-local-api-token"}})
+    server = ThreadingHTTPServer(("127.0.0.1", 0), gateway.Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    try:
+        yield base
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def call(base, path, *, method="GET", payload=None, token="test-local-api-token"):
+    body = None if payload is None else json.dumps(payload).encode("utf-8")
+    headers = {}
+    if token is not None:
+        headers["Authorization"] = "Bearer " + token
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    request = Request(base + path, data=body, headers=headers, method=method)
+    try:
+        with urlopen(request, timeout=3) as response:
+            return response.status, json.loads(response.read())
+    except HTTPError as error:
+        return error.code, json.loads(error.read())
+
+
+def test_conversation_api_requires_bearer_token(api):
+    status, result = call(api, "/v1/conversations", token=None)
+    assert status == 401
+    assert result == {"error": "unauthorized"}
+
+
+def test_conversation_api_create_list_read_and_delete(api):
+    status, created = call(
+        api, "/v1/conversations", method="POST",
+        payload={"title": "NotX Web chat", "project_id": "web-project"},
+    )
+    assert status == 201
+    record = created["data"]
+    assert record["title"] == "NotX Web chat"
+    assert record["project_id"] == "web-project"
+    assert record["messages"] == []
+
+    status, listed = call(api, "/v1/conversations?project_id=web-project&limit=10")
+    assert status == 200
+    assert [item["id"] for item in listed["data"]] == [record["id"]]
+
+    status, fetched = call(api, "/v1/conversations/" + record["id"])
+    assert status == 200
+    assert fetched["data"]["id"] == record["id"]
+
+    status, deleted = call(api, "/v1/conversations/" + record["id"], method="DELETE")
+    assert status == 200
+    assert deleted == {"deleted": True, "id": record["id"]}
+
+    status, missing = call(api, "/v1/conversations/" + record["id"])
+    assert status == 404
+    assert missing == {"error": "conversation_not_found"}
+
+
+@pytest.mark.parametrize("payload", [
+    {"title": ""},
+    {"title": "Valid", "project_id": 4},
+    {"title": "Valid", "unexpected": "field"},
+])
+def test_conversation_api_rejects_invalid_create_payload(api, payload):
+    status, _ = call(api, "/v1/conversations", method="POST", payload=payload)
+    assert status == 400
