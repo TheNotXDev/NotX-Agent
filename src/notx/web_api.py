@@ -156,7 +156,13 @@ def _execute_run(run: dict) -> None:
         if current["status"] == "cancellation_requested":
             status, code = "cancelled", "request_cancelled"
             return
-        conversations.update_objective_run(run_id, "running")
+        try:
+            conversations.update_objective_run(run_id, "running")
+        except ValueError:
+            latest = conversations.get_objective_run(run_id)
+            if latest["status"] == "cancellation_requested":
+                raise ObjectiveCancelled("Objective cancellation requested.") from None
+            raise
         with safety.objective_scope(run_id):
             with record_execution(run["conversation_id"], run["message_id"], run_id=run_id):
                 with gateway_approval_ask(
