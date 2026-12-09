@@ -132,3 +132,9 @@ def test_objective_api_rejects_cross_project_resume_before_execution(api, monkey
                                   "conversation_id": created["data"]["id"]})
     assert status == 400
     assert error == {"error": "invalid_request"}
+
+def test_conversation_api_fails_closed_on_malformed_gateway_config(api, monkeypatch):
+    monkeypatch.setattr(gateway, "load_config", lambda: {"gateway": None})
+    status, result = call(api, "/v1/conversations")
+    assert status == 503
+    assert result == {"error": "local_storage_unavailable"}
