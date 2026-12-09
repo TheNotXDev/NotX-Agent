@@ -62,6 +62,14 @@ Run events record state transitions, tool names and tool outcome labels. Tool ar
 - Acknowledgement means the latch was written and new tool steps are prevented. Managed child processes are terminated by the runtime; an in-flight provider HTTP request may not be forcibly interrupted until its bounded request returns.
 - Resume remains an explicit local operator action through the Agent CLI; this API does not clear the stop latch.
 
+## Obscura browser readiness
+
+- `GET /v1/browser/status` — inspect whether the pinned Obscura engine is verifiable and whether the current Agent access profile exposes the read-oriented browser tools.
+- The response includes `engine`, `version`, `binary_verified`, `tools_enabled`, `access_mode`, `ready`, and the set of browser mutations that always require high-risk approval.
+- The endpoint does not launch Obscura or create an MCP session. A real browser session is started separately by the Agent for each objective that actually invokes browser tools.
+- A verified binary with Standard access can return `binary_verified=true` and `tools_enabled=false`; that is installed but not ready. Enable Custom `web` access or Full access through the Agent's operator-controlled CLI. The Web page cannot grant this permission.
+- No binary filesystem path, provider secret, MCP transport endpoint or session identifier is returned.
+
 ## Backward-compatible objective/chat routes
 
 - `POST /v1/objectives` — compatibility alias for asynchronous `POST /v1/runs`.
