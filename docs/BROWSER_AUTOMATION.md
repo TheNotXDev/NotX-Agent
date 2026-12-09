@@ -9,7 +9,7 @@ The default executable path matches the NotX Web installer:
 - Linux/macOS: `~/.notx/engines/obscura/0.2.8/obscura`
 - Windows: `%USERPROFILE%\.notx\engines\obscura\0.2.8\obscura.exe`
 
-To use another verified installation, set `browser.executable` in NotX configuration. The Agent verifies the binary reports Obscura v0.2.8 before launching it. There is no Chromium fallback.
+To use another verified installation, set `browser.executable` in NotX configuration. In Custom access, grant the `web` capability with `notx acc --allow-tool web`. The Agent verifies the binary reports Obscura v0.2.8 before launching it. There is no Chromium fallback.
 
 The Agent starts `obscura mcp` as a child process using stdio. It does not expose an unauthenticated MCP HTTP port.
 
