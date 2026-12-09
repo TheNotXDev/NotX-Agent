@@ -177,16 +177,31 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         parsed = urlsplit(self.path)
-        if parsed.path == "/health":
+        path = parsed.path
+        if path == "/health":
             self.send_json(200, {"status": "ok", "agent": "NotX"})
             return
-        if not parsed.path.startswith("/v1/conversations"):
+        is_run_route = (
+            path in {"/v1/runs", "/v1/approvals", "/v1/emergency-stop"}
+            or re.fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}(?:/events)?", path)
+        )
+        if is_run_route:
+            if not self._authorized():
+                return
+            try:
+                from .web_api import route_get
+                if not route_get(self, path, parsed.query):
+                    self.send_json(404, {"error": "not_found"})
+            except (OSError, sqlite3.Error):
+                self.send_json(503, {"error": "local_storage_unavailable"})
+            return
+        if not path.startswith("/v1/conversations"):
             self.send_json(404, {"error": "not_found"})
             return
         if not self._authorized():
             return
         try:
-            if parsed.path == "/v1/conversations":
+            if path == "/v1/conversations":
                 query = parse_qs(parsed.query, strict_parsing=False)
                 project_values = query.get("project_id")
                 limit_values = query.get("limit", ["100"])
@@ -195,17 +210,16 @@ class Handler(BaseHTTPRequestHandler):
                 limit_text = limit_values[0]
                 if not limit_text.isascii() or not limit_text.isdecimal() or len(limit_text) > 4:
                     raise ValueError("invalid_limit")
-                limit = int(limit_text)
                 rows = conversations.list_conversations(
-                    project_values[0] if project_values else None, limit=limit
+                    project_values[0] if project_values else None, limit=int(limit_text)
                 )
                 self.send_json(200, {"data": rows})
                 return
             prefix = "/v1/conversations/"
-            if not parsed.path.startswith(prefix):
+            if not path.startswith(prefix):
                 self.send_json(404, {"error": "not_found"})
                 return
-            conversation_id = parsed.path[len(prefix):]
+            conversation_id = path[len(prefix):]
             if not conversation_id or "/" in conversation_id or parsed.query:
                 self.send_json(400, {"error": "invalid_conversation_id"})
                 return
@@ -236,13 +250,21 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(503, {"error": "local_storage_unavailable"})
 
     def do_POST(self) -> None:
-        if self.path not in ("/v1/chat/completions", "/v1/conversations", "/v1/objectives"):
+        parsed = urlsplit(self.path)
+        path = parsed.path
+        allowed = (
+            path in {"/v1/chat/completions", "/v1/conversations", "/v1/objectives",
+                     "/v1/runs", "/v1/emergency-stop"}
+            or re.fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}/cancel", path)
+            or re.fullmatch(r"/v1/approvals/[0-9a-f]{32}", path)
+        )
+        if not allowed or parsed.query:
             self.send_json(404, {"error": "not_found"})
             return
         try:
             if not self._authorized():
                 return
-            if self.path == "/v1/conversations":
+            if path == "/v1/conversations":
                 raw_size = self.headers.get("Content-Length")
                 if len(self.headers.get_all("Content-Length", [])) != 1 or self.headers.get("Transfer-Encoding") is not None or not raw_size or not raw_size.isascii() or not raw_size.isdecimal():
                     self.send_json(400, {"error": "invalid_content_length"})
@@ -273,7 +295,8 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self.send_json(201, {"data": conversations.get_conversation(conversation_id)})
                 return
-            require_running()
+            if path in {"/v1/chat/completions", "/v1/objectives"}:
+                require_running()
             raw_size = self.headers.get("Content-Length")
             if len(self.headers.get_all("Content-Length", [])) != 1 or self.headers.get("Transfer-Encoding") is not None or not raw_size.isascii() or not raw_size.isdecimal():
                 self.send_json(400, {"error": "invalid_content_length"})
@@ -298,7 +321,14 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "request body must be a JSON object"})
                 return
-            if self.path == "/v1/objectives":
+            if (path == "/v1/runs" or path == "/v1/emergency-stop"
+                    or re.fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}/cancel", path)
+                    or re.fullmatch(r"/v1/approvals/[0-9a-f]{32}", path)):
+                from .web_api import route_post
+                if not route_post(self, path, data):
+                    self.send_json(404, {"error": "not_found"})
+                return
+            if path == "/v1/objectives":
                 if not isinstance(data, dict) or set(data) - {"objective", "project_id", "conversation_id"}:
                     self.send_json(400, {"error": "invalid_objective"})
                     return
