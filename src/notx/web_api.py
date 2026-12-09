@@ -198,6 +198,7 @@ def _execute_run(run: dict) -> None:
             except Exception:
                 pass
         _APPROVALS.cancel_run(run_id)
+        safety.clear_objective_cancel(run_id)
         with _RUN_LOCK:
             _ACTIVE_RUNS.discard(run_id)
 
