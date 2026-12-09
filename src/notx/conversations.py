@@ -250,6 +250,17 @@ def create_objective_run(objective: str, *, project_id: str | None = None, conve
                 "history":history,"status":"queued","created_at":now,"updated_at":now}
 
 
+def _objective_run_from_db(db: sqlite3.Connection, run_id: str) -> dict:
+    row=db.execute("""SELECT r.*,c.title,m.content AS objective,result.content AS result
+                      FROM objective_runs r JOIN conversations c ON c.id=r.conversation_id
+                      JOIN messages m ON m.id=r.message_id AND m.conversation_id=r.conversation_id
+                      LEFT JOIN messages result ON result.id=r.result_message_id WHERE r.id=?""",
+                    (run_id,)).fetchone()
+    if row is None:
+        raise ValueError("Run not found.")
+    return dict(row)
+
+
 def update_objective_run(run_id: str, status: str, *, code: str | None = None) -> dict:
     if status not in _RUN_STATUSES:
         raise ValueError("Invalid objective run status.")
@@ -259,7 +270,7 @@ def update_objective_run(run_id: str, status: str, *, code: str | None = None) -
             raise ValueError("Run not found.")
         current=row["status"]
         if current in _TERMINAL_RUN_STATUSES:
-            return get_objective_run(run_id)
+            return _objective_run_from_db(db,run_id)
         allowed={
             "queued":{"running","cancellation_requested","cancelled","interrupted","failed"},
             "running":{"awaiting_approval","cancellation_requested","completed","failed","cancelled","interrupted"},
@@ -302,7 +313,7 @@ def finish_objective_run(run_id: str, status: str, *, result_text: str | None = 
         if row is None:
             raise ValueError("Run not found.")
         if row["status"] in _TERMINAL_RUN_STATUSES:
-            return get_objective_run(run_id)
+            return _objective_run_from_db(db,run_id)
         now=_now()
         result_id=None
         if status=="completed":
@@ -318,14 +329,7 @@ def finish_objective_run(run_id: str, status: str, *, result_text: str | None = 
 
 def get_objective_run(run_id: str) -> dict:
     with _database() as db:
-        row=db.execute("""SELECT r.*,c.title,m.content AS objective,result.content AS result
-                          FROM objective_runs r JOIN conversations c ON c.id=r.conversation_id
-                          JOIN messages m ON m.id=r.message_id AND m.conversation_id=r.conversation_id
-                          LEFT JOIN messages result ON result.id=r.result_message_id WHERE r.id=?""",
-                        (run_id,)).fetchone()
-        if row is None:
-            raise ValueError("Run not found.")
-        return dict(row)
+        return _objective_run_from_db(db,run_id)
 
 
 def list_objective_runs(*, project_id: str | None = None, limit: int = 100) -> list[dict]:
