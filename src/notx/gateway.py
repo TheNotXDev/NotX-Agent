@@ -183,7 +183,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, {"status": "ok", "agent": "NotX"})
             return
         is_run_route = (
-            path in {"/v1/runs", "/v1/approvals", "/v1/emergency-stop"}
+            path in {"/v1/runs", "/v1/approvals", "/v1/emergency-stop", "/v1/browser/status"}
             or re.fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}(?:/events)?", path)
         )
         if is_run_route:
