@@ -29,11 +29,18 @@ The token is generated and stored by NotX Agent. Keep it in memory in the Web pa
 
 Conversation data remains local in the Agent's SQLite database. No automatic retention/deletion policy is applied. Project scoping is based on the exact project ID; callers must not mix project IDs when resuming a conversation.
 
+- `POST /v1/objectives` — run a project-scoped objective and persist its user/assistant messages.
+  - JSON body: `{"objective":"Do the work","project_id":"optional-project-id","conversation_id":null}`
+  - Omit `conversation_id` to create a new conversation; supply an existing ID to continue it.
+  - The existing conversation's project ID must exactly match the supplied project ID.
+  - Returns `{"conversation_id":"...","answer":"...","status":"completed"}`; the response also includes `X-NotX-Run-ID`.
+  - Failed, blocked or interrupted turns retain the submitted user message and a system status marker.
+
 ## Objective execution
 
 - `POST /v1/chat/completions` — synchronous objective execution through the permission-enforced Agent runtime. The request and response keep an OpenAI-compatible envelope. A successful response includes `X-NotX-Run-ID` for the persistent execution journal record.
 
-The chat-completions route currently creates a gateway journal entry but intentionally does not persist the user's prompt or assistant response into conversation history. Use the conversation CRUD routes for history management; do not infer a live run-events, approval, cancellation, or streaming API from the run ID header.
+The chat-completions route creates a gateway journal entry but intentionally does not persist prompt/reply text. Use `/v1/objectives` when persistent conversation history is required. Use the conversation CRUD routes for history management; do not infer a live run-events, approval, cancellation, or streaming API from the run ID header.
 
 ## Limits and safety
 
