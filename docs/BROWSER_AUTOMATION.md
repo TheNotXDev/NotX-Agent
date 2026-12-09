@@ -24,7 +24,7 @@ The Agent starts `obscura mcp` as a child process using stdio. It does not expos
 - `browser_press_key` — dispatch a keyboard key.
 - `browser_close` — close the current page/session.
 
-Read-only navigation and snapshots follow the configured access profile. Click, fill, type and keyboard actions always require explicit high-risk operator approval, even if the objective policy otherwise allows automatic execution.
+Browser tools are **not** exposed by the Standard access profile. Enable them only through Custom access with the explicit `web` grant, or through Full access. Click, fill, type and keyboard actions always require explicit high-risk operator approval, even if the objective policy otherwise allows automatic execution.
 
 ## Network and content safety
 
