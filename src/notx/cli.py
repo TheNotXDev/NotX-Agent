@@ -154,7 +154,7 @@ def _collect_access_tools(mode):
     if mode != "custom":
         return []
     supported_tools = (
-        "terminal", "mobile", "list_directory", "read_text_file",
+        "terminal", "mobile", "web", "list_directory", "read_text_file",
         "write_text_file", "inspect_environment", "install_dependency",
         "list_installed_skills", "read_installed_skill", "install_github_skill",
     )
@@ -453,7 +453,7 @@ def main(argv=None):
                   "memory_enabled":cfg["memory"].get("enabled",True),"emergency_stop":is_stopped(),"approval_mode":cfg.get("approval",{}).get("mode","always_ask")}
             print(json.dumps(safe,indent=2)); return 0
         if args.command=="acc":
-            grants = {"terminal", "mobile", "list_directory", "read_text_file", "write_text_file",
+            grants = {"terminal", "mobile", "web", "list_directory", "read_text_file", "write_text_file",
                       "inspect_environment", "install_dependency", "list_installed_skills",
                       "read_installed_skill", "install_github_skill"}
             for tool in (args.allow_tool, args.revoke_tool):
