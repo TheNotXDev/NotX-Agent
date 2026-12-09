@@ -110,27 +110,50 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
-        if self.path == "/health":
+        target = self.path.split("?", 1)
+        path = target[0]
+        query = target[1] if len(target) == 2 else ""
+        if path == "/health" and not query:
             self.send_json(200, {"status": "ok", "agent": "NotX"})
-        else:
+            return
+        if not (path == "/v1/runs" or path == "/v1/approvals" or path == "/v1/emergency-stop"
+                or __import__("re").fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}(?:/events)?", path)):
             self.send_json(404, {"error": "not_found"})
+            return
+        if not self.authorize():
+            return
+        try:
+            from .web_api import route_get
+            if not route_get(self, path, query):
+                self.send_json(404, {"error": "not_found"})
+        except (OSError, sqlite3.Error):
+            self.send_json(503, {"error": "local_storage_unavailable"})
+
+    def authorize(self) -> bool:
+        try:
+            cfg = load_config()
+            token = cfg.get("gateway", {}).get("api_token", "")
+            supplied = self.headers.get("Authorization", "")
+            valid = (isinstance(token, str) and bool(token) and token.isascii()
+                     and supplied.isascii()
+                     and secrets.compare_digest(supplied, "Bearer " + token))
+        except (AttributeError, OSError, TypeError):
+            valid = False
+        if not valid:
+            self.send_json(401, {"error": "unauthorized"})
+            return False
+        return True
 
     def do_POST(self) -> None:
-        if self.path != "/v1/chat/completions":
+        path = self.path.split("?", 1)[0]
+        allowed = (path in {"/v1/chat/completions", "/v1/objectives", "/v1/emergency-stop"}
+                   or __import__("re").fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}/cancel", path)
+                   or __import__("re").fullmatch(r"/v1/approvals/[0-9a-f]{32}", path))
+        if not allowed:
             self.send_json(404, {"error": "not_found"})
             return
         try:
-            try:
-                cfg = load_config()
-            except OSError:
-                # PermissionError is an OSError too; storage access failures must
-                # not leak local filesystem details as an HTTP authorization error.
-                self.send_json(503, {"error": "local_storage_unavailable"})
-                return
-            token = cfg.get("gateway", {}).get("api_token", "")
-            supplied = self.headers.get("Authorization", "")
-            if not isinstance(token, str) or not token or not token.isascii() or not supplied.isascii() or not secrets.compare_digest(supplied, "Bearer " + token):
-                self.send_json(401, {"error": "unauthorized"})
+            if not self.authorize():
                 return
             require_running()
             raw_size = self.headers.get("Content-Length")
@@ -156,6 +179,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "request body must be a JSON object"})
+                return
+            if path != "/v1/chat/completions":
+                from .web_api import route_post
+                if not route_post(self, path, data):
+                    self.send_json(404, {"error": "not_found"})
                 return
             messages = data.get("messages")
             if not isinstance(messages, list) or not messages or len(messages) > MAX_MESSAGES:
