@@ -8,6 +8,7 @@ import sqlite3
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 from .access import ToolDenied
 from .agent import run_objective
 from .config import load_config, update_config
@@ -109,28 +110,114 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _authorized(self) -> bool:
+        try:
+            cfg = load_config()
+            token = cfg.get("gateway", {}).get("api_token", "")
+        except (OSError, ValueError, TypeError):
+            self.send_json(503, {"error": "local_storage_unavailable"})
+            return False
+        supplied = self.headers.get("Authorization", "")
+        if (not isinstance(token, str) or not token or not token.isascii()
+                or not supplied.isascii()
+                or not secrets.compare_digest(supplied, "Bearer " + token)):
+            self.send_json(401, {"error": "unauthorized"})
+            return False
+        return True
+
     def do_GET(self) -> None:
-        if self.path == "/health":
+        parsed = urlsplit(self.path)
+        if parsed.path == "/health":
             self.send_json(200, {"status": "ok", "agent": "NotX"})
-        else:
+            return
+        if not parsed.path.startswith("/v1/conversations"):
             self.send_json(404, {"error": "not_found"})
+            return
+        if not self._authorized():
+            return
+        try:
+            if parsed.path == "/v1/conversations":
+                query = parse_qs(parsed.query, strict_parsing=False)
+                project_values = query.get("project_id")
+                limit_values = query.get("limit", ["100"])
+                if len(limit_values) != 1 or (project_values is not None and len(project_values) != 1):
+                    raise ValueError("invalid_query")
+                limit_text = limit_values[0]
+                if not limit_text.isascii() or not limit_text.isdecimal() or len(limit_text) > 4:
+                    raise ValueError("invalid_limit")
+                limit = int(limit_text)
+                rows = conversations.list_conversations(
+                    project_values[0] if project_values else None, limit=limit
+                )
+                self.send_json(200, {"data": rows})
+                return
+            prefix = "/v1/conversations/"
+            if not parsed.path.startswith(prefix):
+                self.send_json(404, {"error": "not_found"})
+                return
+            conversation_id = parsed.path[len(prefix):]
+            if not conversation_id or "/" in conversation_id or parsed.query:
+                self.send_json(400, {"error": "invalid_conversation_id"})
+                return
+            self.send_json(200, {"data": conversations.get_conversation(conversation_id)})
+        except ValueError:
+            self.send_json(404, {"error": "conversation_not_found"})
+        except (OSError, sqlite3.Error):
+            self.send_json(503, {"error": "local_storage_unavailable"})
+
+    def do_DELETE(self) -> None:
+        parsed = urlsplit(self.path)
+        prefix = "/v1/conversations/"
+        if not parsed.path.startswith(prefix):
+            self.send_json(404, {"error": "not_found"})
+            return
+        if not self._authorized():
+            return
+        conversation_id = parsed.path[len(prefix):]
+        if not conversation_id or "/" in conversation_id or parsed.query:
+            self.send_json(400, {"error": "invalid_conversation_id"})
+            return
+        try:
+            if not conversations.delete_conversation(conversation_id):
+                self.send_json(404, {"error": "conversation_not_found"})
+                return
+            self.send_json(200, {"deleted": True, "id": conversation_id})
+        except (OSError, sqlite3.Error):
+            self.send_json(503, {"error": "local_storage_unavailable"})
 
     def do_POST(self) -> None:
-        if self.path != "/v1/chat/completions":
+        if self.path not in ("/v1/chat/completions", "/v1/conversations"):
             self.send_json(404, {"error": "not_found"})
             return
         try:
-            try:
-                cfg = load_config()
-            except OSError:
-                # PermissionError is an OSError too; storage access failures must
-                # not leak local filesystem details as an HTTP authorization error.
-                self.send_json(503, {"error": "local_storage_unavailable"})
+            if not self._authorized():
                 return
-            token = cfg.get("gateway", {}).get("api_token", "")
-            supplied = self.headers.get("Authorization", "")
-            if not isinstance(token, str) or not token or not token.isascii() or not supplied.isascii() or not secrets.compare_digest(supplied, "Bearer " + token):
-                self.send_json(401, {"error": "unauthorized"})
+            if self.path == "/v1/conversations":
+                raw_size = self.headers.get("Content-Length")
+                if len(self.headers.get_all("Content-Length", [])) != 1 or self.headers.get("Transfer-Encoding") is not None or not raw_size or not raw_size.isascii() or not raw_size.isdecimal():
+                    self.send_json(400, {"error": "invalid_content_length"})
+                    return
+                significant = raw_size.lstrip("0")
+                size = int(significant or "0") if len(significant) <= len(str(MAX_BODY_BYTES)) else MAX_BODY_BYTES + 1
+                if size < 2:
+                    self.send_json(400, {"error": "invalid_body_size"})
+                    return
+                if size > MAX_BODY_BYTES:
+                    self.send_json(413, {"error": "invalid_body_size"})
+                    return
+                raw_body = _read_request_body(self.rfile, self.connection, size, CLIENT_IO_TIMEOUT_SECONDS)
+                if len(raw_body) != size:
+                    self.send_json(400, {"error": "incomplete_body"})
+                    return
+                data = json.loads(raw_body.decode("utf-8"))
+                if not isinstance(data, dict) or set(data) - {"title", "project_id"}:
+                    self.send_json(400, {"error": "invalid_conversation"})
+                    return
+                conversation_id = conversations.create_conversation(
+                    data.get("title", "New conversation"),
+                    data.get("project_id", ""),
+                )
+                self.send_json(201, {"data": conversations.get_conversation(conversation_id)})
                 return
             require_running()
             raw_size = self.headers.get("Content-Length")
