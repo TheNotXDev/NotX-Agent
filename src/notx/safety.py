@@ -298,6 +298,11 @@ def _monitor(process, timeout, max_output_bytes, output):
                 stopped = True
                 _terminate_process_tree(process)
                 break
+            run_id = _active_objective_id.get()
+            if run_id is not None:
+                with _cancel_lock:
+                    if run_id in _cancelled_objectives:
+                        raise ObjectiveCancelled("Objective cancellation requested.")
             _check_deadline()
             if time.monotonic() >= deadline:
                 timed_out = True
