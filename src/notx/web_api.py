@@ -30,13 +30,12 @@ _ACTIVE_RUNS: set[str] = set()
 
 def _redact_approval_action(value: str) -> str:
     """Keep approval details useful while masking common credential formats."""
-    value = re.sub(r"(?i)(bearer\\s+)[A-Za-z0-9._~+/-]+=*", r"\\1[REDACTED]", value)
+    value = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~+/-]+=*", r"\1[REDACTED]", value)
     value = re.sub(
-        r'''(?i)(api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|bot[-_ ]?token|password|secret)(["']?\\s*[:=]\\s*["']?)[^\\s,"']+''',
-        r"\\1\\2[REDACTED]", value,
+        r"""(?i)(api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|bot[-_ ]?token|password|secret)(["']?\s*[:=]\s*["']?)[^\s,"']+""",
+        r"\1\2[REDACTED]", value,
     )
     return value[:4000]
-
 
 class ApprovalBroker:
     """Ephemeral, bounded approval queue. Approval details are never written to disk."""
@@ -207,7 +206,9 @@ def cancel_run(run_id: str) -> dict:
     run = conversations.get_objective_run(run_id)
     if run["status"] in {"completed", "failed", "cancelled", "interrupted"}:
         return {"id": run_id, "status": run["status"], "cancellation_requested": False}
-    conversations.update_objective_run(run_id, "cancellation_requested", code="request_cancelled")
+    updated = conversations.update_objective_run(run_id, "cancellation_requested", code="request_cancelled")
+    if updated["status"] != "cancellation_requested":
+        return {"id": run_id, "status": updated["status"], "cancellation_requested": False}
     safety.request_objective_cancel(run_id)
     _APPROVALS.cancel_run(run_id)
     return {"id": run_id, "status": "cancellation_requested", "cancellation_requested": True}
