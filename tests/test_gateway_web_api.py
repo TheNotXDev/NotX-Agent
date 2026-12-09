@@ -88,3 +88,47 @@ def test_conversation_api_create_list_read_and_delete(api):
 def test_conversation_api_rejects_invalid_create_payload(api, payload):
     status, _ = call(api, "/v1/conversations", method="POST", payload=payload)
     assert status == 400
+
+def test_objective_api_persists_and_continues_project_scoped_history(api, monkeypatch):
+    calls = []
+
+    def objective(text, history):
+        calls.append((text, history))
+        return "reply: " + text
+
+    monkeypatch.setattr(gateway, "run_objective", objective)
+    status, first = call(api, "/v1/objectives", method="POST",
+                         payload={"objective": "first goal", "project_id": "project-a"})
+    assert status == 200
+    conversation_id = first["conversation_id"]
+    assert first["answer"] == "reply: first goal"
+    assert first["status"] == "completed"
+
+    status, second = call(api, "/v1/objectives", method="POST",
+                          payload={"objective": "continue", "project_id": "project-a",
+                                   "conversation_id": conversation_id})
+    assert status == 200
+    assert calls == [
+        ("first goal", []),
+        ("continue", [{"role": "user", "content": "first goal"},
+                      {"role": "assistant", "content": "reply: first goal"}]),
+    ]
+    status, saved = call(api, "/v1/conversations/" + conversation_id)
+    assert status == 200
+    assert [(m["role"], m["content"]) for m in saved["data"]["messages"]] == [
+        ("user", "first goal"), ("assistant", "reply: first goal"),
+        ("user", "continue"), ("assistant", "reply: continue"),
+    ]
+
+
+def test_objective_api_rejects_cross_project_resume_before_execution(api, monkeypatch):
+    monkeypatch.setattr(gateway, "run_objective",
+                        lambda *_: pytest.fail("cross-project execution must be blocked"))
+    status, created = call(api, "/v1/conversations", method="POST",
+                           payload={"title": "Private", "project_id": "project-a"})
+    assert status == 201
+    status, error = call(api, "/v1/objectives", method="POST",
+                         payload={"objective": "do not cross projects", "project_id": "project-b",
+                                  "conversation_id": created["data"]["id"]})
+    assert status == 400
+    assert error == {"error": "invalid_request"}
