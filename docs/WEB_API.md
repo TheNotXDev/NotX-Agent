@@ -64,7 +64,7 @@ Run events record state transitions, tool names and tool outcome labels. Tool ar
 
 ## Backward-compatible objective/chat routes
 
-- `POST /v1/objectives` — synchronous project-scoped objective execution that persists user/assistant messages. It remains for compatibility with the first conversation API. The preferred route for the Web UI is asynchronous `POST /v1/runs`.
+- `POST /v1/objectives` — compatibility alias for asynchronous `POST /v1/runs`.
 - `POST /v1/chat/completions` — synchronous objective execution through the permission-enforced Agent runtime with an OpenAI-compatible request/response envelope. Its gateway journal record intentionally does not persist prompt/reply text. The response includes `X-NotX-Run-ID`; that header alone does not expose run lifecycle events.
 
 ## Limits and safety
