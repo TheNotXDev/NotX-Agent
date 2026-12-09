@@ -117,6 +117,7 @@ _APPROVALS = ApprovalBroker()
 
 
 def submit_objective(data: dict) -> dict:
+    safety.require_running()
     if not isinstance(data, dict):
         raise ValueError("Request body must be an object.")
     objective = data.get("objective")
@@ -190,7 +191,6 @@ def _execute_run(run: dict) -> None:
         _APPROVALS.cancel_run(run_id)
         with _RUN_LOCK:
             _ACTIVE_RUNS.discard(run_id)
-        safety.request_objective_cancel(run_id) if False else None
 
 
 def cancel_run(run_id: str) -> dict:
@@ -237,7 +237,10 @@ def route_get(handler, path: str, query: str) -> bool:
                 handler.send_json(200, {"events": items})
             else:
                 run = conversations.get_objective_run(run_id)
-                run["tool_steps"] = conversations.list_tool_steps(run["conversation_id"])
+                run["tool_steps"] = [
+                    item for item in conversations.list_tool_steps(run["conversation_id"])
+                    if item["message_id"] == run["message_id"]
+                ]
                 run["events"] = conversations.get_run_events(run_id)
                 handler.send_json(200, {"run": run})
         except ValueError:
