@@ -7,6 +7,8 @@ import sys
 import time
 import threading
 import unicodedata
+from contextvars import ContextVar
+from contextlib import contextmanager
 from typing import Callable
 
 from .safety import require_running
@@ -17,6 +19,17 @@ DEFAULT_TIMEOUT_SECONDS = 300
 DEFAULT_RETRIES = 3
 _PROMPT_LOCK = threading.Lock()
 _MAX_REPLY = 256
+_gateway_approval_ask = ContextVar("notx_gateway_approval_ask", default=None)
+
+
+@contextmanager
+def gateway_approval_ask(handler):
+    """Route approval prompts for one gateway objective to its authenticated UI."""
+    token = _gateway_approval_ask.set(handler)
+    try:
+        yield
+    finally:
+        _gateway_approval_ask.reset(token)
 
 
 def approval_mode(config: dict) -> str:
@@ -164,13 +177,19 @@ def request_approval(
         return False
     if not requires_approval(config, risk):
         return True
+    gateway_handler = _gateway_approval_ask.get()
+    gateway_request = ask is None and gateway_handler is not None
+    if gateway_request:
+        ask = lambda prompt: gateway_handler(action, risk, prompt, timeout_seconds)
+        notify = lambda _message: None
     high_risk = risk in ("high", "critical")
     safe_action = _safe_action_text(action)
     prompt = (
         f"High-risk action: {safe_action}. Type Approve or Cancel: "
         if high_risk else f"Approve action: {safe_action} [y/N]: "
     )
-    if not _PROMPT_LOCK.acquire(blocking=False):
+    lock_acquired = _PROMPT_LOCK.acquire(blocking=False) if not gateway_request else False
+    if not gateway_request and not lock_acquired:
         return False
     try:
         for attempt in range(retries + 1):
@@ -197,4 +216,5 @@ def request_approval(
         notify("Approval timed out or was not granted. Action cancelled.")
         return False
     finally:
-        _PROMPT_LOCK.release()
+        if lock_acquired:
+            _PROMPT_LOCK.release()
