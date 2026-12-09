@@ -92,8 +92,11 @@ def _parser():
     run.add_argument("--project", default="", help="Associate a new conversation with a project ID")
     mobile=sub.add_parser("mobile",help="Inspect and control an authorized Android device through ADB"); mobile.add_argument("action",choices=("devices","info","tap","text","key")); mobile.add_argument("args",nargs="*")
     gateway=sub.add_parser("gateway",help="Start the local authenticated API"); gateway.add_argument("--host",default="127.0.0.1"); gateway.add_argument("--port",type=int,default=8765)
-    gateway.add_argument("--configure-token", action="store_true",
-                         help="Set or rotate the bearer token using hidden input, then exit")
+    token_group = gateway.add_mutually_exclusive_group()
+    token_group.add_argument("--configure-token", action="store_true",
+                             help="Set or rotate the bearer token using hidden input, then exit")
+    token_group.add_argument("--show-token", action="store_true",
+                             help="Explicitly display the local bearer token for connecting a trusted Web UI")
     sub.add_parser("stop",help="Emergency-stop NotX requests")
     sub.add_parser("resume",help="Resume NotX after two confirmations")
     sub.add_parser("update",help="Show source update instructions")
@@ -154,7 +157,7 @@ def _collect_access_tools(mode):
     if mode != "custom":
         return []
     supported_tools = (
-        "terminal", "mobile", "list_directory", "read_text_file",
+        "terminal", "mobile", "web", "list_directory", "read_text_file",
         "write_text_file", "inspect_environment", "install_dependency",
         "list_installed_skills", "read_installed_skill", "install_github_skill",
     )
@@ -453,7 +456,7 @@ def main(argv=None):
                   "memory_enabled":cfg["memory"].get("enabled",True),"emergency_stop":is_stopped(),"approval_mode":cfg.get("approval",{}).get("mode","always_ask")}
             print(json.dumps(safe,indent=2)); return 0
         if args.command=="acc":
-            grants = {"terminal", "mobile", "list_directory", "read_text_file", "write_text_file",
+            grants = {"terminal", "mobile", "web", "list_directory", "read_text_file", "write_text_file",
                       "inspect_environment", "install_dependency", "list_installed_skills",
                       "read_installed_skill", "install_github_skill"}
             for tool in (args.allow_tool, args.revoke_tool):
@@ -673,6 +676,16 @@ def main(argv=None):
             print(result)
             return 1 if result == "Cancelled." else 0
         if args.command=="gateway":
+            if args.show_token:
+                def ensure_gateway_token(cfg):
+                    section = cfg.setdefault("gateway", {})
+                    if not isinstance(section, dict):
+                        raise ValueError("Gateway configuration must be a JSON object.")
+                    section["api_token"] = section.get("api_token") or __import__("secrets").token_urlsafe(32)
+                token = update_config(ensure_gateway_token)["gateway"]["api_token"]
+                print("Gateway bearer token (shown only because --show-token was requested; keep private):")
+                print(token)
+                return 0
             if args.configure_token:
                 try:
                     token = _hidden_secret("New gateway token (hidden; at least 32 characters): ")

@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import socket
 import sqlite3
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 from .access import ToolDenied
 from .agent import run_objective
 from .config import load_config, update_config
@@ -67,6 +69,53 @@ def _journaled_objective(text, history, accepted):
     return answer
 
 
+@supervised
+def _persistent_objective(text, project_id, conversation_id, accepted):
+    """Run an objective and persist its user/assistant messages in local history."""
+    require_running()
+    if not isinstance(text, str) or not text.strip() or len(text) > MAX_MESSAGE_CHARS:
+        raise ValueError("invalid_objective")
+    if not isinstance(project_id, str) or len(project_id) > 300:
+        raise ValueError("invalid_project_id")
+    if conversation_id is not None:
+        if not isinstance(conversation_id, str) or not conversation_id or len(conversation_id) > 80:
+            raise ValueError("invalid_conversation_id")
+        record = conversations.get_conversation(conversation_id)
+        if record["project_id"] != project_id:
+            raise ValueError("conversation_project_mismatch")
+        cid = conversation_id
+        history = [
+            {"role": item["role"], "content": item["content"]}
+            for item in record["messages"] if item["role"] in ("user", "assistant")
+        ]
+    else:
+        cid = conversations.create_conversation(text[:80].strip() or "New objective", project_id)
+        history = []
+    user_message = conversations.append_message(cid, "user", text)
+    accepted(cid)
+    status = "failed"
+    try:
+        with record_execution(cid, user_message["id"]) as journal:
+            require_running()
+            answer = run_objective(text, history)
+            journal.verify()
+            require_running()
+            if not isinstance(answer, str) or not answer.strip():
+                raise RuntimeError("objective_unavailable")
+            conversations.append_message(cid, "assistant", answer)
+            status = "completed"
+            return {"conversation_id": cid, "answer": answer, "status": status}
+    except (EmergencyStop, ObjectiveDeadline, KeyboardInterrupt):
+        status = "interrupted"
+        raise
+    except ToolDenied:
+        status = "blocked"
+        raise
+    finally:
+        if status != "completed":
+            conversations.append_message(cid, "system", status)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "NotXGateway"
     sys_version = ""
@@ -109,30 +158,148 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _authorized(self) -> bool:
+        try:
+            cfg = load_config()
+            gateway_config = cfg.get("gateway") if isinstance(cfg, dict) else None
+            if not isinstance(gateway_config, dict):
+                raise ValueError("invalid_gateway_config")
+            token = gateway_config.get("api_token", "")
+        except (OSError, ValueError, TypeError):
+            self.send_json(503, {"error": "local_storage_unavailable"})
+            return False
+        supplied = self.headers.get("Authorization", "")
+        if (not isinstance(token, str) or not token or not token.isascii()
+                or not supplied.isascii()
+                or not secrets.compare_digest(supplied, "Bearer " + token)):
+            self.send_json(401, {"error": "unauthorized"})
+            return False
+        return True
+
     def do_GET(self) -> None:
-        if self.path == "/health":
+        parsed = urlsplit(self.path)
+        path = parsed.path
+        if path == "/health":
             self.send_json(200, {"status": "ok", "agent": "NotX"})
-        else:
+            return
+        is_run_route = (
+            path in {"/v1/runs", "/v1/approvals", "/v1/emergency-stop", "/v1/browser/status"}
+            or re.fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}(?:/events)?", path)
+        )
+        if is_run_route:
+            if not self._authorized():
+                return
+            try:
+                from .web_api import route_get
+                if not route_get(self, path, parsed.query):
+                    self.send_json(404, {"error": "not_found"})
+            except (OSError, sqlite3.Error):
+                self.send_json(503, {"error": "local_storage_unavailable"})
+            return
+        if not path.startswith("/v1/conversations"):
             self.send_json(404, {"error": "not_found"})
+            return
+        if not self._authorized():
+            return
+        try:
+            if path == "/v1/conversations":
+                query = parse_qs(parsed.query, strict_parsing=False)
+                project_values = query.get("project_id")
+                limit_values = query.get("limit", ["100"])
+                if len(limit_values) != 1 or (project_values is not None and len(project_values) != 1):
+                    raise ValueError("invalid_query")
+                limit_text = limit_values[0]
+                if not limit_text.isascii() or not limit_text.isdecimal() or len(limit_text) > 4:
+                    raise ValueError("invalid_limit")
+                rows = conversations.list_conversations(
+                    project_values[0] if project_values else None, limit=int(limit_text)
+                )
+                self.send_json(200, {"data": rows})
+                return
+            prefix = "/v1/conversations/"
+            if not path.startswith(prefix):
+                self.send_json(404, {"error": "not_found"})
+                return
+            conversation_id = path[len(prefix):]
+            if not conversation_id or "/" in conversation_id or parsed.query:
+                self.send_json(400, {"error": "invalid_conversation_id"})
+                return
+            self.send_json(200, {"data": conversations.get_conversation(conversation_id)})
+        except ValueError:
+            self.send_json(404, {"error": "conversation_not_found"})
+        except (OSError, sqlite3.Error):
+            self.send_json(503, {"error": "local_storage_unavailable"})
+
+    def do_DELETE(self) -> None:
+        parsed = urlsplit(self.path)
+        prefix = "/v1/conversations/"
+        if not parsed.path.startswith(prefix):
+            self.send_json(404, {"error": "not_found"})
+            return
+        if not self._authorized():
+            return
+        conversation_id = parsed.path[len(prefix):]
+        if not conversation_id or "/" in conversation_id or parsed.query:
+            self.send_json(400, {"error": "invalid_conversation_id"})
+            return
+        try:
+            if not conversations.delete_conversation(conversation_id):
+                self.send_json(404, {"error": "conversation_not_found"})
+                return
+            self.send_json(200, {"deleted": True, "id": conversation_id})
+        except ValueError:
+            self.send_json(409, {"error": "conversation_has_active_runs"})
+        except (OSError, sqlite3.Error):
+            self.send_json(503, {"error": "local_storage_unavailable"})
 
     def do_POST(self) -> None:
-        if self.path != "/v1/chat/completions":
+        parsed = urlsplit(self.path)
+        path = parsed.path
+        allowed = (
+            path in {"/v1/chat/completions", "/v1/conversations", "/v1/objectives", "/v1/runs",
+                     "/v1/emergency-stop"}
+            or re.fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}/cancel", path)
+            or re.fullmatch(r"/v1/approvals/[0-9a-f]{32}", path)
+        )
+        if not allowed or parsed.query:
             self.send_json(404, {"error": "not_found"})
             return
         try:
-            try:
-                cfg = load_config()
-            except OSError:
-                # PermissionError is an OSError too; storage access failures must
-                # not leak local filesystem details as an HTTP authorization error.
-                self.send_json(503, {"error": "local_storage_unavailable"})
+            if not self._authorized():
                 return
-            token = cfg.get("gateway", {}).get("api_token", "")
-            supplied = self.headers.get("Authorization", "")
-            if not isinstance(token, str) or not token or not token.isascii() or not supplied.isascii() or not secrets.compare_digest(supplied, "Bearer " + token):
-                self.send_json(401, {"error": "unauthorized"})
+            if path == "/v1/conversations":
+                raw_size = self.headers.get("Content-Length")
+                if len(self.headers.get_all("Content-Length", [])) != 1 or self.headers.get("Transfer-Encoding") is not None or not raw_size or not raw_size.isascii() or not raw_size.isdecimal():
+                    self.send_json(400, {"error": "invalid_content_length"})
+                    return
+                significant = raw_size.lstrip("0")
+                size = int(significant or "0") if len(significant) <= len(str(MAX_BODY_BYTES)) else MAX_BODY_BYTES + 1
+                if size < 1:
+                    self.send_json(400, {"error": "invalid_body_size"})
+                    return
+                if size > MAX_BODY_BYTES:
+                    self.send_json(413, {"error": "invalid_body_size"})
+                    return
+                raw_body = _read_request_body(self.rfile, self.connection, size, CLIENT_IO_TIMEOUT_SECONDS)
+                if len(raw_body) != size:
+                    self.send_json(400, {"error": "incomplete_body"})
+                    return
+                try:
+                    data = json.loads(raw_body.decode("utf-8"))
+                except (ValueError, RecursionError):
+                    self.send_json(400, {"error": "invalid_json"})
+                    return
+                if not isinstance(data, dict) or set(data) - {"title", "project_id"}:
+                    self.send_json(400, {"error": "invalid_conversation"})
+                    return
+                conversation_id = conversations.create_conversation(
+                    data.get("title", "New conversation"),
+                    data.get("project_id", ""),
+                )
+                self.send_json(201, {"data": conversations.get_conversation(conversation_id)})
                 return
-            require_running()
+            if path in {"/v1/chat/completions", "/v1/objectives", "/v1/runs"}:
+                require_running()
             raw_size = self.headers.get("Content-Length")
             if len(self.headers.get_all("Content-Length", [])) != 1 or self.headers.get("Transfer-Encoding") is not None or not raw_size.isascii() or not raw_size.isdecimal():
                 self.send_json(400, {"error": "invalid_content_length"})
@@ -156,6 +323,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "request body must be a JSON object"})
+                return
+            if (path in {"/v1/objectives", "/v1/runs", "/v1/emergency-stop"}
+                    or re.fullmatch(r"/v1/runs/[0-9a-fA-F-]{36}/cancel", path)
+                    or re.fullmatch(r"/v1/approvals/[0-9a-f]{32}", path)):
+                from .web_api import route_post
+                if not route_post(self, path, data):
+                    self.send_json(404, {"error": "not_found"})
                 return
             messages = data.get("messages")
             if not isinstance(messages, list) or not messages or len(messages) > MAX_MESSAGES:
@@ -254,6 +428,10 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
         gateway["api_token"] = gateway.get("api_token") or secrets.token_urlsafe(32)
 
     update_config(ensure_token)
+    from .web_api import initialize_gateway
+    recovered = initialize_gateway()
+    if recovered:
+        print(f"NotX API: marked {recovered} unfinished Web objective run(s) interrupted after gateway restart.")
     server_class = IPv6ThreadingHTTPServer if host == "::1" else BoundedThreadingHTTPServer
     bind_host = "::1" if host == "::1" else ("127.0.0.1" if host == "localhost" else host)
     server = server_class((bind_host, port), Handler)

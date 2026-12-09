@@ -278,10 +278,12 @@ def run_objective(user_text: str, history: list[dict[str, str]] | None = None, *
 
     started = time.monotonic()
     try:
+        from .browser import browser_session_scope
         with objective_deadline(OBJECTIVE_TIMEOUT_SECONDS):
-            answer = _run_objective(user_text, history, expect_text=expect_text)
-            require_running()
-            return answer
+            with browser_session_scope():
+                answer = _run_objective(user_text, history, expect_text=expect_text)
+                require_running()
+                return answer
     except Exception as exc:
         log_event(
             "objective.failed",

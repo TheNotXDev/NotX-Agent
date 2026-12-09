@@ -11,6 +11,7 @@ import signal
 import subprocess
 import time
 import uuid
+import threading
 
 from .config import CONFIG_DIR
 from .storage import atomic_write_text, file_lock
@@ -20,6 +21,9 @@ STOP_FILE = CONFIG_DIR / "STOP"
 
 _outside_operation = object()
 _epoch = ContextVar("notx_stop_epoch", default=_outside_operation)
+_active_objective_id = ContextVar("notx_active_objective_id", default=None)
+_cancelled_objectives: set[str] = set()
+_cancel_lock = threading.Lock()
 
 
 def _last_resume():
@@ -89,6 +93,40 @@ class ObjectiveDeadline(RuntimeError):
     """The current objective exhausted its wall-clock budget."""
 
 
+class ObjectiveCancelled(RuntimeError):
+    """The operator requested cancellation of this objective."""
+
+
+def current_objective_id() -> str | None:
+    """Return the run ID bound to this execution context, if any."""
+    return _active_objective_id.get()
+
+
+def clear_objective_cancel(run_id: str) -> None:
+    with _cancel_lock:
+        _cancelled_objectives.discard(run_id)
+
+
+@contextmanager
+def objective_scope(run_id: str):
+    if not isinstance(run_id, str) or not run_id or len(run_id) > 64:
+        raise ValueError("A valid objective run ID is required.")
+    token = _active_objective_id.set(run_id)
+    try:
+        yield
+    finally:
+        clear_objective_cancel(run_id)
+        _active_objective_id.reset(token)
+
+
+def request_objective_cancel(run_id: str) -> bool:
+    if not isinstance(run_id, str) or not run_id or len(run_id) > 64:
+        raise ValueError("A valid objective run ID is required.")
+    with _cancel_lock:
+        _cancelled_objectives.add(run_id)
+    return True
+
+
 _deadline: ContextVar[float | None] = ContextVar("notx_objective_deadline", default=None)
 
 
@@ -125,6 +163,11 @@ def remaining_objective_seconds() -> float | None:
 def require_running() -> None:
     if is_stopped():
         raise EmergencyStop("NotX is stopped. Run 'notx resume' and confirm twice.")
+    run_id = _active_objective_id.get()
+    if run_id is not None:
+        with _cancel_lock:
+            if run_id in _cancelled_objectives:
+                raise ObjectiveCancelled("Objective cancellation requested.")
     _check_deadline()
 
 
@@ -264,6 +307,11 @@ def _monitor(process, timeout, max_output_bytes, output):
                 stopped = True
                 _terminate_process_tree(process)
                 break
+            run_id = _active_objective_id.get()
+            if run_id is not None:
+                with _cancel_lock:
+                    if run_id in _cancelled_objectives:
+                        raise ObjectiveCancelled("Objective cancellation requested.")
             _check_deadline()
             if time.monotonic() >= deadline:
                 timed_out = True

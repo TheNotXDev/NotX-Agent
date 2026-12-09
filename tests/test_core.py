@@ -643,6 +643,7 @@ def test_registry_confirmation_metadata_matches_high_risk_tool_set():
     confirmation_required = {
         "run_terminal_command", "write_text_file", "install_dependency",
         "install_github_skill", "android_tap",
+        "browser_click", "browser_fill", "browser_type", "browser_press_key",
     }
     for schema in TOOL_SCHEMAS:
         name = schema["function"]["name"]
