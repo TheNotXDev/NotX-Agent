@@ -70,6 +70,14 @@ Run events record state transitions, tool names and tool outcome labels. Tool ar
 - A verified binary with Standard access can return `binary_verified=true` and `tools_enabled=false`; that is installed but not ready. Enable Custom `web` access or Full access through the Agent's operator-controlled CLI. The Web page cannot grant this permission.
 - No binary filesystem path, provider secret, MCP transport endpoint or session identifier is returned.
 
+## Obscura browser readiness
+
+- `GET /v1/browser/status` — report whether the pinned Obscura executable verifies and whether the current Agent access profile exposes read-oriented browser tools.
+- Returns `engine`, `version`, `binary_verified`, `tools_enabled`, `access_mode`, `ready`, and `approval_required_for`.
+- The endpoint is authenticated, read-only, and does not launch Obscura or create an MCP session. It does not return the executable path or an MCP transport endpoint.
+- A verified binary with Standard access may return `binary_verified=true` and `tools_enabled=false`; that state is installed, but not ready. Custom access must explicitly grant `web`, or the operator may select Full access.
+- Click, fill, type and keyboard mutations remain high-risk actions requiring explicit approval regardless of browser readiness.
+
 ## Backward-compatible objective/chat routes
 
 - `POST /v1/objectives` — compatibility alias for asynchronous `POST /v1/runs`.
