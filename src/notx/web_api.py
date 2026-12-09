@@ -115,6 +115,13 @@ class ApprovalBroker:
 _APPROVALS = ApprovalBroker()
 
 
+def initialize_gateway() -> int:
+    """Reconcile persisted runs after process restart; no unfinished work auto-resumes."""
+    with _RUN_LOCK:
+        _ACTIVE_RUNS.clear()
+    return conversations.recover_orphaned_runs()
+
+
 def submit_objective(data: dict) -> dict:
     safety.require_running()
     if not isinstance(data, dict):
