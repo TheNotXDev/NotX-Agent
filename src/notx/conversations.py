@@ -148,7 +148,7 @@ def _migrate(db: sqlite3.Connection) -> None:
     if version < 4:
         db.executescript("""
             BEGIN IMMEDIATE;
-            CREATE TABLE objective_runs (
+            CREATE TABLE IF NOT EXISTS objective_runs (
                 id TEXT PRIMARY KEY,
                 conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
                 message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
@@ -160,16 +160,16 @@ def _migrate(db: sqlite3.Connection) -> None:
                 result_message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL,
                 error_code TEXT
             );
-            CREATE INDEX objective_runs_project_updated ON objective_runs(project_id,updated_at DESC);
-            CREATE INDEX objective_runs_conversation ON objective_runs(conversation_id,created_at);
-            CREATE TABLE run_events (
+            CREATE INDEX IF NOT EXISTS objective_runs_project_updated ON objective_runs(project_id,updated_at DESC);
+            CREATE INDEX IF NOT EXISTS objective_runs_conversation ON objective_runs(conversation_id,created_at);
+            CREATE TABLE IF NOT EXISTS run_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 run_id TEXT NOT NULL REFERENCES objective_runs(id) ON DELETE CASCADE,
                 event_type TEXT NOT NULL CHECK(event_type IN ('run.queued','run.started','run.cancellation_requested','run.completed','run.failed','run.cancelled','run.interrupted','tool.started','tool.completed','tool.failed','approval.requested','approval.resolved','emergency_stop.activated')),
                 occurred_at TEXT NOT NULL,
                 detail_json TEXT NOT NULL
             );
-            CREATE INDEX run_events_run_order ON run_events(run_id,id);
+            CREATE INDEX IF NOT EXISTS run_events_run_order ON run_events(run_id,id);
             UPDATE schema_meta SET version = 4;
             COMMIT;
         """)
