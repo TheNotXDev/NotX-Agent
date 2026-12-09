@@ -227,8 +227,48 @@ def emergency_stop() -> dict:
     return {"status": "stopped", "latched": True, "prevents_new_tool_steps": True}
 
 
+def browser_status(config: dict | None = None) -> dict:
+    """Report the pinned engine binary and runtime access-profile readiness without launching it."""
+    from .browser import BrowserToolError, resolve_obscura_binary
+    from .config import load_config
+    from .tool_runtime import available_tools
+
+    config = load_config() if config is None else config
+    access = config.get("access", {}) if isinstance(config, dict) else {}
+    mode = access.get("mode", "standard") if isinstance(access, dict) else "standard"
+    names = {
+        item.get("function", {}).get("name")
+        for item in available_tools(config)
+        if isinstance(item, dict) and isinstance(item.get("function"), dict)
+    }
+    enabled = {"browser_navigate", "browser_snapshot"}.issubset(names)
+    try:
+        resolve_obscura_binary(config)
+        verified = True
+    except BrowserToolError:
+        verified = False
+    return {
+        "engine": "Obscura",
+        "version": "0.2.8",
+        "binary_verified": verified,
+        "tools_enabled": enabled,
+        "access_mode": mode if mode in {"standard", "custom", "full"} else "unknown",
+        "ready": verified and enabled,
+        "approval_required_for": (
+            ["browser_click", "browser_fill", "browser_type", "browser_press_key"]
+            if enabled else []
+        ),
+    }
+
+
 def route_get(handler, path: str, query: str) -> bool:
     params = parse_qs(query, keep_blank_values=True)
+    if path == "/v1/browser/status":
+        if query:
+            handler.send_json(400, {"error": "invalid_query"})
+        else:
+            handler.send_json(200, browser_status())
+        return True
     if path == "/v1/runs":
         project = params.get("project_id", [None])[0]
         try:
