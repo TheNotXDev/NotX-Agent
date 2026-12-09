@@ -247,6 +247,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(404, {"error": "conversation_not_found"})
                 return
             self.send_json(200, {"deleted": True, "id": conversation_id})
+        except ValueError:
+            self.send_json(409, {"error": "conversation_has_active_runs"})
         except (OSError, sqlite3.Error):
             self.send_json(503, {"error": "local_storage_unavailable"})
 
