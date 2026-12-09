@@ -155,7 +155,7 @@ def test_conversation_api_fails_closed_on_malformed_gateway_config(api, monkeypa
     assert result == {"error": "local_storage_unavailable"}
 
 def test_conversation_api_rejects_malformed_json(api):
-    request = Request(api + "/v1/conversations", data=b"{",
+    request = Request(api + "/v1/conversations", data=b"{ ",
                       headers={"Authorization": "Bearer test-local-api-token",
                                "Content-Type": "application/json"}, method="POST")
     with pytest.raises(HTTPError) as raised:
