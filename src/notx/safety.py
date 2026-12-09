@@ -97,6 +97,11 @@ class ObjectiveCancelled(RuntimeError):
     """The operator requested cancellation of this objective."""
 
 
+def current_objective_id() -> str | None:
+    """Return the run ID bound to this execution context, if any."""
+    return _active_objective_id.get()
+
+
 def clear_objective_cancel(run_id: str) -> None:
     with _cancel_lock:
         _cancelled_objectives.discard(run_id)
