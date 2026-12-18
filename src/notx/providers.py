@@ -1,7 +1,9 @@
 """Provider adapters using Python's standard library; redirects are rejected."""
 from __future__ import annotations
 
+import ipaddress
 import json
+import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -26,6 +28,37 @@ class ProviderSettings:
     api_key: str = ""
 
 
+def _is_loopback(host: str | None) -> bool:
+    if host == "localhost":
+        return True
+    if not host or "%" in host:
+        return False
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _validate_base_url(name: str, url: str) -> None:
+    parsed = urlsplit(url)
+    if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.query or parsed.fragment:
+        raise ValueError("Provider base URL must be a valid HTTP(S) URL.")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("Do not put credentials in the provider URL.")
+    if any(ord(c) < 33 or ord(c) == 127 for c in url) or "\\" in url:
+        raise ValueError("Provider base URL contains invalid characters.")
+    # Use only unambiguous host[:port] or [IPv6][:port] authorities.
+    if not re.fullmatch(r"(?:\[[0-9a-fA-F:.]+\]|[a-zA-Z0-9_.-]+)(?::[0-9]+)?", parsed.netloc):
+        raise ValueError("Provider base URL has an invalid host or port.")
+    if parsed.port == 0:  # accessing .port also validates its range
+        raise ValueError("Provider base URL has an invalid port.")
+    local = _is_loopback(parsed.hostname)
+    if name == "local" and (not local or parsed.hostname == "localhost"):
+        raise ValueError("The local provider requires a numeric loopback endpoint, such as 127.0.0.1 or [::1].")
+    if parsed.scheme == "http" and not local:
+        raise ValueError("HTTP is allowed only for localhost providers; use HTTPS otherwise.")
+
+
 def validate_provider(name: str, model: str, base_url: str = "") -> ProviderSettings:
     normalized = name.strip().lower()
     if normalized not in BUILTIN_PROVIDERS:
@@ -36,13 +69,7 @@ def validate_provider(name: str, model: str, base_url: str = "") -> ProviderSett
     if normalized == "custom" and not url:
         raise ValueError("Custom providers require an API base URL.")
     if url:
-        parsed = urlsplit(url)
-        if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.query or parsed.fragment:
-            raise ValueError("Provider base URL must be a valid HTTP(S) URL.")
-        if parsed.username or parsed.password:
-            raise ValueError("Do not put credentials in the provider URL.")
-        if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
-            raise ValueError("HTTP is allowed only for localhost providers; use HTTPS otherwise.")
+        _validate_base_url(normalized, url)
     return ProviderSettings(normalized, model.strip(), url)
 
 
@@ -58,7 +85,11 @@ def _post_json(url: str, payload: dict, headers: dict[str, str], timeout: int) -
         headers={"Content-Type": "application/json", **headers},
         method="POST",
     )
-    opener = urllib.request.build_opener(_NoRedirect)
+    handlers = [_NoRedirect]
+    if _is_loopback(urlsplit(url).hostname):
+        # Never let an environment-configured proxy receive local requests.
+        handlers.append(urllib.request.ProxyHandler({}))
+    opener = urllib.request.build_opener(*handlers)
     try:
         with opener.open(request, timeout=timeout) as response:
             raw = response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)
@@ -88,14 +119,19 @@ def _base_url(settings: dict, name: str) -> str:
     base = base or DEFAULT_BASE_URLS.get(name, "")
     if not base:
         raise RuntimeError("A base URL is required for this provider.")
-    parsed = urlsplit(base)
-    if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.query or parsed.fragment:
-        raise RuntimeError("Provider base URL must be a valid HTTP(S) URL.")
-    if parsed.username or parsed.password:
-        raise RuntimeError("Do not put credentials in the provider URL.")
-    if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
-        raise RuntimeError("HTTP is allowed only for localhost providers; use HTTPS otherwise.")
+    try:
+        _validate_base_url(name, base)
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from None
     return base
+
+
+def allows_local_notes(settings: dict) -> bool:
+    """Saved memory stays local; a custom or cloud provider never inherits it."""
+    if str(settings.get("name", "")).lower() != "local":
+        return False
+    _base_url(settings, "local")  # Also check already-saved configurations.
+    return True
 
 
 def chat_completion(config: dict, messages: list[dict[str, str]], timeout: int = 90) -> str:

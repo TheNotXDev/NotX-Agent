@@ -24,10 +24,19 @@ def _parser():
     terminal=sub.add_parser("terminal",help="Run one command after confirmation"); terminal.add_argument("shell_command",nargs=argparse.REMAINDER)
     sub.add_parser("chat",help="Start an interactive AI chat")
     gateway=sub.add_parser("gateway",help="Start the local authenticated API"); gateway.add_argument("--host",default="127.0.0.1"); gateway.add_argument("--port",type=int,default=8765)
+    gateway.add_argument("--show-token",action="store_true",help="Display the existing gateway token in a private interactive terminal and exit")
     sub.add_parser("stop",help="Emergency-stop NotX requests")
     sub.add_parser("resume",help="Resume NotX after two confirmations")
     sub.add_parser("update",help="Show source update instructions")
     return p
+
+
+def _operator_confirmed(prompt: str) -> bool:
+    """A closed input stream is not operator consent."""
+    try:
+        return input(prompt).strip().lower() == "y"
+    except EOFError:
+        return False
 
 
 def _setup():
@@ -62,8 +71,9 @@ def _setup():
 
 def _chat():
     require_running()
-    from .agent import respond
+    from .agent import provider_history_scope,respond
     history=[]
+    history_scope=None
     print("NotX chat started. Type /exit to quit; /clear clears conversation history.")
     while True:
         try: text=input("\nYou> ").strip()
@@ -72,7 +82,11 @@ def _chat():
         if text=="/clear": history=[]; print("Conversation history cleared."); continue
         if not text: continue
         try:
-            answer=respond(text,history)
+            scope=provider_history_scope(load_config())
+            if scope!=history_scope:
+                history=[]
+                history_scope=scope
+            answer=respond(text,history,history_scope=scope)
             print("\nNotX> "+answer)
             history.extend([{"role":"user","content":text},{"role":"assistant","content":answer}])
             history=history[-12:]
@@ -182,22 +196,33 @@ def main(argv=None):
             if not tool_is_allowed(cfg, "terminal"):
                 print("Terminal access is disabled. Use Full System access or allow it explicitly in Custom access.",file=sys.stderr)
                 return 2
+            from .terminal import require_terminal_platform,run_command
+            require_terminal_platform()
             command=args.shell_command
             if command and command[0]=="--": command=command[1:]
             if not command: print("Usage: notx terminal -- <command>",file=sys.stderr); return 2
             print("Command:",shlex.join(command))
-            if input("Run this command on this machine? [y/N] ").strip().lower()!="y": print("Cancelled."); return 1
-            from .terminal import run_command
+            if not _operator_confirmed("Run this command on this machine? [y/N] "): print("Cancelled."); return 1
             return run_command(command, confirmed=True)
         if args.command=="chat": return _chat()
         if args.command=="gateway":
+            if args.show_token:
+                if not (sys.stdin.isatty() and sys.stdout.isatty()):
+                    print("Use --show-token only in a private interactive terminal; do not pipe or redirect it.",file=sys.stderr)
+                    return 2
+                token=load_config()["gateway"].get("api_token")
+                if not isinstance(token,str) or not token or not token.isascii() or not token.isprintable():
+                    print("No usable gateway token found. Start notx gateway first.",file=sys.stderr)
+                    return 2
+                print(token)
+                return 0
             from .gateway import serve
             serve(args.host,args.port); return 0
         if args.command=="stop": emergency_stop(); print("NotX emergency stop enabled. New chat/API requests are blocked."); return 0
         if args.command=="resume":
             if not is_stopped(): print("NotX is not stopped."); return 0
-            if input("Are you sure you want to resume NotX? [y/N] ").strip().lower()!="y": print("Still stopped."); return 1
-            if input("Second confirmation: resume NotX now? [y/N] ").strip().lower()!="y": print("Still stopped."); return 1
+            if not _operator_confirmed("Are you sure you want to resume NotX? [y/N] "): print("Still stopped."); return 1
+            if not _operator_confirmed("Second confirmation: resume NotX now? [y/N] "): print("Still stopped."); return 1
             resume(); print("NotX resumed."); return 0
         if args.command=="update":
             print("To update source: git pull, then reinstall with python -m pip install -e '.[dev]'.")

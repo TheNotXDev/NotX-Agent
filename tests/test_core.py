@@ -1,4 +1,6 @@
 import json
+import os
+
 import pytest
 
 from notx.access import current_access_mode, set_access_mode
@@ -72,6 +74,7 @@ def test_anthropic_provider(monkeypatch):
 
 def test_safety_stop_blocks_requests(tmp_path, monkeypatch):
     from notx import safety
+    monkeypatch.setattr(safety, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(safety, "STOP_FILE", tmp_path / "STOP")
     safety.emergency_stop()
     assert safety.is_stopped()
@@ -87,8 +90,11 @@ def test_tool_registry_lists_registered_tools():
     assert any(item["name"] == "test_tool_for_registry" for item in list_tools())
 
 
-def test_doctor_reports_platform_and_stop_state():
+def test_doctor_reports_platform_and_stop_state(tmp_path, monkeypatch):
     from notx.doctor import run_diagnostics
+    monkeypatch.setattr("notx.config.CONFIG_DIR", tmp_path)
+    monkeypatch.setattr("notx.config.CONFIG_FILE", tmp_path / "config.json")
+    monkeypatch.setattr("notx.safety.STOP_FILE", tmp_path / "STOP")
     results = run_diagnostics()
     names = {name for name, _, _ in results}
     assert {"Python", "Platform", "Config directory", "Configuration", "AI provider", "Emergency stop"} <= names
@@ -110,6 +116,7 @@ def test_terminal_requires_explicit_access(monkeypatch, capsys):
     assert "Terminal access is disabled" in capsys.readouterr().err
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Terminal execution is disabled on Windows.")
 def test_custom_access_can_allow_terminal_with_confirmation(monkeypatch):
     from notx import cli
     cfg = {"access": {"mode": "custom", "allowed_tools": ["terminal"]}}
@@ -120,6 +127,7 @@ def test_custom_access_can_allow_terminal_with_confirmation(monkeypatch):
     assert cli.main(["terminal", "--", "echo", "hello"]) == 1
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Terminal execution is disabled on Windows.")
 def test_terminal_runner_returns_command_exit_code():
     import sys
     from notx import terminal

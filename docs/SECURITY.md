@@ -10,8 +10,8 @@ NotX operates under permissions granted by its operator. Model inference is sepa
 - Config and memory updates use process-safe locks and atomic file replacement.
 - The API gateway binds to loopback and requires a bearer token for chat requests.
 - Gateway client reads have a timeout, request bodies and message counts are bounded, and concurrent client handlers are capped.
-- Terminal commands are passed as argument arrays, not through a shell, and require confirmation. They are disabled in Standard mode; Custom mode requires an explicit per-tool grant, while Full System mode enables the terminal command interface.
-- The emergency stop marker blocks new chat/API requests and the terminal runner monitors it to terminate an active command process group.
+- Terminal commands are passed as argument arrays, not through a shell, and require confirmation. They are disabled in Standard mode; Custom mode requires an explicit per-tool grant, while Full System mode enables it on supported platforms. Terminal execution stays disabled on Windows.
+- The emergency stop marker blocks new chat/API requests and on POSIX the terminal runner monitors it and signals the active command process group. This cannot guarantee cleanup of detached descendants.
 - Model responses cannot directly execute registered tools.
 - Local notes are limited to 1,000 entries and 10,000 characters per note.
 

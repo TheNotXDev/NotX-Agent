@@ -50,7 +50,8 @@ class Handler(BaseHTTPRequestHandler):
             cfg = load_config()
             token = cfg.get("gateway", {}).get("api_token", "")
             supplied = self.headers.get("Authorization", "")
-            if not isinstance(token, str) or not token or not secrets.compare_digest(supplied, "Bearer " + token):
+            if (not isinstance(token, str) or not token or not token.isascii() or not token.isprintable()
+                or not supplied.isascii() or not secrets.compare_digest(supplied, "Bearer " + token)):
                 self.send_json(401, {"error": "unauthorized"})
                 return
             require_running()
@@ -115,8 +116,14 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
             return
 
+    def log_request(self, code="-", size="-"):
+        # Never log request targets, headers, or other caller-controlled strings.
+        if isinstance(code, int):
+            print(f"[NotX API] HTTP {code}")
+
     def log_message(self, fmt, *args):
-        print("[NotX API] " + fmt % args)
+        # The base handler's raw error/request messages can contain user data.
+        pass
 
 
 class BoundedThreadingHTTPServer(ThreadingHTTPServer):
@@ -160,14 +167,14 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
             raise RuntimeError("Gateway configuration must be a JSON object.")
         gateway["api_token"] = gateway.get("api_token") or secrets.token_urlsafe(32)
 
-    updated = update_config(ensure_token)
-    token = updated["gateway"]["api_token"]
+    update_config(ensure_token)
     server_class = IPv6ThreadingHTTPServer if host == "::1" else BoundedThreadingHTTPServer
     bind_host = "::1" if host == "::1" else ("127.0.0.1" if host == "localhost" else host)
     server = server_class((bind_host, port), Handler)
     server.daemon_threads = True
     server.block_on_close = False
-    print(f"NotX API: http://{host}:{port}\nBearer token (keep private): {token}\nCtrl+C to stop.")
+    display_host = f"[{host}]" if host == "::1" else host
+    print(f"NotX API: http://{display_host}:{port}\nView the bearer token in a private terminal: notx gateway --show-token\nCtrl+C to stop.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

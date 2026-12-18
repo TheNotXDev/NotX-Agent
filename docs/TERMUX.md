@@ -59,7 +59,7 @@ notx chat
 notx gateway
 ```
 
-The gateway listens on localhost only and prints a bearer token at startup. Keep it private. Stop it with Ctrl+C.
+The gateway listens on localhost only and does not print its bearer token at startup. To view the token, run `notx gateway --show-token` in a second private interactive Termux session. Do not share or record that screen. Stop the gateway with Ctrl+C in the original session.
 
 Emergency stop:
 

@@ -11,6 +11,14 @@ from .config import load_config
 from .safety import is_stopped, require_running
 
 
+def require_terminal_platform() -> None:
+    if os.name == "nt":
+        raise PermissionError(
+            "Terminal commands are disabled on Windows because Emergency Stop "
+            "cannot reliably stop child processes."
+        )
+
+
 def run_command(command: list[str], *, confirmed: bool = False) -> int:
     require_running()
     if not confirmed:
@@ -23,6 +31,7 @@ def run_command(command: list[str], *, confirmed: bool = False) -> int:
         raise PermissionError("Terminal access is not authorized by the current access profile.")
     if is_stopped():
         raise RuntimeError("NotX is stopped; terminal execution is blocked.")
+    require_terminal_platform()
     process = subprocess.Popen(command, start_new_session=(os.name == "posix"))
     try:
         while process.poll() is None:

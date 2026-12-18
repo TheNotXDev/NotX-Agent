@@ -189,7 +189,7 @@ notx acc full
 |---|---|
 | **Standard** | Terminal tool access is disabled. |
 | **Custom** | Terminal access is disabled unless the operator explicitly adds it to the allow-list. |
-| **Full System** | Enables the terminal command interface within NotX; it does not bypass OS permissions or elevate privileges. |
+| **Full System** | Enables the terminal command interface on supported platforms; it neither enables Windows terminal execution nor elevates OS privileges. |
 
 In Custom mode, allow or revoke terminal access:
 
@@ -205,7 +205,7 @@ Run an explicitly supplied command only after reviewing the confirmation prompt:
 notx terminal -- pwd
 ~~~
 
-NotX passes the command as an argument list rather than through a shell. Review every command and its effects before confirming it. Do not enable access profiles or tools unless you understand the permissions they allow.
+NotX passes the command as an argument list rather than through a shell. Terminal execution is disabled on Windows until Emergency Stop can reliably contain and stop child processes. Review every command and its effects before confirming it. Do not enable access profiles or tools unless you understand the permissions they allow.
 
 ## Local notes
 
@@ -219,7 +219,7 @@ notx memory delete 1
 notx memory clear
 ~~~
 
-Deletion and clearing require confirmation. Notes are stored locally in the NotX data directory. When memory is enabled, up to the 12 most recent notes are included in the model prompt as reference context.
+Deletion and clearing require confirmation. Notes are stored locally in the NotX data directory. When memory is enabled and the selected provider is the loopback-only Local provider, up to 12 recent notes can be included as reference context. Cloud and custom providers do not receive saved notes. Use a numeric loopback IP for the Local provider (for example, 127.0.0.1 or [::1]). Changing providers resets CLI-managed chat history.
 
 This is a notes feature. It does not mean the model trains itself, autonomously learns, or automatically creates new skills.
 
@@ -231,7 +231,7 @@ Start the gateway:
 notx gateway
 ~~~
 
-The default bind address is 127.0.0.1 and the default port is 8765. The gateway creates or reuses a bearer token in the local configuration and prints it at startup. Keep this token private.
+The default bind address is 127.0.0.1 and the default port is 8765. The gateway creates or reuses a bearer token in the local configuration without printing it. To read the existing token, use `notx gateway --show-token` in a second private interactive terminal. This command exits without starting a server and refuses pipes or redirection. Do not run it while recording or sharing your screen.
 
 Current endpoints:
 
@@ -308,7 +308,8 @@ Keep this directory private. It may contain provider credentials, a gateway bear
 | notx memory clear | Delete all notes after confirmation |
 | notx tools | List registered tools |
 | notx terminal -- COMMAND | Run one confirmed command if terminal access is authorized |
-| notx gateway | Start the localhost API gateway |
+| notx gateway | Start the localhost API gateway without printing its token |
+| notx gateway --show-token | Display the existing token in a private interactive terminal and exit |
 | notx stop | Enable the emergency stop |
 | notx resume | Resume after two confirmations |
 | notx update | Print source update instructions |

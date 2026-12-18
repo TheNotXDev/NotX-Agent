@@ -5,7 +5,7 @@
 1. The `notx` command enters through `notx.cli`.
 2. Local preferences and provider credentials are loaded from `~/.notx/config.json` (or `NOTX_HOME`).
 3. The chat interface calls `agent.respond`.
-4. The agent checks the persistent emergency-stop marker, adds the system instruction and recent operator-saved notes, then routes the request to the selected provider adapter.
+4. The agent checks the persistent emergency-stop marker, adds the system instruction and (only for the loopback Local provider) recent operator-saved notes, then routes the request to the selected provider adapter.
 5. Provider adapters call the provider API and return text to the CLI.
 6. The optional HTTP gateway exposes the same chat entry point on localhost with a bearer token and forwards bounded user/assistant conversation history.
 
